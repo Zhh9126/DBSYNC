@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml"
       xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 
-<!-- 左侧导航栏 -->
+<!-- 左侧导航栏（Wave44：31 项菜单统一四字命名 + 分组归位重写） -->
 <aside th:fragment="nav" class="sidebar" aria-label="主导航">
     <div class="sidebar-brand">
         <div class="sidebar-brand-logo" aria-hidden="true"><i class="fa fa-database"></i></div>
@@ -17,7 +17,7 @@
         <div class="space-y-1">
             <div class="sidebar-item active" url="/index">
                 <i class="fa fa-tachometer" aria-hidden="true"></i>
-                <span>仪表盘</span>
+                <span>运行总览</span>
             </div>
         </div>
 
@@ -33,7 +33,7 @@
             </div>
             <div class="sidebar-item" url="/sync-record/list">
                 <i class="fa fa-history" aria-hidden="true"></i>
-                <span>数据同步记录</span>
+                <span>同步记录</span>
             </div>
             <div class="sidebar-item" url="/database-sync/list">
                 <i class="fa fa-clone" aria-hidden="true"></i>
@@ -42,6 +42,14 @@
             <div class="sidebar-item" url="/lineage/list">
                 <i class="fa fa-sitemap" aria-hidden="true"></i>
                 <span>数据血缘</span>
+            </div>
+            <div class="sidebar-item" url="/etl-pipeline">
+                <i class="fa fa-cubes" aria-hidden="true"></i>
+                <span>管道编排</span>
+            </div>
+            <div class="sidebar-item" url="/etl-notice">
+                <i class="fa fa-bell-o" aria-hidden="true"></i>
+                <span>管道通知</span>
             </div>
         </div>
 
@@ -56,52 +64,44 @@
         <div class="sidebar-group-title monitor">数据资产</div>
         <div class="space-y-1">
             <div class="sidebar-item" url="/catalog">
+                <i class="fa fa-cubes" aria-hidden="true"></i>
+                <span>资产目录</span>
+            </div>
             <div class="sidebar-item" url="/lineage-graph">
                 <i class="fa fa-sitemap" aria-hidden="true"></i>
-                <span>数据血缘图</span>
-            </div>
-                <i class="fa fa-cubes" aria-hidden="true"></i>
-                <span>数据资产目录</span>
+                <span>血缘视图</span>
             </div>
             <div class="sidebar-item" url="/transform-template">
                 <i class="fa fa-magic" aria-hidden="true"></i>
-                <span>结构转换模板</span>
+                <span>转换模板</span>
             </div>
         </div>
 
         <div class="sidebar-group-title compare">迁移评估</div>
         <div class="space-y-1">
             <div class="sidebar-item" url="/sql-console">
-            <div class="sidebar-item" url="/sql-optimize">
-                <i class="fa fa-magic" aria-hidden="true"></i>
-                <span>SQL 优化</span>
-            </div>
                 <i class="fa fa-terminal" aria-hidden="true"></i>
-                <span>SQL 控制台</span>
+                <span>SQL 终端</span>
             </div>
             <div class="sidebar-item" url="/sql-ticket">
                 <i class="fa fa-tasks" aria-hidden="true"></i>
                 <span>SQL 工单</span>
             </div>
-            <div class="sidebar-item" url="/etl-pipeline">
-            <div class="sidebar-item" url="/etl-notice">
-                <i class="fa fa-bell-o" aria-hidden="true"></i>
-                <span>管道通知</span>
-            </div>
-                <i class="fa fa-cubes" aria-hidden="true"></i>
-                <span>ETL 管道</span>
+            <div class="sidebar-item" url="/sql-optimize">
+                <i class="fa fa-magic" aria-hidden="true"></i>
+                <span>SQL 优化</span>
             </div>
             <div class="sidebar-item" url="/sql-scan">
                 <i class="fa fa-code" aria-hidden="true"></i>
-                <span>SQL 兼容扫描</span>
+                <span>兼容扫描</span>
             </div>
             <div class="sidebar-item" url="/slow-sql">
                 <i class="fa fa-hourglass-2" aria-hidden="true"></i>
-                <span>慢 SQL 采集</span>
+                <span>慢速查询</span>
             </div>
             <div class="sidebar-item" url="/logical-io">
                 <i class="fa fa-file-text-o" aria-hidden="true"></i>
-                <span>逻辑导入导出</span>
+                <span>逻辑迁移</span>
             </div>
             <div class="sidebar-item" url="/cutover">
                 <i class="fa fa-exchange" aria-hidden="true"></i>
@@ -109,11 +109,11 @@
             </div>
             <div class="sidebar-item" url="/content-offload">
                 <i class="fa fa-database" aria-hidden="true"></i>
-                <span>超大内容外置</span>
+                <span>内容外置</span>
             </div>
             <div class="sidebar-item" url="/dblink">
                 <i class="fa fa-link" aria-hidden="true"></i>
-                <span>DBLink 查询</span>
+                <span>直连查询</span>
             </div>
         </div>
 
@@ -147,11 +147,11 @@
                 <i class="fa fa-file-code-o" aria-hidden="true"></i>
                 <span>配置管理</span>
             </div>
-            <div class="sidebar-item" url="/user">
             <div class="sidebar-item" url="/audit-log">
                 <i class="fa fa-list-alt" aria-hidden="true"></i>
                 <span>操作审计</span>
             </div>
+            <div class="sidebar-item" url="/user">
                 <i class="fa fa-user" aria-hidden="true"></i>
                 <span>用户管理</span>
             </div>
