@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+
+<!-- SQL 工单（Wave33）：规范审核 → 提交 → 审批 → 执行，全程留痕 -->
+<div class="ui-page sql-ticket-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">SQL 工单</h2>
+            <p class="ui-page-desc">提交 SQL 变更或查询，自动执行规范审核；审批通过后在目标数据源执行，并记录提交、审批与执行全过程。</p>
+        </div>
+    </div>
+
+    <div id="ticketError" class="sql-console-error hidden" role="alert"></div>
+
+    <div class="ticket-grid">
+        <section class="form-container">
+            <div class="card-header">
+                <h3 class="card-title">新建工单</h3>
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label" for="ticketTitle">工单标题</label>
+                    <input id="ticketTitle" class="form-input" type="text" maxlength="100" placeholder="例如：修复用户表手机号数据">
+                </div>
+                <div class="sql-console-toolbar" style="grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);">
+                    <div class="sql-console-field">
+                        <label class="form-label" for="ticketConnector">数据源</label>
+                        <select id="ticketConnector" class="form-input">
+                            <option value="">请选择数据源</option>
+                            <option th:each="c : ${connectors}" th:value="${c.id}"
+                                    th:text="${c.name} + '（' + ${c.type} + '）'"></option>
+                        </select>
+                    </div>
+                    <div class="sql-console-field">
+                        <label class="form-label" for="ticketDatabase">目标库 / Schema（备注）</label>
+                        <input id="ticketDatabase" class="form-input" type="text" maxlength="128" placeholder="选填，仅作记录">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="ticketSql">SQL（单条）</label>
+                    <textarea id="ticketSql" class="form-input sql-console-editor" rows="7" spellcheck="false"
+                              placeholder="UPDATE t_user SET status = 1 WHERE id = 1"></textarea>
+                    <p class="form-help" style="margin:6px 0 0;">一个工单仅允许一条 SQL；UPDATE / DELETE 必须带 WHERE；高风险语句会在审核中提示。</p>
+                </div>
+                <div class="sql-console-actions">
+                    <button type="button" class="btn btn-primary" onclick="sqlTicketSubmit()">提交工单</button>
+                    <button type="button" class="btn btn-default" onclick="sqlTicketAudit()">仅审核</button>
+                </div>
+                <div id="ticketAuditBox" class="ticket-audit-box hidden"></div>
+            </div>
+        </section>
+
+        <section class="form-container">
+            <div class="card-header ticket-list-head">
+                <h3 class="card-title">工单列表</h3>
+                <div class="ticket-filters">
+                    <select id="ticketStatusFilter" class="form-input" aria-label="按状态筛选" onchange="sqlTicketLoad()">
+                        <option value="">全部状态</option>
+                        <option value="PENDING">待审批</option>
+                        <option value="APPROVED">已通过</option>
+                        <option value="REJECTED">已驳回</option>
+                        <option value="EXECUTED">已执行</option>
+                        <option value="FAILED">执行失败</option>
+                        <option value="CANCELLED">已取消</option>
+                    </select>
+                    <input id="ticketKeyword" class="form-input" type="search" placeholder="搜索标题 / 数据源 / 提交人" aria-label="搜索工单">
+                    <button type="button" class="btn btn-info btn-sm" onclick="sqlTicketLoad()">查询</button>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="stExecuteBatch()">批量执行</button>
+                </div>
+            </div>
+            <div class="card-body" style="padding-top:0 !important;">
+                <div id="ticketDetail" class="ticket-detail hidden"></div>
+                <div class="ticket-table-wrap">
+                    <table class="table">
+                        <thead>
+                        <tr>
+                            <th>工单</th>
+                            <th>数据源</th>
+                            <th>类型 / 风险</th>
+                            <th>状态</th>
+                            <th>提交人</th>
+                            <th>创建时间</th>
+                            <th>操作</th>
+                        </tr>
+                        </thead>
+                        <tbody id="ticketTableBody">
+                        <tr><td colspan="7" class="list-placeholder-cell">正在加载工单…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script>
+(function () {
+    var currentTicket = null;
+    var STATUS_TEXT = {
+        PENDING: '待审批', APPROVED: '已通过', REJECTED: '已驳回',
+        EXECUTED: '已执行', FAILED: '执行失败', CANCELLED: '已取消'
+    };
+    var STATUS_BADGE = {
+        PENDING: 'badge-warning', APPROVED: 'badge-info', REJECTED: 'badge-error',
+        EXECUTED: 'badge-success', FAILED: 'badge-error', CANCELLED: 'badge-outline'
+    };
+    var RISK_BADGE = { HIGH: 'badge-error', MEDIUM: 'badge-warning', LOW: 'badge-outline' };
+
+    function byId(id) { return document.getElementById(id); }
+    function esc(v) {
+        var s = v === null || v === undefined ? '' : String(v);
+        if (typeof escapeHtml === 'function') { return escapeHtml(s); }
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function safeId(v) { return String(v === null || v === undefined ? '' : v).replace(/[^A-Za-z0-9_-]/g, ''); }
+    function clearError() { var b = byId('ticketError'); if (b) { b.textContent = ''; b.classList.add('hidden'); } }
+    function showError(msg) { var b = byId('ticketError'); if (b) { b.textContent = msg || '操作失败'; b.classList.remove('hidden'); } }
+    function growl(msg, type) { if (typeof bootGrowl === 'function') { bootGrowl(msg, type || 'success'); } }
+    function statusText(s) { return STATUS_TEXT[s] || s || '-'; }
+    function badgeFor(map, v) { return map[v] || 'badge-outline'; }
+    function issuesHtml(issues) {
+        if (!issues || !issues.length) { return '<p class="form-help" style="margin:0;">审核未发现问题。</p>'; }
+        var html = '<ul class="ticket-audit-list">';
+        issues.forEach(function (it) {
+            var cls = it.level === 'BLOCK' ? 'badge-error' : (it.level === 'WARN' ? 'badge-warning' : 'badge-info');
+            var text = it.level === 'BLOCK' ? '阻断' : (it.level === 'WARN' ? '警告' : '提示');
+            html += '<li class="ticket-audit-item"><span class="badge ' + cls + '">' + text + '</span><div>'
+                + '<strong>' + esc(it.name) + '</strong><span class="ticket-issue-code">' + esc(it.code) + '</span>'
+                + '<div>' + esc(it.message) + '</div>'
+                + '<div class="ticket-issue-suggestion">建议：' + esc(it.suggestion) + '</div></div></li>';
+        });
+        html += '</ul>';
+        return html;
+    }
+    function renderAudit(report, target) {
+        var box = target || byId('ticketAuditBox');
+        if (!box) { return; }
+        if (!report) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+        var cls = report.passed ? (report.warnCount > 0 ? 'badge-warning' : 'badge-success') : 'badge-error';
+        var text = report.passed ? (report.warnCount > 0 ? '审核通过（有警告）' : '审核通过') : '审核未通过';
+        box.classList.remove('hidden');
+        box.innerHTML = '<div class="ticket-audit-head"><strong>规范审核结果</strong>'
+            + '<span class="badge ' + cls + '">' + text + '</span>'
+            + '<span class="text-xs text-tertiary">类型 ' + esc(report.sqlType || '-') + ' · 风险 ' + esc(report.riskLevel || '-')
+            + ' · 阻断 ' + (report.blockCount || 0) + ' / 警告 ' + (report.warnCount || 0) + ' / 提示 ' + (report.infoCount || 0) + '</span></div>'
+            + issuesHtml(report.issues);
+    }
+    function renderDetail(t) {
+        var box = byId('ticketDetail');
+        if (!box) { return; }
+        currentTicket = t || null;
+        if (!t) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+        var html = '<div class="ticket-detail-head"><div>'
+            + '<p class="ticket-detail-title">' + esc(t.title) + '</p>'
+            + '<div class="ticket-detail-id">' + esc(t.id) + ' · 提交人 ' + esc(t.submitter || '-') + ' · ' + esc(t.createdAt || '') + '</div>'
+            + '</div><span class="badge ' + badgeFor(STATUS_BADGE, t.status) + '">' + esc(statusText(t.status)) + '</span></div>';
+        html += '<div class="ticket-detail-meta">'
+            + '<span>数据源：' + esc(t.connectorName || t.connectorId || '-') + '</span>'
+            + (t.database ? '<span>目标库：' + esc(t.database) + '</span>' : '')
+            + '<span>SQL 类型：' + esc(t.sqlType || '-') + '</span>'
+            + '<span>风险：<span class="badge ' + badgeFor(RISK_BADGE, t.riskLevel) + '">' + esc(t.riskLevel || '-') + '</span></span>'
+            + '</div>';
+        html += '<pre class="ticket-sql">' + esc(t.sqlText || '') + '</pre>';
+        html += '<div>' + issuesHtml(t.issues) + '</div>';
+        if (t.reviewer) {
+            html += '<p class="ticket-review-note">审批：' + esc(t.reviewer) + ' · ' + esc(statusText(t.status))
+                + (t.reviewComment ? ' · 意见：' + esc(t.reviewComment) : '')
+                + (t.selfApproved ? '（提交人自审）' : '') + '</p>';
+        }
+        if (t.executor) {
+            html += '<p class="ticket-review-note">执行：' + esc(t.executor) + ' · ' + esc(t.executedAt || '')
+                + ' · ' + esc(t.executeMessage || '-') + '</p>';
+        }
+        html += '<div class="ticket-detail-actions">';
+        if (t.status === 'PENDING') {
+            html += '<input id="ticketReviewComment" class="form-input" type="text" maxlength="500" placeholder="审批意见（选填）" style="max-width:280px;">'
+                + '<button type="button" class="btn btn-primary btn-sm" onclick="sqlTicketApprove()">通过</button>'
+                + '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketReject()">驳回</button>';
+        }
+        if (t.status === 'APPROVED' || t.status === 'FAILED') {
+            html += '<button type="button" class="btn btn-primary btn-sm" onclick="sqlTicketExecute()">'
+                + (t.status === 'FAILED' ? '重试执行' : '执行工单') + '</button>';
+        }
+        if (t.status === 'PENDING' || t.status === 'APPROVED' || t.status === 'FAILED') {
+            html += '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketCancel()">取消工单</button>';
+        }
+        html += '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketCloseDetail()">关闭</button></div>';
+        box.innerHTML = html;
+        box.classList.remove('hidden');
+    }
+    function renderList(list) {
+        var body = byId('ticketTableBody');
+        if (!body) { return; }
+        if (!list || !list.length) {
+            body.innerHTML = '<tr><td colspan="7" class="list-placeholder-cell">'
+                + '<i class="fa fa-tasks" aria-hidden="true" style="font-size:22px;color:var(--label-3);display:block;margin-bottom:6px;"></i>'
+                + '<div style="font-weight:500;color:var(--label-2);">暂无工单</div>'
+                + '<div style="margin-top:2px;font-size:12px;color:var(--label-2);">在左侧填写 SQL 并提交第一个工单</div></td></tr>';
+            return;
+        }
+        var html = '';
+        list.forEach(function (t) {
+            var id = safeId(t.id);
+            html += '<tr>'
+                + '<td>' + (t.status === 'APPROVED' ? '<input type="checkbox" class="st-row-check" value="' + id + '" aria-label="选择工单 ' + esc(t.title) + '" style="margin-right:6px;">' : '')
+                + '<button type="button" class="ticket-title-link" onclick="sqlTicketView(\'' + id + '\')">' + esc(t.title) + '</button>'
+                + '<div class="ticket-id-line">' + esc(t.id) + '</div></td>'
+                + '<td>' + esc(t.connectorName || t.connectorId || '-') + '</td>'
+                + '<td>' + esc(t.sqlType || '-') + ' <span class="badge ' + badgeFor(RISK_BADGE, t.riskLevel) + '">' + esc(t.riskLevel || '-') + '</span></td>'
+                + '<td><span class="badge ' + badgeFor(STATUS_BADGE, t.status) + '">' + esc(statusText(t.status)) + '</span></td>'
+                + '<td>' + esc(t.submitter || '-') + '</td>'
+                + '<td style="white-space:nowrap;font-size:12px;color:var(--label-2);">' + esc(t.createdAt || '') + '</td>'
+                + '<td><div class="ticket-row-actions">'
+                + '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketView(\'' + id + '\')">详情</button>'
+                + (t.status === 'PENDING' ? '<button type="button" class="btn btn-info btn-sm" onclick="sqlTicketView(\'' + id + '\')">审批</button>' : '')
+                + ((t.status === 'APPROVED' || t.status === 'FAILED') ? '<button type="button" class="btn btn-primary btn-sm" onclick="sqlTicketExecuteById(\'' + id + '\')">执行</button>' : '')
+                + '</div></td></tr>';
+        });
+        body.innerHTML = html;
+    }
+    function getSql() { var s = byId('ticketSql'); return s ? s.value.trim() : ''; }
+
+    window.sqlTicketLoad = function () {
+        var status = byId('ticketStatusFilter') ? byId('ticketStatusFilter').value : '';
+        var keyword = byId('ticketKeyword') ? byId('ticketKeyword').value.trim() : '';
+        doPoster('/sql-ticket/list', { status: status, keyword: keyword }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '加载工单失败'); return; }
+            renderList(response.data || []);
+        });
+    };
+    window.sqlTicketAudit = function () {
+        clearError();
+        var sql = getSql();
+        if (!sql) { showError('请输入 SQL'); return; }
+        doPoster('/sql-ticket/audit', { sql: sql }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '审核失败'); return; }
+            renderAudit(response.data, byId('ticketAuditBox'));
+        });
+    };
+    window.sqlTicketSubmit = function () {
+        clearError();
+        var title = byId('ticketTitle') ? byId('ticketTitle').value.trim() : '';
+        var sel = byId('ticketConnector');
+        var connectorId = sel ? sel.value : '';
+        var connectorName = '';
+        if (sel && sel.selectedIndex >= 0 && sel.options[sel.selectedIndex].value) {
+            connectorName = sel.options[sel.selectedIndex].textContent || '';
+        }
+        var database = byId('ticketDatabase') ? byId('ticketDatabase').value.trim() : '';
+        var sql = getSql();
+        if (!title) { showError('请输入工单标题'); return; }
+        if (!connectorId) { showError('请选择数据源'); return; }
+        if (!sql) { showError('请输入 SQL'); return; }
+        doPoster('/sql-ticket/submit', {
+            title: title, connectorId: connectorId, connectorName: connectorName,
+            database: database, sql: sql
+        }, function (response) {
+            if (!response || !response.success) {
+                window.sqlTicketAudit();
+                showError((response && response.message) || '提交失败');
+                return;
+            }
+            growl('工单已提交：' + (response.data && response.data.id ? response.data.id : ''), 'success');
+            if (byId('ticketTitle')) { byId('ticketTitle').value = ''; }
+            if (byId('ticketSql')) { byId('ticketSql').value = ''; }
+            if (byId('ticketAuditBox')) { byId('ticketAuditBox').classList.add('hidden'); byId('ticketAuditBox').innerHTML = ''; }
+            renderDetail(response.data);
+            window.sqlTicketLoad();
+        });
+    };
+    window.sqlTicketView = function (id) {
+        clearError();
+        doPoster('/sql-ticket/get', { id: id }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '加载工单失败'); return; }
+            renderDetail(response.data);
+        });
+    };
+    window.sqlTicketCloseDetail = function () { renderDetail(null); };
+    window.sqlTicketApprove = function () {
+        if (!currentTicket) { return; }
+        clearError();
+        var comment = byId('ticketReviewComment') ? byId('ticketReviewComment').value.trim() : '';
+        doPoster('/sql-ticket/approve', { id: currentTicket.id, comment: comment }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '审批失败'); return; }
+            growl('工单已通过审批', 'success');
+            renderDetail(response.data);
+            window.sqlTicketLoad();
+        });
+    };
+    window.sqlTicketReject = function () {
+        if (!currentTicket) { return; }
+        clearError();
+        var comment = byId('ticketReviewComment') ? byId('ticketReviewComment').value.trim() : '';
+        doPoster('/sql-ticket/reject', { id: currentTicket.id, comment: comment }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '驳回失败'); return; }
+            growl('工单已驳回', 'success');
+            renderDetail(response.data);
+            window.sqlTicketLoad();
+        });
+    };
+    function executeTicket(id) {
+        if (!id) { return; }
+        if (!window.confirm('确认在目标数据源执行该 SQL 工单？执行后将写入目标库并记录结果。')) { return; }
+        clearError();
+        doPoster('/sql-ticket/execute', { id: id }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '执行失败'); return; }
+            var t = response.data || {};
+            growl(t.status === 'EXECUTED' ? '工单执行成功' : '工单执行失败，请查看详情', t.status === 'EXECUTED' ? 'success' : 'warning');
+            renderDetail(t);
+            window.sqlTicketLoad();
+        });
+    }
+    window.sqlTicketExecute = function () { if (currentTicket) { executeTicket(currentTicket.id); } };
+    window.sqlTicketExecuteById = function (id) { executeTicket(id); };
+    window.stExecuteBatch = function () {
+        var checked = document.querySelectorAll('input.st-row-check:checked');
+        var ids = [];
+        Array.prototype.forEach.call(checked, function (box) {
+            var value = box.value;
+            if (value) { ids.push(value); }
+        });
+        if (!ids.length) { growl('请先勾选要执行的已审批工单', 'warning'); return; }
+        if (!window.confirm('确认批量执行选中的 ' + ids.length + ' 个工单？执行后将写入目标库并记录结果。')) { return; }
+        clearError();
+        doPoster('/sql-ticket/execute-batch', { ids: ids.join(',') }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '批量执行失败'); return; }
+            var results = response.data || [];
+            var okCount = 0;
+            var failures = [];
+            results.forEach(function (item) {
+                if (item && item.success) { okCount++; } else if (item) { failures.push(item); }
+            });
+            growl('批量执行完成：成功 ' + okCount + ' 个，失败 ' + failures.length + ' 个',
+                failures.length ? 'warning' : 'success');
+            failures.slice(0, 3).forEach(function (item) {
+                bootGrowl('工单 ' + (item.id || '-') + ' 执行失败：' + (item.message || '未知原因'), 'warning');
+            });
+            window.sqlTicketLoad();
+        });
+    };
+    window.sqlTicketCancel = function () {
+        if (!currentTicket) { return; }
+        if (!window.confirm('确认取消该工单？取消后不可恢复。')) { return; }
+        clearError();
+        doPoster('/sql-ticket/cancel', { id: currentTicket.id }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '取消失败'); return; }
+            growl('工单已取消', 'success');
+            renderDetail(response.data);
+            window.sqlTicketLoad();
+        });
+    };
+
+    var keywordInput = byId('ticketKeyword');
+    if (keywordInput) {
+        keywordInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); window.sqlTicketLoad(); }
+        });
+    }
+    window.sqlTicketLoad();
+})();
+</script>
+
+</html>

@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+
+<!-- SQL 控制台（Wave32）：只读查询、结果表格、执行历史 -->
+<div class="form-container sql-console-page">
+    <div class="card-header">
+        <h3 class="card-title">SQL 控制台</h3>
+    </div>
+    <div class="card-body">
+        <div class="tip-box mb-3">
+            <i class="fa fa-info-circle"></i>
+            选择数据源后执行只读查询。<strong>仅支持单条 SELECT / WITH / SHOW / DESC / DESCRIBE / EXPLAIN</strong>；
+            写操作、多语句、SELECT INTO、加锁查询与高风险函数会被拒绝。
+            <br><span class="text-tertiary">默认最多返回 200 行、超时 15 秒（上限 5000 行 / 120 秒）；最近 200 条执行记录保存在服务进程内存中。</span>
+        </div>
+
+        <div class="sql-console-toolbar">
+            <div class="sql-console-field">
+                <label class="form-label" for="connectorId">数据源</label>
+                <select id="connectorId" class="form-input">
+                    <option value="">请选择数据源</option>
+                    <option th:each="c : ${connectors}" th:value="${c.id}"
+                            th:text="${c.name} + '（' + ${c.type} + '）'"></option>
+                </select>
+            </div>
+            <div class="sql-console-field">
+                <label class="form-label" for="maxRows">最大行数</label>
+                <input id="maxRows" class="form-input" type="number" min="1" max="5000" placeholder="200">
+            </div>
+            <div class="sql-console-field">
+                <label class="form-label" for="timeoutSeconds">超时（秒）</label>
+                <input id="timeoutSeconds" class="form-input" type="number" min="1" max="120" placeholder="15">
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label" for="sqlText">SQL</label>
+            <textarea id="sqlText" class="form-input sql-console-editor" rows="8" spellcheck="false"
+                      placeholder="SELECT * FROM t LIMIT 100"></textarea>
+        </div>
+
+        <div class="sql-console-actions">
+            <button class="btn btn-primary" id="executeBtn" type="button" onclick="doExecute()">
+                <i class="fa fa-play"></i> 执行查询
+            </button>
+            <button class="btn btn-default" type="button" onclick="doHistory()">
+                <i class="fa fa-history"></i> 刷新历史
+            </button>
+            <span class="text-xs text-tertiary">Ctrl / ⌘ + Enter 执行</span>
+        </div>
+
+        <div id="consoleError" class="sql-console-error hidden" role="alert"></div>
+
+        <div id="resultBox" class="sql-console-result hidden">
+            <div id="resultSummary" class="sql-console-summary"></div>
+            <div class="sql-console-grid">
+                <table class="table">
+                    <thead id="resultHead"></thead>
+                    <tbody id="resultBody"></tbody>
+                </table>
+            </div>
+            <div id="resultEmpty" class="sql-console-empty hidden">查询成功，无返回行</div>
+        </div>
+
+        <div class="sql-console-history">
+            <h4 class="sql-console-section-title">最近执行历史</h4>
+            <div class="sql-console-grid">
+                <table class="table">
+                    <thead>
+                    <tr>
+                        <th style="width:168px;">时间</th>
+                        <th style="width:78px;">状态</th>
+                        <th>SQL</th>
+                        <th style="width:92px;">耗时(ms)</th>
+                        <th style="width:64px;">行数</th>
+                        <th style="width:68px;">操作</th>
+                    </tr>
+                    </thead>
+                    <tbody id="historyBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script th:inline="javascript">
+    var sqlConsoleHistory = [];
+    var sqlConsoleLoading = false;
+    var sqlConsoleTimer = null;
+
+    function clearConsoleError() {
+        var el = document.getElementById('consoleError');
+        if (el) {
+            el.textContent = '';
+            el.classList.add('hidden');
+        }
+    }
+
+    function showConsoleError(message) {
+        var el = document.getElementById('consoleError');
+        if (!el) { return; }
+        el.textContent = message || '执行失败';
+        el.classList.remove('hidden');
+    }
+
+    function setConsoleLoading(loading) {
+        sqlConsoleLoading = loading;
+        var btn = document.getElementById('executeBtn');
+        if (!btn) { return; }
+        btn.disabled = loading;
+        btn.innerHTML = loading
+            ? '<i class="fa fa-spinner fa-spin"></i> 执行中…'
+            : '<i class="fa fa-play"></i> 执行查询';
+    }
+
+    function currentConsoleConnector() {
+        var sel = document.getElementById('connectorId');
+        return sel ? sel.value : '';
+    }
+
+    function doExecute() {
+        clearConsoleError();
+        var connectorId = currentConsoleConnector();
+        if (!connectorId) {
+            showConsoleError('请先选择数据源');
+            bootGrowl('请先选择数据源', 'warning');
+            return;
+        }
+        var textarea = document.getElementById('sqlText');
+        var sql = textarea ? textarea.value.trim() : '';
+        if (!sql) {
+            showConsoleError('请输入 SQL');
+            bootGrowl('请输入 SQL', 'warning');
+            return;
+        }
+        var maxRows = document.getElementById('maxRows').value.trim();
+        var timeoutSeconds = document.getElementById('timeoutSeconds').value.trim();
+        setConsoleLoading(true);
+        clearTimeout(sqlConsoleTimer);
+        sqlConsoleTimer = setTimeout(function () {
+            if (sqlConsoleLoading) { setConsoleLoading(false); }
+        }, 125000);
+        doPoster('/sql-console/execute', {
+            connectorId: connectorId,
+            sql: sql,
+            maxRows: maxRows || '0',
+            timeoutSeconds: timeoutSeconds || '0'
+        }, function (response) {
+            clearTimeout(sqlConsoleTimer);
+            setConsoleLoading(false);
+            if (!response || !response.success) {
+                showConsoleError(response && response.message ? response.message : 'SQL 执行失败');
+                doHistory();
+                return;
+            }
+            renderConsoleResult(response.data);
+            doHistory();
+        });
+    }
+
+    function renderConsoleResult(r) {
+        var box = document.getElementById('resultBox');
+        var summary = document.getElementById('resultSummary');
+        box.classList.remove('hidden');
+        r = r || {};
+        var html = '<span class="badge badge-success">返回 ' + (r.rowCount || 0) + ' 行</span>';
+        if (r.truncated) {
+            html += ' <span class="badge badge-warning">已达最大行数，结果已截断</span>';
+        }
+        html += ' <span class="text-xs text-tertiary">耗时 ' + (r.elapsedMillis || 0) + ' ms · '
+            + escapeHtml(r.executedAt || '') + '</span>';
+        summary.innerHTML = html;
+
+        var head = document.getElementById('resultHead');
+        var columns = r.columns || [];
+        head.innerHTML = '<tr>' + columns.map(function (c) {
+            return '<th>' + escapeHtml(c === null || c === undefined ? '' : String(c)) + '</th>';
+        }).join('') + '</tr>';
+
+        var body = document.getElementById('resultBody');
+        body.innerHTML = '';
+        var rows = r.rows || [];
+        document.getElementById('resultEmpty').classList.toggle('hidden', rows.length > 0);
+        rows.forEach(function (row) {
+            var tr = document.createElement('tr');
+            tr.innerHTML = (row || []).map(function (v) {
+                return '<td>' + (v === null || v === undefined
+                    ? '<span class="text-tertiary">NULL</span>' : escapeHtml(String(v))) + '</td>';
+            }).join('');
+            body.appendChild(tr);
+        });
+    }
+
+    function doHistory() {
+        doPoster('/sql-console/history', { limit: 30 }, function (response) {
+            if (!response || !response.success) { return; }
+            sqlConsoleHistory = response.data || [];
+            renderConsoleHistory();
+        });
+    }
+
+    function renderConsoleHistory() {
+        var body = document.getElementById('historyBody');
+        if (!body) { return; }
+        body.innerHTML = '';
+        if (!sqlConsoleHistory.length) {
+            body.innerHTML = '<tr><td colspan="6" class="text-center text-tertiary">暂无执行记录</td></tr>';
+            return;
+        }
+        sqlConsoleHistory.forEach(function (h, idx) {
+            var tr = document.createElement('tr');
+            var status = h.success
+                ? '<span class="badge badge-success">成功</span>'
+                : '<span class="badge badge-error" title="' + escapeHtml(h.errorMessage || '') + '">失败</span>';
+            var sqlText = h.sql || '';
+            tr.innerHTML = '<td class="text-xs text-tertiary whitespace-nowrap">' + escapeHtml(h.executedAt || '') + '</td>'
+                + '<td>' + status + '</td>'
+                + '<td class="sql-console-history-sql" title="' + escapeHtml(sqlText) + '">' + escapeHtml(sqlText) + '</td>'
+                + '<td class="text-xs text-tertiary">' + (h.elapsedMillis || 0) + '</td>'
+                + '<td class="text-xs text-tertiary">' + (h.success ? (h.rowCount || 0) : '-') + '</td>'
+                + '<td><button type="button" class="btn btn-sm btn-default" onclick="fillConsoleHistory(' + idx + ')">填入</button></td>';
+            body.appendChild(tr);
+        });
+    }
+
+    function fillConsoleHistory(idx) {
+        var h = sqlConsoleHistory[idx];
+        if (!h) { return; }
+        var textarea = document.getElementById('sqlText');
+        if (textarea) {
+            textarea.value = h.sql || '';
+            textarea.focus();
+        }
+        var sel = document.getElementById('connectorId');
+        if (sel && h.connectorId) {
+            for (var i = 0; i < sel.options.length; i++) {
+                if (sel.options[i].value === h.connectorId) {
+                    sel.selectedIndex = i;
+                    break;
+                }
+            }
+        }
+        clearConsoleError();
+    }
+
+    (function () {
+        var textarea = document.getElementById('sqlText');
+        if (textarea) {
+            textarea.addEventListener('keydown', function (e) {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    e.preventDefault();
+                    doExecute();
+                }
+            });
+        }
+        if (document.getElementById('historyBody')) {
+            doHistory();
+        }
+    })();
+</script>
+
+</html>

@@ -1,69 +1,87 @@
 /**
- * DBDataSync 深色主题
- * 设计规范：深蓝底 + 提亮科技蓝主色，与浅色 DataX Web 体系一一对应
+ * DBDataSync 深色主题（Apple HIG 深色语义令牌）
  * 挂载方式：<html data-theme="dark">
  */
 
 [data-theme="dark"] {
-  /* 主色调（深色环境下提亮一档） */
-  --primary-color: #60A5FA;        /* blue-400 */
-  --primary-hover: #93C5FD;        /* blue-300 */
-  --primary-active: #3B82F6;       /* blue-500 */
-  --primary-light: rgba(96, 165, 250, 0.18);
-  --primary-lighter: rgba(96, 165, 250, 0.09);
-  --primary-border: rgba(96, 165, 250, 0.45);
-
-  /* 状态色（深色下提高亮度保证对比度） */
-  --success-color: #34D399;        /* emerald-400 */
-  --success-hover: #6EE7B7;
-  --success-light: rgba(52, 211, 153, 0.15);
-  --warning-color: #FBBF24;        /* amber-400 */
-  --warning-hover: #FCD34D;
-  --warning-light: rgba(251, 191, 36, 0.15);
-  --error-color: #F87171;          /* red-400 */
-  --error-hover: #FCA5A5;
-  --error-light: rgba(248, 113, 113, 0.15);
-  --info-color: #38BDF8;
-  --info-light: rgba(56, 189, 248, 0.12);
-  --violet-color: #818CF8;
-
-  /* 中性色（反转） */
-  --text-primary: #F1F5F9;         /* slate-100 */
-  --text-secondary: #CBD5E1;       /* slate-300 */
-  --text-tertiary: #94A3B8;        /* slate-400 */
-  --text-disabled: #64748B;        /* slate-500 */
-
-  /* 背景色（深蓝阶梯） */
-  --bg-primary: #16213D;           /* 卡片/面板 */
-  --bg-secondary: #0B1428;         /* 主内容区 */
-  --bg-tertiary: #1D2C4E;
-  --bg-quaternary: #2A3D64;
-
-  /* 边框色 */
-  --border-primary: #2B3C63;
-  --border-secondary: #22314F;
-  --border-tertiary: #1B2842;
-
-  /* 侧边栏（深色下与内容区拉开层次） */
-  --sidebar-bg: #08142F;
-  --sidebar-hover: #152C5C;
-  --sidebar-active: rgba(96, 165, 250, 0.18);
-  --sidebar-text: #A9BEE3;
-  --sidebar-text-muted: #6B83B0;
-
-  /* 阴影（深色下用更深的投影） */
-  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.5), 0 1px 2px -1px rgba(0, 0, 0, 0.4);
-  --shadow-md: 0 2px 8px 0 rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 4px 12px 0 rgba(0, 0, 0, 0.5);
-  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.55), 0 8px 10px -6px rgba(0, 0, 0, 0.5);
-  --shadow-sidebar: 2px 0 8px 0 rgba(0, 0, 0, 0.5);
-
-  /* 表格斑马纹/悬停（若浅色处定义于各组件, 此处统一覆盖） */
   color-scheme: dark;
+
+  --bg: #000000;
+  --bg-grouped: #000000;
+  --bg-cell: #1c1c1e;
+  --bg-elevated: #1c1c1e;
+  --label: #ffffff;
+  --label-2: rgba(235, 235, 245, 0.62);
+  --label-3: rgba(235, 235, 245, 0.30);
+  --label-4: rgba(235, 235, 245, 0.16);
+  --placeholder: rgba(235, 235, 245, 0.60);
+  --separator: rgba(84, 84, 88, 0.60);
+  --fill: rgba(120, 120, 128, 0.36);
+  --fill-2: rgba(120, 120, 128, 0.24);
+  --accent: #0a84ff;
+  --accent-fill: #0974df;
+  --accent-fill-hover: #086bcf;
+  --accent-fill-active: #0660bb;
+  --accent-text: #3f9eff;
+  --red-fill: #d1372e;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --gray: #8e8e93;
+
+  --primary-color: #3f9eff;
+  --primary-hover: #6bb1ff;
+  --primary-active: #2f8ae0;
+  --primary-light: rgba(10, 132, 255, 0.22);
+  --primary-lighter: rgba(10, 132, 255, 0.12);
+  --primary-border: rgba(10, 132, 255, 0.45);
+  --info-color: #5eaaff;
+
+  --success-color: #4ad968;
+  --success-fill: #1e7b36;
+  --success-fill-hover: #196a2e;
+  --success-hover: #196a2e;
+  --success-light: rgba(48, 209, 88, 0.18);
+  --warning-color: #ffb340;
+  --warning-fill: #9a5300;
+  --warning-fill-hover: #824600;
+  --warning-hover: #824600;
+  --warning-light: rgba(255, 159, 10, 0.20);
+  --error-color: #ff6961;
+  --error-fill: #d1372e;
+  --error-fill-hover: #b52f27;
+  --error-hover: #b52f27;
+  --error-light: rgba(255, 69, 58, 0.20);
+  --info-light: rgba(10, 132, 255, 0.18);
+  --violet-color: #9a97ff;
+
+  --text-primary: #ffffff;
+  --text-secondary: #a1a1a6;
+  --text-tertiary: #98989e;
+  --text-disabled: #6e6e73;
+
+  --bg-primary: #1c1c1e;
+  --bg-secondary: #000000;
+  --bg-tertiary: #2c2c2e;
+  --bg-quaternary: #3a3a3c;
+
+  --border-primary: rgba(235, 235, 245, 0.24);
+  --border-secondary: rgba(235, 235, 245, 0.14);
+  --border-tertiary: rgba(235, 235, 245, 0.08);
+
+  --sidebar-bg: #1c1c1e;
+  --sidebar-hover: rgba(255, 255, 255, 0.08);
+  --sidebar-active: rgba(10, 132, 255, 0.22);
+  --sidebar-text: #f2f2f7;
+  --sidebar-text-muted: #a1a1a6;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.50);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.60);
+  --shadow-xl: 0 16px 40px rgba(0, 0, 0, 0.70);
 }
 
-/* ===== 兼容硬编码工具类的深色覆盖 ===== */
-[data-theme="dark"] .bg-white { background-color: var(--bg-primary) !important; }
+/* 兼容历史硬编码工具类（存量页面仍在使用） */
+[data-theme="dark"] .bg-white { background-color: var(--bg-cell) !important; }
 [data-theme="dark"] body.bg-gray-50,
 [data-theme="dark"] .bg-gray-50 { background-color: var(--bg-secondary) !important; }
 [data-theme="dark"] .bg-gray-100 { background-color: var(--bg-tertiary) !important; }
@@ -74,105 +92,10 @@
 [data-theme="dark"] .text-gray-600 { color: var(--text-secondary) !important; }
 [data-theme="dark"] .border-gray-200 { border-color: var(--border-primary) !important; }
 
-/* 输入框/下拉等原生控件 */
-[data-theme="dark"] input,
-[data-theme="dark"] select,
-[data-theme="dark"] textarea {
-  background-color: var(--bg-tertiary);
-  color: var(--text-primary);
-  border-color: var(--border-primary);
-}
-[data-theme="dark"] input::placeholder,
-[data-theme="dark"] textarea::placeholder { color: var(--text-disabled); }
-
-/* 表格 */
-[data-theme="dark"] .table thead th { background-color: var(--bg-tertiary); }
-[data-theme="dark"] .table tbody tr:hover { background-color: var(--bg-quaternary); }
-
-/* 卡片描边提亮 */
-[data-theme="dark"] .card { border-color: var(--border-primary); }
-
-/* 代码块/JSON 展示 */
-[data-theme="dark"] pre, [data-theme="dark"] code {
-  background-color: var(--bg-secondary);
-  color: var(--text-secondary);
-}
-
-/* 滚动条 */
-[data-theme="dark"] ::-webkit-scrollbar { width: 8px; height: 8px; }
-[data-theme="dark"] ::-webkit-scrollbar-thumb { background: var(--bg-quaternary); border-radius: 4px; }
-[data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: var(--text-disabled); }
-[data-theme="dark"] ::-webkit-scrollbar-track { background: transparent; }
-
-/* ===== 深色侧边栏 ===== */
-[data-theme="dark"] .sidebar {
-  background: linear-gradient(180deg, #08142F 0%, #0C1E45 55%, #0A1836 100%);
-  border-color: var(--border-primary);
-}
-[data-theme="dark"] .sidebar-brand { color: var(--text-secondary); }
-/* 侧边栏底部品牌条: sidebar.css 硬编码白色背景, 需显式覆盖 */
-[data-theme="dark"] .sidebar-footer {
-  background: #08142F;
-  border-top: 1px dashed var(--border-primary);
-  color: var(--text-tertiary);
-}
-/* 提高特异性以压过 .sidebar-footer .version-tag 的品牌渐变(后加载) */
-[data-theme="dark"] .sidebar-footer .version-tag {
-  background: rgba(96, 165, 250, 0.16);
-  color: #93C5FD;
-}
-[data-theme="dark"] .sidebar-group-title { color: var(--text-tertiary); }
-[data-theme="dark"] .sidebar-item { color: var(--sidebar-text); }
-[data-theme="dark"] .sidebar-item:hover {
-  background: var(--sidebar-hover);
-  color: var(--text-primary);
-}
-[data-theme="dark"] .sidebar-item.active {
-  background: var(--sidebar-active);
-  color: var(--primary-color);
-}
-[data-theme="dark"] .sidebar-nav::-webkit-scrollbar-thumb { background: var(--bg-quaternary); }
-/* 顶栏深色 */
-[data-theme="dark"] header.h-14 {
-  background: var(--bg-secondary);
-  border-color: var(--border-primary);
-}
-/* 图标按钮可辨识度: 恒显边框与悬停提示 */
-.theme-toggle {
-  font-size: 14px;
-}
-[data-theme="dark"] .theme-toggle {
-  color: var(--text-secondary);
-}
-
-/* 主题切换过渡（避免闪烁突兀） */
+/* 主题切换过渡：短促、仅颜色属性 */
 html.theme-transition,
 html.theme-transition *,
 html.theme-transition *::before,
 html.theme-transition *::after {
-  transition: background-color .25s ease, border-color .25s ease, color .25s ease !important;
+  transition: background-color 0.2s ease-out, border-color 0.2s ease-out, color 0.2s ease-out !important;
 }
-
-/* 主题切换按钮 */
-.theme-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  margin-right: 10px;
-  border: 1px solid var(--border-primary);
-  border-radius: var(--radius-lg);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: all .2s ease;
-}
-.theme-toggle:hover {
-  color: var(--primary-color);
-  border-color: var(--primary-border);
-  background: var(--primary-lighter);
-}
-.theme-toggle .fa-sun-o { display: none; }
-[data-theme="dark"] .theme-toggle .fa-sun-o { display: inline; }
-[data-theme="dark"] .theme-toggle .fa-moon-o { display: none; }

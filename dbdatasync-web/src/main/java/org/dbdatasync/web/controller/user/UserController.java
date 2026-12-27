@@ -34,6 +34,23 @@ import java.util.Map;
 @RequestMapping(value = "/user")
 public class UserController extends BaseController {
 
+    /** Wave40-A：操作审计埋点（用户管理写操作） */
+    @Resource
+    private org.dbdatasync.biz.auditlog.OperationRecorder operationRecorder;
+
+    private void auditUserAction(String action, Map<String, String> params, String result) {
+        try {
+            String target = params == null ? null : params.get("userName");
+            if (target == null || target.trim().isEmpty()) {
+                target = params == null ? null : params.get("username");
+            }
+            operationRecorder.record("CONFIG", getUserName(), "用户管理",
+                    target == null || target.trim().isEmpty() ? "unknown" : target,
+                    action + (result == null || result.trim().isEmpty() ? "" : "：" + result), "SUCCESS");
+        } catch (Exception ignore) {
+        }
+    }
+
     private final Logger logger = LoggerFactory.getLogger(getClass());
 
     @Resource
@@ -71,7 +88,9 @@ public class UserController extends BaseController {
     public RestResult add(HttpServletRequest request) {
         try {
             Map<String, String> params = getParamsWithUserName(request);
-            return RestResult.restSuccess(userConfigService.add(params));
+            String result = userConfigService.add(params);
+            auditUserAction("新增用户", params, result);
+            return RestResult.restSuccess(result);
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());
@@ -83,7 +102,9 @@ public class UserController extends BaseController {
     public RestResult edit(HttpServletRequest request) {
         try {
             Map<String, String> params = getParamsWithUserName(request);
-            return RestResult.restSuccess(userConfigService.edit(params));
+            String result = userConfigService.edit(params);
+            auditUserAction("编辑用户", params, result);
+            return RestResult.restSuccess(result);
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());
@@ -95,7 +116,9 @@ public class UserController extends BaseController {
     public RestResult remove(HttpServletRequest request) {
         try {
             Map<String, String> params = getParamsWithUserName(request);
-            return RestResult.restSuccess(userConfigService.remove(params));
+            String result = userConfigService.remove(params);
+            auditUserAction("删除用户", params, result);
+            return RestResult.restSuccess(result);
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());

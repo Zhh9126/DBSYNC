@@ -10,11 +10,27 @@ import org.dbdatasync.parser.convert.handler.ClearHandler;
 import org.dbdatasync.parser.convert.handler.DateHandler;
 import org.dbdatasync.parser.convert.handler.DefaultHandler;
 import org.dbdatasync.parser.convert.handler.LongToTimestampHandler;
+import org.dbdatasync.parser.convert.handler.MaskAllHandler;
+import org.dbdatasync.parser.convert.handler.MaskBankCardHandler;
+import org.dbdatasync.parser.convert.handler.MaskEmailHandler;
+import org.dbdatasync.parser.convert.handler.MaskFixedHandler;
+import org.dbdatasync.parser.convert.handler.MaskHashHandler;
+import org.dbdatasync.parser.convert.handler.MaskIdCardHandler;
+import org.dbdatasync.parser.convert.handler.MaskKeepHandler;
+import org.dbdatasync.parser.convert.handler.MaskMobileHandler;
+import org.dbdatasync.parser.convert.handler.MaskNameHandler;
 import org.dbdatasync.parser.convert.handler.NumberToStringHandler;
 import org.dbdatasync.parser.convert.handler.PrependHandler;
 import org.dbdatasync.parser.convert.handler.RemStrFirstHandler;
 import org.dbdatasync.parser.convert.handler.RemStrLastHandler;
 import org.dbdatasync.parser.convert.handler.ReplaceHandler;
+import org.dbdatasync.parser.convert.handler.JsonValueHandler;
+import org.dbdatasync.parser.convert.handler.LowerHandler;
+import org.dbdatasync.parser.convert.handler.RegexExtractHandler;
+import org.dbdatasync.parser.convert.handler.RegexReplaceHandler;
+import org.dbdatasync.parser.convert.handler.RoundHandler;
+import org.dbdatasync.parser.convert.handler.TrimHandler;
+import org.dbdatasync.parser.convert.handler.UpperHandler;
 import org.dbdatasync.parser.convert.handler.StringToFormatDateHandler;
 import org.dbdatasync.parser.convert.handler.StringToTimestampHandler;
 import org.dbdatasync.parser.convert.handler.SubStrFirstHandler;
@@ -113,7 +129,71 @@ public enum ConvertEnum {
     /**
      * 清空
      */
-    CLEAR("CLEAR", "清空", 0, new ClearHandler());
+    CLEAR("CLEAR", "清空", 0, new ClearHandler()),
+    /**
+     * 脱敏：手机号（保留前3后4）
+     */
+    MASK_MOBILE("MASK_MOBILE", "脱敏-手机号(保留前3后4)", 0, new MaskMobileHandler()),
+    /**
+     * 脱敏：身份证（保留前6后4）
+     */
+    MASK_ID_CARD("MASK_ID_CARD", "脱敏-身份证(保留前6后4)", 0, new MaskIdCardHandler()),
+    /**
+     * 脱敏：姓名（保留首字）
+     */
+    MASK_NAME("MASK_NAME", "脱敏-姓名(保留首字)", 0, new MaskNameHandler()),
+    /**
+     * 脱敏：邮箱（保留首字符与域名）
+     */
+    MASK_EMAIL("MASK_EMAIL", "脱敏-邮箱(保留首字符与域名)", 0, new MaskEmailHandler()),
+    /**
+     * 脱敏：银行卡（保留后4位）
+     */
+    MASK_BANK_CARD("MASK_BANK_CARD", "脱敏-银行卡(保留后4位)", 0, new MaskBankCardHandler()),
+    /**
+     * 脱敏：保留前后位（参数：前n,后m[,掩码字符]）
+     */
+    MASK_KEEP("MASK_KEEP", "脱敏-保留前后位", 1, new MaskKeepHandler()),
+    /**
+     * 脱敏：固定值替换
+     */
+    MASK_FIXED("MASK_FIXED", "脱敏-固定值替换", 1, new MaskFixedHandler()),
+    /**
+     * 脱敏：SHA-256 哈希（参数：[盐值][|输出长度8-64]）
+     */
+    MASK_HASH("MASK_HASH", "脱敏-SHA256哈希", 1, new MaskHashHandler()),
+    /**
+     * 脱敏：整值掩码（参数可选掩码字符）
+     */
+    MASK_ALL("MASK_ALL", "脱敏-整值掩码", 1, new MaskAllHandler()),
+    /**
+     * 正则替换（参数：pattern,replacement，支持 $1 反向引用）
+     */
+    REGEX_REPLACE("REGEX_REPLACE", "正则替换", 2, new RegexReplaceHandler()),
+    /**
+     * 正则提取（参数：pattern，取第 1 个捕获组，不匹配返回空串）
+     */
+    REGEX_EXTRACT("REGEX_EXTRACT", "正则提取", 1, new RegexExtractHandler()),
+    /**
+     * JSON 取值（参数：点分路径，如 data.items.0.name）
+     */
+    JSON_VALUE("JSON_VALUE", "JSON取值", 1, new JsonValueHandler()),
+    /**
+     * 去除首尾空白
+     */
+    TRIM("TRIM", "去除首尾空白", 0, new TrimHandler()),
+    /**
+     * 转大写
+     */
+    UPPER("UPPER", "转大写", 0, new UpperHandler()),
+    /**
+     * 转小写
+     */
+    LOWER("LOWER", "转小写", 0, new LowerHandler()),
+    /**
+     * 数值四舍五入（参数：保留小数位 0-6，默认 0）
+     */
+    ROUND("ROUND", "数值四舍五入", 1, new RoundHandler());
 
     // 转换编码
     private final String code;

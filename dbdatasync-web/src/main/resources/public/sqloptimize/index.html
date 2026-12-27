@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page sqloptimize-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">SQL 优化</h2>
+            <p class="ui-page-desc">基于规则引擎的 SQL 审查、优化建议与 EXPLAIN 执行计划分析</p>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-8">
+            <div class="panel-head">
+                <h3 class="panel-title">SQL 输入 <span class="panel-sub">粘贴待审查的 SQL（SELECT / DML / DDL；执行计划仅 SELECT）</span></h3>
+            </div>
+            <div class="panel-body">
+                <div style="margin-bottom:10px;">
+                    <label class="form-label" for="soConnector">数据源（执行计划可选）</label>
+                    <select id="soConnector" class="form-input" style="width:auto;min-width:280px;max-width:100%;">
+                        <option value="">请选择数据源</option>
+                        <option th:each="c : ${connectors}" th:value="${c.id}"
+                                th:text="${c.name} + '（' + ${c.type} + '）'"></option>
+                    </select>
+                </div>
+                <textarea id="soSql" rows="12" spellcheck="false" class="form-control"
+                          style="width:100%;font-family:Consolas,Menlo,'Courier New',monospace;font-size:13px;"
+                          placeholder="例如：SELECT * FROM t_user WHERE name LIKE '%abc%'"></textarea>
+                <div style="margin-top:12px;text-align:right;">
+                    <button type="button" id="soRun" class="btn btn-primary" onclick="window.soRun()">
+                        <i class="fa fa-search" aria-hidden="true"></i> 分析
+                    </button>
+                    <button type="button" id="soExplainBtn" class="btn btn-default" style="margin-left:8px;" onclick="window.soExplain()">
+                        <i class="fa fa-cogs" aria-hidden="true"></i> 执行计划
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card dash-span-4">
+            <div class="panel-head">
+                <h3 class="panel-title">审查结果 <span class="panel-sub">规则引擎分析 / 执行计划</span></h3>
+            </div>
+            <div class="panel-body">
+                <div id="soSummary" class="stat-strip">
+                    <div class="list-placeholder">等待分析…</div>
+                </div>
+                <div id="soList">
+                    <div class="list-placeholder">输入 SQL 后点击“分析”查看优化建议</div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/sqloptimize/sql-optimize.js}"></script>
+</html>

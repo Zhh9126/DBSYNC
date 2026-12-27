@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<link rel="stylesheet" th:href="@{/css/etl-pipeline.css}"/>
+<style>
+.lg-canvas-panel {
+    height: calc(100vh - 200px);
+    min-height: 480px;
+}
+.lg-node {
+    padding: 4px 10px;
+}
+.lg-node .etl-node-icon {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    font-size: 11.5px;
+}
+.lg-node .etl-node-body { gap: 1px; }
+.lg-node-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    word-break: break-all;
+    font-size: 12px;
+    line-height: 1.2;
+    font-weight: 600;
+    color: var(--label);
+}
+.lg-node .etl-node-meta { font-size: 11px; }
+.lg-node .badge {
+    padding: 1px 6px;
+    font-size: 10.5px;
+}
+.etl-node.is-hi {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--primary-light, rgba(0, 122, 255, 0.12));
+}
+.etl-edge.is-hi {
+    stroke: var(--accent);
+    stroke-width: 2.5;
+}
+.lg-arrow-hi { fill: var(--accent); }
+</style>
+<div class="ui-page etl-page">
+    <div class="ui-page-head etl-page-head">
+        <div>
+            <h2 class="ui-page-title">数据血缘图</h2>
+            <p class="ui-page-desc">任务与表/库依赖关系可视化，节点按依赖度数取前 60，悬停节点高亮相连边。</p>
+        </div>
+        <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="lgRefresh()">
+                <i class="fa fa-refresh" aria-hidden="true"></i> 刷新
+            </button>
+        </div>
+    </div>
+
+    <div id="lgError" class="etl-alert hidden" role="alert"></div>
+
+    <section class="etl-panel etl-canvas-panel lg-canvas-panel" aria-label="血缘图画布">
+        <div class="etl-canvas-toolbar">
+            <div class="etl-current">
+                <h3 id="lgTitle">数据血缘图</h3>
+                <p id="lgSubtitle" class="etl-current-desc">正在加载血缘数据…</p>
+            </div>
+        </div>
+        <div class="etl-canvas-scroll" id="lgCanvasScroll">
+            <div class="etl-canvas" id="lgCanvas">
+                <svg class="etl-edges" id="lgEdges" aria-hidden="true"></svg>
+                <div class="etl-nodes" id="lgNodes"></div>
+                <div class="etl-canvas-empty" id="lgEmpty">暂无血缘数据</div>
+            </div>
+        </div>
+        <div class="etl-legend" aria-hidden="true">
+            <span><span class="badge badge-info">表</span>表级节点</span>
+            <span><span class="badge badge-warning">库</span>库级节点</span>
+            <span><i class="fa fa-long-arrow-right" aria-hidden="true"></i> 箭头方向为数据流向</span>
+            <span>节点边框越粗表示依赖越多</span>
+            <span class="etl-legend-tip">悬停节点可高亮相连血缘边</span>
+        </div>
+    </section>
+</div>
+<script th:src="@{/js/lineagegraph/lineage-graph.js}"></script>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page catalog-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">数据资产</h2>
+            <p class="ui-page-desc">数据源、同步任务、对比任务与 ETL 管道资产总览，数据实时聚合。</p>
+        </div>
+        <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="catRefresh()">
+                <i class="fa fa-refresh" aria-hidden="true"></i> 刷新
+            </button>
+        </div>
+    </div>
+
+    <div class="stat-strip">
+        <div class="stat-card" title="数据同步任务总数">
+            <span class="stat-label">同步任务</span>
+            <span class="stat-line"><span class="stat-value" id="catSyncCount">--</span><span class="stat-unit">个</span></span>
+            <span class="stat-meta">字段映射与全量/增量同步</span>
+        </div>
+        <div class="stat-card" title="运行中的同步任务">
+            <span class="stat-label">运行中</span>
+            <span class="stat-line"><span class="stat-value" id="catRunningCount">--</span><span class="stat-unit">个</span></span>
+            <span class="stat-meta">实时执行中的任务</span>
+        </div>
+        <div class="stat-card" title="数据对比任务总数">
+            <span class="stat-label">对比任务</span>
+            <span class="stat-line"><span class="stat-value" id="catCompareCount">--</span><span class="stat-unit">个</span></span>
+            <span class="stat-meta">一致性校验与订正</span>
+        </div>
+        <div class="stat-card" title="ETL 管道总数">
+            <span class="stat-label">ETL 管道</span>
+            <span class="stat-line"><span class="stat-value" id="catEtlCount">--</span><span class="stat-unit">个</span></span>
+            <span class="stat-meta" id="catLastSync">最近同步 --</span>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-8">
+            <div class="panel-head">
+                <h3 class="panel-title">任务资产 <span class="panel-sub">同步 / 对比 / ETL 管道</span></h3>
+            </div>
+            <div class="panel-body flush">
+                <table class="table">
+                    <thead>
+                    <tr class="text-left">
+                        <th>名称</th>
+                        <th style="width:86px;">类型</th>
+                        <th style="width:110px;">状态</th>
+                        <th style="width:150px;">更新时间</th>
+                    </tr>
+                    </thead>
+                    <tbody id="catTaskTable">
+                    <tr><td colspan="4" class="list-placeholder-cell">正在加载任务资产…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel-card dash-span-4">
+            <div class="panel-head">
+                <h3 class="panel-title">数据源资产 <span class="panel-sub">按角色归并</span></h3>
+            </div>
+            <div class="panel-body">
+                <div id="catSourceList"><div class="list-placeholder">正在加载数据源资产…</div></div>
+            </div>
+        </section>
+
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">数据血缘 <span class="panel-sub">任务与表/库的依赖关系（度数 Top 50）</span></h3>
+            </div>
+            <div class="panel-body">
+                <div id="catLineage"><div class="list-placeholder">正在加载数据血缘…</div></div>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/catalog/catalog.js}"></script>
+</html>

@@ -1,75 +1,102 @@
 /**
- * DBDataSync 设计系统变量
- * 设计规范：DataX Web 蓝调体系（深蓝导航 + 科技蓝主色 + 冷灰蓝内容底）
- * 与登录页 login.css 的 #1e3a8a → #1d4ed8 → #0ea5e9 渐变保持同源
+ * DBDataSync 设计令牌（Apple HIG 风格 · 浅色为默认）
+ * 语义变量命名沿用 Apple HIG；旧变量名保留并映射到新语义令牌，存量页面无需改引用。
+ * 深色主题覆盖见 theme/dark.css；组件层规则见 apple-theme.css。
  */
 
 :root {
-  /* 主色调（科技蓝） */
-  --primary-color: #2563EB;        /* blue-600 */
-  --primary-hover: #1D4ED8;        /* blue-700 */
-  --primary-active: #1E40AF;       /* blue-800 */
-  --primary-light: #DBEAFE;        /* blue-100 浅色高亮底 */
-  --primary-lighter: #EFF6FF;      /* blue-50 极浅底色 */
-  --primary-border: #93C5FD;       /* blue-300 主色边框 */
+  color-scheme: light dark;
 
-  /* 状态色 */
-  --success-color: #059669;        /* emerald-600 */
-  --success-hover: #10B981;
-  --success-light: #D1FAE5;
-  --warning-color: #D97706;        /* amber-600 */
-  --warning-hover: #F59E0B;
-  --warning-light: #FEF3C7;
-  --error-color: #DC2626;          /* red-600 */
-  --error-hover: #EF4444;
-  --error-light: #FEE2E2;
-  --info-color: #0284C7;           /* sky-600 */
-  --info-light: #E0F2FE;
-  --violet-color: #6366F1;         /* indigo-500 辅助色 */
+  /* ---------- Apple 语义令牌 ---------- */
+  --bg: #ffffff;
+  --bg-grouped: #f2f2f7;
+  --bg-cell: #ffffff;
+  --bg-elevated: #f2f2f7;
+  --label: #000000;
+  --label-2: rgba(60, 60, 67, 0.73);
+  --label-3: rgba(60, 60, 67, 0.30);
+  --label-4: rgba(60, 60, 67, 0.18);
+  --placeholder: rgba(60, 60, 67, 0.76);
+  --separator: rgba(60, 60, 67, 0.29);
+  --fill: rgba(120, 120, 128, 0.20);
+  --fill-2: rgba(120, 120, 128, 0.12);
+  --accent: #007aff;
+  --accent-fill: #0071ec;
+  --accent-fill-hover: #0065d1;
+  --accent-fill-active: #005cbf;
+  --accent-text: #0062ce;
+  --red-fill: #de332a;
+  --green: #34c759;
+  --orange: #ff9500;
+  --gray: #8e8e93;
 
-  /* 中性色（冷灰蓝） */
-  --text-primary: #0F172A;         /* slate-900 */
-  --text-secondary: #475569;       /* slate-600 */
-  --text-tertiary: #94A3B8;        /* slate-400 */
-  --text-disabled: #CBD5E1;        /* slate-300 */
+  /* ---------- 字体与字阶 ---------- */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 
-  /* 背景色 */
-  --bg-primary: #FFFFFF;           /* 卡片/面板 */
-  --bg-secondary: #F3F6FC;         /* 主内容区背景（冷灰蓝） */
-  --bg-tertiary: #EAF0FA;          /* 次级底 */
-  --bg-quaternary: #DDE7F7;        /* 三级底 */
+  /* ---------- 旧变量兼容映射（新语义） ---------- */
+  --primary-color: #0062ce;
+  --primary-hover: #0052ad;
+  --primary-active: #004a9e;
+  --primary-light: rgba(0, 122, 255, 0.12);
+  --primary-lighter: rgba(0, 122, 255, 0.06);
+  --primary-border: rgba(0, 122, 255, 0.32);
+  --info-color: #0062ce;
 
-  /* 边框色 */
-  --border-primary: #D8E2F0;       /* 主边框 */
-  --border-secondary: #E7EDF7;     /* 分割线 */
-  --border-tertiary: #F1F5FC;      /* 极浅分割线 */
+  --success-color: #1b7f3b;
+  --success-fill: #1b7f3b;
+  --success-fill-hover: #156c31;
+  --success-hover: #156c31;
+  --success-light: rgba(52, 199, 89, 0.14);
+  --warning-color: #a85a00;
+  --warning-fill: #a85a00;
+  --warning-fill-hover: #8f4d00;
+  --warning-hover: #8f4d00;
+  --warning-light: rgba(255, 149, 0, 0.16);
+  --error-color: #c0271d;
+  --error-fill: #de332a;
+  --error-fill-hover: #c62c24;
+  --error-hover: #c62c24;
+  --error-light: rgba(255, 59, 48, 0.12);
+  --info-light: rgba(0, 122, 255, 0.10);
+  --violet-color: #5856d6;
 
-  /* 侧边栏（深蓝） */
-  --sidebar-bg: #0B1B3F;           /* 深海军蓝 */
-  --sidebar-hover: #1B3A7A;        /* 悬停蓝 */
-  --sidebar-active: rgba(59, 130, 246, 0.20);
-  --sidebar-text: #A9BEE3;         /* 菜单文字 */
-  --sidebar-text-muted: #6B83B0;   /* 分组标题 */
+  --text-primary: #1c1c1e;
+  --text-secondary: #4f4f54;
+  --text-tertiary: #6e6e73;
+  --text-disabled: #a1a1a6;
 
-  /* 品牌渐变（与登录页一致） */
-  --brand-gradient: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 45%, #0EA5E9 100%);
-  --brand-gradient-soft: linear-gradient(120deg, #1D4ED8 0%, #3B82F6 60%, #38BDF8 100%);
+  --bg-primary: #ffffff;
+  --bg-secondary: #f2f2f7;
+  --bg-tertiary: #e9e9ee;
+  --bg-quaternary: #e0e0e6;
 
-  /* 阴影（柔和冷色投影） */
-  --shadow-sm: 0 1px 2px 0 rgba(30, 64, 175, 0.05), 0 2px 8px 0 rgba(30, 64, 175, 0.05);
-  --shadow-md: 0 4px 16px 0 rgba(30, 64, 175, 0.10);
-  --shadow-lg: 0 10px 30px 0 rgba(30, 64, 175, 0.13);
-  --shadow-xl: 0 24px 48px -12px rgba(15, 23, 42, 0.25), 0 8px 16px -8px rgba(30, 64, 175, 0.16);
-  --shadow-sidebar: 6px 0 24px 0 rgba(11, 27, 63, 0.22);
+  --border-primary: rgba(60, 60, 67, 0.22);
+  --border-secondary: rgba(60, 60, 67, 0.13);
+  --border-tertiary: rgba(60, 60, 67, 0.08);
 
-  /* 圆角（更舒展） */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 16px;
+  --sidebar-bg: #f0f0f2;
+  --sidebar-hover: rgba(60, 60, 67, 0.07);
+  --sidebar-active: rgba(0, 122, 255, 0.12);
+  --sidebar-text: #1c1c1e;
+  --sidebar-text-muted: #6e6e73;
+
+  --brand-gradient: #0071ec;
+  --brand-gradient-soft: #0071ec;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --shadow-xl: 0 16px 40px rgba(0, 0, 0, 0.16);
+  --shadow-sidebar: none;
+
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
   --radius-round: 50%;
 
-  /* 间距 */
   --spacing-xs: 4px;
   --spacing-sm: 8px;
   --spacing-md: 16px;
@@ -77,31 +104,26 @@
   --spacing-xl: 32px;
   --spacing-xxl: 48px;
 
-  /* 字体大小 */
   --font-size-xs: 12px;
-  --font-size-sm: 14px;
-  --font-size-md: 16px;
-  --font-size-lg: 18px;
-  --font-size-xl: 20px;
-  --font-size-xxl: 24px;
-  --font-size-xxxl: 32px;
+  --font-size-sm: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 18px;
+  --font-size-xxl: 20px;
+  --font-size-xxxl: 24px;
 
-  /* 行高 */
-  --line-height-sm: 1.2;
-  --line-height-md: 1.4;
+  --line-height-sm: 1.25;
+  --line-height-md: 1.45;
   --line-height-lg: 1.6;
 
-  /* 布局尺寸 */
-  --header-height: 64px;
-  --sidebar-width: 248px;
-  --sidebar-collapsed-width: 80px;
+  --header-height: 52px;
+  --sidebar-width: 240px;
+  --sidebar-collapsed-width: 64px;
 
-  /* 过渡动画 */
-  --transition-fast: 0.2s ease;
-  --transition-normal: 0.3s ease;
-  --transition-slow: 0.5s ease;
+  --transition-fast: 0.15s cubic-bezier(0.25, 0.1, 0.25, 1);
+  --transition-normal: 0.2s ease-out;
+  --transition-slow: 0.25s ease-out;
 
-  /* Z-index层级 */
   --z-dropdown: 1000;
   --z-sticky: 1020;
   --z-fixed: 1030;

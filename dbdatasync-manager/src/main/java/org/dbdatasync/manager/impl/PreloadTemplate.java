@@ -46,6 +46,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ContextRefreshedEvent;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.util.Assert;
 
@@ -109,6 +110,9 @@ public final class PreloadTemplate implements ApplicationListener<ContextRefresh
 
     private boolean preloadCompleted;
 
+    @Value("${dbdatasync.preload.enabled:true}")
+    private boolean preloadEnabled = true;
+
     @Resource
     private TaskService<ValidateSyncTask> validateSyncTaskService;
 
@@ -124,15 +128,19 @@ public final class PreloadTemplate implements ApplicationListener<ContextRefresh
         // Load Notification Channels
         loadNotificationChannel();
 
-        // Load connectorInstances
-        loadConnectorInstance();
+        if (preloadEnabled) {
+            // Load connectorInstances
+            loadConnectorInstance();
 
-        // 同步驱动：按任务级 Meta 恢复 Mapping
-        launchSyncMappings();
+            // 同步驱动：按任务级 Meta 恢复 Mapping
+            launchSyncMappings();
 
-        // 订正校验 / 整库迁移
-        resumeValidateSyncTasks();
-        resumeDatabaseSyncTasks();
+            // 订正校验 / 整库迁移
+            resumeValidateSyncTasks();
+            resumeDatabaseSyncTasks();
+        } else {
+            logger.info("dbdatasync.preload.enabled=false，跳过连接器预热与历史任务自动恢复（任务按需启动）");
+        }
 
         preloadCompleted = true;
     }

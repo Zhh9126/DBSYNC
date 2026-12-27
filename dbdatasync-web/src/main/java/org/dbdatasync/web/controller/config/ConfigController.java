@@ -37,6 +37,10 @@ import java.time.Instant;
 @RequestMapping("/config")
 public class ConfigController {
 
+    /** Wave40-A：操作审计埋点（配置导入） */
+    @Resource
+    private org.dbdatasync.biz.auditlog.OperationRecorder operationRecorder;
+
     private final Logger logger = LoggerFactory.getLogger(getClass());
 
     @Resource
@@ -80,6 +84,16 @@ public class ConfigController {
                     String msg = String.format("导入配置文件%s", filename);
                     logger.info(msg);
                     logService.log(LogType.CacheLog.IMPORT, msg);
+                    try {
+                        String operator = "unknown";
+                        org.springframework.security.core.Authentication auth =
+                                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                        if (auth != null && auth.isAuthenticated()) {
+                            operator = String.valueOf(auth.getPrincipal());
+                        }
+                        operationRecorder.record("CONFIG", operator, "导入配置", filename, msg, "SUCCESS");
+                    } catch (Exception ignore) {
+                    }
                 }
             }
             return RestResult.restSuccess("ok");

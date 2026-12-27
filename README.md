@@ -1,6 +1,6 @@
 # DBDataSync 产品白皮书
 
-> 版本：2.1.4 ｜ 内置手册基线 Wave31 ｜ 更新日期：2026-11-12 ｜ 文档性质：产品与技术白皮书
+> 版本：2.1.4 ｜ 内置手册基线 Wave34 ｜ 更新日期：2026-12-27 ｜ 文档性质：产品与技术白皮书
 
 ---
 
@@ -32,7 +32,7 @@ DBDataSync（简称 dbs）是一款开源的**通用数据同步中间件**，�
 | 三种同步方式 | 全量（FULL）、增量（INCREMENT）、全量+增量（FULLINCREMENT，先全量后增量） |
 | 两种执行模式 | 同步 SYNC（单线程串行、强一致）、异步 ASYNC（多线程并发写、高吞吐） |
 | 两种增量监听 | LOG（日志/CDC 解析）、TIMING（定时轮询） |
-| 字段级映射 | 同名映射、同行映射、手动编辑，支持过滤条件（9 种运算符）、字段转换（20 种规则） |
+| 字段级映射 | 同名映射、同行映射、手动编辑，支持过滤条件（9 种运算符）、字段转换（29 种规则，含 9 条脱敏规则） |
 | 插件扩展 | 自定义转换插件上传热加载，同步转换逻辑灵活扩展 |
 | 引擎 | 表级/SQL级数据同步，LL(1) 词法 SQL 引擎 + Insert/Update/Delete SQL 生成；支持多线程并发执行、目标端 group commit 批量写；可作为嵌入式 SDK 集成到任意 Java 应用 |
 | 整库迁移 | 一键复制整个数据库：自动建库建表（A）+ 数据迁移 + 一键接续增量（B）+ 实例级一键全库映射（C）+ 新表自动发现（D），策略组合见 §4.2 |
@@ -43,7 +43,10 @@ DBDataSync（简称 dbs）是一款开源的**通用数据同步中间件**，�
 | 定时调度 | 内置任务调度器，cron / interval 定时策略，支持时间占位符（如 `$timestamp_begin/end$`） |
 | OpenAPI | 统一开放网关，API 密钥 + JWT + IP 白名单 + 时间戳防重放 + RSA 加解密 |
 | 配置导入导出 | 全量配置打包导出 / 导入热刷新，环境迁移便捷 |
-| 迁移评估工具组 | SQL 兼容扫描（含改写草稿）、DDL 变更辅助（复合/分区子句识别）、整库迁移性能建议与成本统计、慢 SQL 采集、逻辑导入导出、DBLink 查询 |
+| 迁移评估工具组 | 只读 SQL 控制台、SQL 工单（规范审核与审批执行）、SQL 兼容扫描（含改写草稿）、DDL 变更辅助（复合/分区子句识别）、整库迁移性能建议与成本统计、慢 SQL 采集、逻辑导入导出、DBLink 查询 |
+| 数据安全与开发辅助 | 9 条内置脱敏转换规则（手机号 / 身份证 / 姓名 / 邮箱 / 银行卡 / 保留前后位 / 固定值替换 / SHA-256 哈希 / 整值掩码，同步写入前生效）；敏感字段识别建议（10 类字段、S2–S5 级别，`POST /sensitive/suggest`、`GET /sensitive/rules`）；只读 SQL 控制台（单条只读查询、行数/超时限制、结果表格、最近 200 条执行历史，`/sql-console`）；按 Apple HIG 重构的浅/深色界面 |
+| SQL 工单与规范审核 | 规范审核规则引擎（阻断/警告/提示三级）；工单状态机 PENDING→APPROVED→EXECUTED/FAILED，支持驳回与取消；管理员/操作员审批执行，提交人自审标注；文件存储 `data/sql-tickets.json`；页面 `/sql-ticket` 含审核预览、详情、审批与执行 |
+| ETL 管道编排 | 借鉴 EasyETL 积木理念：SQL 步骤 DAG 编排，拓扑校验（重复/缺失/自依赖/环检测），按拓扑顺序单连接执行，失败后后续步骤跳过；`/etl-pipeline` 页面与接口；文件存储 `data/etl-pipelines.json` |
 | 切换与治理 | 切流编排（真实动作成功才推进相位）、链路健康、结构变更历史、超大内容外置、告警通知，均可单独使用并在平台留痕 |
 | 运行态统一账本 | `DBDataSync_runtime_ledger` 汇总慢 SQL / 外置块 / 结构变更 / 切流 / 链路健康快照，配合事件明细分表，重启不丢 |
 | 开箱即用 | 默认内置 SQLite 元库（可回退 H2 / 切换 MySQL），ZIP 解压即用或离线 Docker 镜像一条命令启动，默认端口 18686 |
@@ -923,8 +926,129 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 ---
 
-## 47. 许可声明
+## 47. 2026-12-27 更新摘要（Wave32：实时脱敏、SQL 控制台与 Apple 风格界面）
+
+对标 DSG 数据复制/采集产品页与 NineData 产品能力矩阵（完整差距与后续路线见 `docs/DEVELOPMENT_PLAN.md`），本批落地数据安全与开发辅助的第一批高优先级缺口，并完成 Web 控制台视觉重构：
+
+- **实时脱敏 9 条内置转换规则**：`MASK_MOBILE`、`MASK_ID_CARD`、`MASK_NAME`、`MASK_EMAIL`、`MASK_BANK_CARD`、`MASK_KEEP`、`MASK_FIXED`、`MASK_HASH`、`MASK_ALL` 注册进 `ConvertEnum`；同步任务字段转换链路 `ConvertUtil.convert` 在写入前生效（全量/增量共用），空值保持 `NULL`，长度不足时整值掩码。
+- **敏感字段识别与规则建议**：`SensitiveDataAdvisor` 按列名/注释识别 10 类敏感字段（密码、身份证、银行卡、护照、手机号、邮箱、姓名、地址、出生日期、IP 地址）并给出 S2–S5 敏感级别与推荐 `ConvertEnum` 编码/参数；`POST /sensitive/suggest`（表单 `columnNames=a|注释,b`、`columns` JSON 或 JSON 请求体）与 `GET /sensitive/rules`；姓名/名称规则采用白名单，`table_name`/`file_name`/`host_name` 等不误报。
+- **只读 SQL 控制台**：新增页面 `/sql-console` 与菜单【迁移评估 → SQL 控制台】；`SqlConsoleGuard` 仅放行单条 `SELECT/WITH/SHOW/DESC/DESCRIBE/EXPLAIN`，拒绝写操作关键字、多语句、`SELECT INTO`、`FOR UPDATE/FOR SHARE`、高风险函数、MySQL 可执行注释与未闭合引号/`$tag$`；`SqlConsoleService` 默认 200 行 / 15 秒（上限 5000 行 / 120 秒），BLOB 预览与截断标记；`SqlConsoleManager` 保留最近 200 条执行历史（进程内存）；`POST /sql-console/execute|history` 加入只读角色白名单。
+- **Apple HIG 风格前端**：重写 `theme/variables.css` 为 Apple 语义令牌并保留旧变量兼容映射，`theme/dark.css` 深色令牌；新增最终覆盖层 `apple-theme.css`（侧栏、顶栏、登录页、卡片、按钮、表单、表格、Hero、KPI、SQL 控制台页面）；重构 `login.html` + `login-apple.css`（去除光晕/网格/渐变，双栏品牌与登录表单）；重写 `header.html`、`sidebar.html`（23 项菜单）并简化 `index/list.html` 的 Hero；补充可见焦点、`prefers-reduced-motion`、900px 以下窄侧栏与 640px 表单堆叠。
+- **验证**：新增单测 23 例（脱敏 11 / 敏感识别 5 / SQL 控制台 7）全过；全量 `mvn test` BUILD SUCCESS；`python3 tools/check_manual_sync.py` 通过（配置字段 47/47、菜单 23/23、Wave32 基线自洽）；内置手册新增第 20 章并升级文档基线至 Wave32。
+- **诚实边界**：SQL 执行历史仅在进程内存（重启清空）；脱敏仅覆盖字段转换路径（不改变源库）；`MASK_HASH` 输出 64 位十六进制需注意目标列宽；NineData/DSG 的 SQL 工单与审批流、数据追踪回滚、归档清理、测试数据生成、双向复制、文件目录同步、AI 助手等列入 `docs/DEVELOPMENT_PLAN.md` Wave33–Wave38。
+
+---
+
+## 48. 2026-12-27 更新摘要（Wave33：SQL 工单与规范审核 + 页面渲染与宽屏修复）
+
+- **SQL 工单闭环**：新增 SQL 规范审核引擎（17 类规则、阻断/警告/提示三级、风险等级 LOW/MEDIUM/HIGH）、工单服务（提交/审批/驳回/执行/取消/重试、角色校验、自审标注）、文件存储（`data/sql-tickets.json`，原子写与损坏备份）、REST 接口 `/sql-ticket/*` 与页面 `/sql-ticket`（左表单右列表，详情内审批/执行/取消，审核结果预览）。
+- **页面问题修复**：删除 `database-sync-list.js` 中未定义的 `databaseSyncPerfAdvice` 引用（整库迁移列表此前为空白）；`.ui-page` 取消 `max-width: 1440px`（1920 宽屏内容铺满，消除两侧大留白）；仪表盘增加加载占位、失败提示与 5 秒重试；SQL 工单提交被阻断时保留错误提示并展示审核明细。
+- **Apple HIG 严格化**：侧栏行高 44px 并可滚动；粗指针设备按钮/输入框最小 44px；高对比度模式提升次级文本与分隔线对比；新页面沿用语义色、卡片、表格、按钮与焦点规范，不引入渐变、玻璃正文层与装饰动画。
+- **验证**：Wave33 新增单测 22 例全过；全量 `mvn test` BUILD SUCCESS；以源码方式（`mvn -f dbdatasync-web/pom.xml spring-boot:run`，工作目录 `/datasync/run-wave32`，外置 conf）启动 18686；本机 Chrome 1920×1080 登录 admin 实测：仪表盘宽 1632px、整库迁移 10 行、数据对比 1 行、工单提交→通过→执行 CREATE TABLE 成功、`DELETE` 无 WHERE 被阻断（审核面板显示 MISSING_WHERE/DML_NO_LIMIT）。
+- **EasyETL 对标**：已纳入 `docs/DEVELOPMENT_PLAN.md` Wave34 首项（数据管道 DAG 编排：节点为数据同步/数据对比/SQL 工单，依赖拓扑校验、手动/定时运行、失败重试、节点运行历史；数据中台主题域与资产目录），本轮未开发。
+
+- **Wave33 补充（16:20）**：修复仪表盘首次打开统计为 0：`MetricReporter.getMappingReportMetric()` 在首次请求时主动调用 `refreshDashboardMetric()` 计算历史任务/记录统计，1920 宽屏实测显示 16 个任务、574 条同步记录；`index.html` / `login.html` 增加 data favicon，浏览器控制台 404 消除（errors 0）；服务以源码方式保持运行。
+
+---
+
+## 49. 2026-12-27 更新摘要（Wave34：ETL 管道 DAG 编排）
+
+- **ETL 管道编排（EasyETL 积木理念）**：新增 `EtlPipelineService`（SQL 步骤 DAG 的保存/列表/运行/删除；拓扑校验；复用规范审核；按拓扑顺序单连接执行；失败后下游 SKIPPED；记录 lastRunStatus/lastRunResults）与 `/etl-pipeline`（控制器、页面、侧栏菜单第 25 项、RBAC 只读白名单）。
+- **运维稳定性**：`PreloadTemplate` 新增 `dbdatasync.preload.enabled`（当前 conf=false）跳过连接器预热与历史任务自动恢复，源码启动 ERROR=0，避免不可达外部库导致大量失败日志。
+- **验证**：`Wave34EtlPipelineTest` 5 例全过（DAG 校验/拓扑顺序/失败跳过/连接失败/权限与持久化）；源码方式启动 18686，admin/admin 登录验证。
+- **下一步**：ETL 管道图形化画布、定时调度与运行历史；数据中台资产目录；数据同步/对比任务作为管道节点。
+
+---
+
+## 50. 许可声明
 
 本项目为开源软件，遵循开源许可协议发布。坚持开源，让每一个用户都能轻松完成数据同步。
 
 > 本文档所述功能以当前版本代码为准，版本间可能存在差异，详情以实际系统界面与帮助文档为准。
+
+
+
+---
+
+## 51. Wave35：ETL 管道产品化 + 前端设计系统重建（2026-12-27）
+
+- **ETL 管道（Wave34 待办全部落地）**：节点 4 类（SQL / 数据同步任务 / 数据对比任务 / SQL 工单）；cron 定时调度（5 位自动补秒为 6 位、保存/删除即时刷新、启动重建，实测 `*/30 * * * * ?` 由调度器真实触发）；管道与步骤级失败重试（0-3 次）；同管道并发互斥；运行历史持久化 `data/etl-pipeline-runs.json`（200 条）与 `/etl-pipeline/runs|run-detail` 只读接口（RBAC 白名单）。
+- **可视化 DAG 画布**：`/etl-pipeline` 页面重写——SVG 贝塞尔连线、节点拖拽 + 分层自动布局、节点属性面板（类型/引用任务/SQL/依赖复选与成环禁用）、管道设置（cron/启用/重试）、运行历史面板（节点级结果展开）、运行态节点着色（附文字不只靠颜色）。
+- **前端设计系统重建（apple-design-skill）**：`apple-theme.css` 重写为克制的桌面工作台（分组灰底 + 白面板、无渐变/无彩色顶条/无图标块/无 sparkline）；仪表盘重写（扁平 stat-strip 指标条 + 12 列栅格 + 语义色 Chart.js）；登录页重写（左产品说明右表单，文案去营销腔）；窄屏 56px 折叠侧栏与全站密度统一。
+- **发布修复**：biz jar 与 web classes 版本漂移导致 `/user/getUserInfo.json` 500（NoClassDefFoundError）——全模块 install 后重启，接口全 200。
+- **验证**：Wave35 单测 12 例 + parser 全量 123 例全绿；curl 端到端（保存→运行→调度真实触发→并发锁→历史落盘）与浏览器 DOM 断言（stat-strip/dash-grid/mini-stats/ETL workbench）通过。
+
+## 52. Wave36：ETL 转换函数库扩展（2026-12-27）
+
+- 新增 7 个字段转换算子（累计 36 个）：`REGEX_REPLACE`（正则替换，`$1` 反向引用）、`REGEX_EXTRACT`（第 1 捕获组，未匹配返回空串）、`JSON_VALUE`（点分路径取值，支持数组下标）、`TRIM`、`UPPER`、`LOWER`、`ROUND`（0-6 位 HALF_UP）。
+- 在数据同步字段转换与整库迁移转换链中直接可用；`Wave36ConvertFunctionTest` 4 例新增、parser 模块 123 例全量回归通过。
+
+
+---
+
+## 53. Wave37：数据资产目录 + 结构转换模板 + ETL 管道导入导出（2026-12-27）
+
+- **数据资产目录（/catalog）**：DataCatalogService 只读聚合同步/对比/ETL 管道与数据源（按源/目标角色归并任务数）；`/catalog/summary|sources|tasks` 三接口（RBAC 白名单）；单源读取失败自动降级不阻塞；页面含 4 项统计卡与任务/数据源两栏（复用 apple-theme 组件）。
+- **结构转换模板（/transform-template）**：模板 CRUD + 内置类型映射建议（MySQL→PostgreSQL 8 条、MySQL→Oracle 7 条，`/transform-template/preview`）；映射 ≤50 条按源类型去重；文件存储 `data/transform-templates.json`；页面两栏（模板列表 + 映射规则编辑表格，一键填充内置建议）。
+- **ETL 管道导入导出与克隆**：`export`（剔除运行态字段）、`import`（默认仅手动运行，不继承 cron/enabled，名称追加“（导入）”）、`clone`（保留调度配置，名称追加“（副本）”）；页面支持 JSON 文件下载/上传与列表内克隆。
+- **菜单 27 项**（新增“数据资产”分组：数据资产目录、结构转换模板）；单测新增 19 例（导入导出 5 + 模板 10 + 资产 4）全绿；全站 27 页面 200、浏览器 console 0 错误。
+
+
+---
+
+## 54. Wave38：操作审计、模板应用、ETL 节点控制（2026-12-27）
+
+- **操作审计中心 `/audit-log`（菜单 28 项）**：AuditQueryService 双源聚合（ETL 运行历史 + SQL 工单），operator 模糊/source/时间窗/limit 过滤，时间降序统一条目；单源与损坏文件容错；页面过滤栏 + 七列表格。
+- **结构转换模板应用**：`/transform-template/apply`（mappingId+templateId）生成字段匹配报告（类型归一化 VARCHAR(32)↔varchar、matched/unmatched 分组、汇总），主入口 getMappingCustomTable 降级 getMapping，只读不改任务；页面"应用到任务"行内面板。
+- **ETL 节点级控制**：步骤 timeoutSeconds（5-600s，0=全局 60s）真实作用于 setQueryTimeout；单节点重跑 `/etl-pipeline/rerun-node`（上游成功校验、并发互斥、lastRunResults 条目替换、trigger=RERUN_NODE 历史留痕）；前端节点属性面板超时下拉 + "重跑此节点"按钮。
+- 测试 20 例（应用 8+节点控制 6+审计 6）全绿；biz 全量回归通过；/audit-log 页面与 query 接口 200；代码全部在 192.168.220.140。
+
+
+---
+
+## 55. Wave39：登录审计、模板确认写入、SQL 优化建议（2026-12-27）
+
+- **操作审计埋点**：OperationRecorder（500 条环形、原子写、并发安全），登录成功实时落点；AuditQueryService 合并 LOGIN 源，实测登录后 audit-log 即时可见。
+- **模板应用确认**：/transform-template/apply-commit 双模式（ProfileComponent 注入 → 真实写入任务转换并合并保留既有配置；未注入 → 安全导出可粘贴清单），页面“生成可应用配置”按钮。
+- **SQL 优化建议 `/sql-optimize`（菜单 29 项）**：11 类规则分级（CRITICAL/WARN/INFO），页面左编辑右报告；实测 select * + like '%x%' + order by 命中 3 条建议。
+- 测试 23 例全绿（记录器 5 + 确认写入 10 + SQL 优化 8）。
+
+
+---
+
+## 56. Wave40：审计全源接入、慢 SQL 联动、ETL 通知节点（2026-12-27）
+
+- **审计埋点全覆盖**：用户管理（新增/编辑/删除）、连接器（新增/编辑/删除）、配置导入接入 OperationRecorder（CONFIG/CONNECTOR 源）；实测新增用户后审计查询即时返回完整条目（operator/target/detail/time）。
+- **慢 SQL ↔ SQL 优化联动**：慢 SQL 页每行"建议"按钮 → sessionStorage 预填 → 跳转 /sql-optimize 一键分析。
+- **ETL 通知节点（NOTICE，节点第 5 类）**：内容必填（≤500 字符）、可选接收人；EtlNoticeSender 接口 + 默认落盘实现（data/etl-notices.json，200 条）；发送失败进入节点重试；页面属性面板复用 SQL 编辑框作通知内容。
+- 测试 18 例全绿（审计源 3 + 通知节点 4 + Wave38/39 回归 11）。
+
+
+---
+
+## 57. Wave41：通知中心、模板真实写入、工单批量执行（2026-12-27）
+
+- **管道通知中心 `/etl-notice`（菜单 30 项）**：查询/按接收人过滤/清空（只读角色校验），EtlNoticeQueryService 容错读取。
+- **模板真实写入激活**：确认 ProfileComponent 为既有 Spring Bean → 生产 apply-commit 自动真实写入任务字段转换；集成测试验证同名替换语义（保留既有转换条目）。
+- **SQL 工单批量执行**：`/sql-ticket/execute-batch`，前端复选框（仅已审批行）+ 批量按钮，单工单失败不中断、逐单结果反馈。
+- 测试 12 例全绿（通知 5 + 写入 2 + 批量 5）。
+
+
+---
+
+## 58. Wave42：通知渠道链、血缘视图、执行计划分析（2026-12-27）
+
+- **通知渠道链**：ChainedEtlNoticeSender（@Primary）= 落盘 + MessageService 邮件尝试（配置化分发、失败不阻断）。
+- **资产血缘视图**：/catalog/lineage 节点度数 Top N + 依赖边（实测真实血缘 20 边、度数排序正确）。
+- **SQL 执行计划分析**：/sql-optimize/explain 真实 EXPLAIN（SELECT 限定、超时 30s、filesort/temporary/全表扫描/大行数分级建议、Oracle/PG 容错）。
+- 测试 17 例全绿（渠道链 5 + 血缘 3 + 执行计划 9）。
+
+
+---
+
+## 59. Wave43：血缘画布、索引建议、失败自动通知（2026-12-27）
+
+- **数据血缘图 `/lineage-graph`（菜单 31 项）**：分层布局画布（环安全、度数加粗、hover 连边高亮）。
+- **索引建议**：explain 追加 indexSuggestions（表识别 + 条件/排序列组合，上限 5 列，已有索引降级标注）。
+- **管道失败自动通知**：notifyOnFail 开关，失败经渠道链发送（落盘+邮件尝试），发送失败不影响运行结果。
+- 测试 10 例新增全绿 + 17 例回归通过；explain 容错实测（不可达数据源优雅降级 executed=false）。

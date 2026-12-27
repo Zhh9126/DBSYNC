@@ -272,7 +272,6 @@
         window.databaseSyncRemove = databaseSyncRemove;
         window.databaseSyncUpgrade = databaseSyncUpgrade;
         window.databaseSyncAdvanceStage = databaseSyncAdvanceStage;
-        window.databaseSyncPerfAdvice = databaseSyncPerfAdvice;
         window.databaseSyncCreateValidateSync = databaseSyncCreateValidateSync;
 
         const pagination = new PaginationManager({

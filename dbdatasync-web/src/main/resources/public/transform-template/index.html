@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+
+<!-- 结构转换模板（Wave37-B）：doLoader 片段，样式全部复用全局类 -->
+<div class="ui-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">结构转换模板</h2>
+            <p class="ui-page-desc">持久化字段类型映射与转换规则，迁移前复用。</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-default" onclick="ttRefresh()">
+                <i class="fa fa-refresh"></i> 刷新
+            </button>
+            <button type="button" class="btn btn-primary" onclick="ttNew()">
+                <i class="fa fa-plus"></i> 新建模板
+            </button>
+        </div>
+    </div>
+
+    <div style="display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; margin-top:16px;">
+        <!-- 左侧：模板列表 -->
+        <div class="form-container" style="flex:0 0 420px; min-width:320px;">
+            <div class="card-header">
+                <h3 class="card-title text-center">模板列表</h3>
+            </div>
+            <div class="card-body">
+                <table class="table">
+                    <thead>
+                    <tr>
+                        <th>名称</th>
+                        <th>源 → 目标</th>
+                        <th>映射数</th>
+                        <th>更新时间</th>
+                        <th>操作</th>
+                    </tr>
+                    </thead>
+                    <tbody id="ttList">
+                    <tr>
+                        <td colspan="5" class="text-center">正在加载模板…</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 右侧：模板编辑表单 -->
+        <div class="form-container" id="ttForm" style="flex:1 1 520px; min-width:420px;">
+            <div class="card-header">
+                <h3 class="card-title text-center">模板编辑</h3>
+            </div>
+            <div class="card-body">
+                <!-- 应用到任务（Wave38-A）：行内面板，匹配报告模式，只读不改任务 -->
+                <div style="margin-bottom:16px;">
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <button type="button" class="btn btn-default" onclick="ttApply()">
+                            <i class="fa fa-crosshairs"></i> 应用到任务
+                        </button>
+                        <span style="font-size:12px; color:#888;">按模板生成字段匹配报告（只读，不修改任务数据）</span>
+                    </div>
+                    <div id="ttApplyPanel" style="display:none; margin-top:12px; padding:12px; border:1px solid #e5e5e5; border-radius:4px;">
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                            <label class="form-label" for="ttApplyMappingId" style="margin:0;">同步任务 ID</label>
+                            <input id="ttApplyMappingId" class="form-input" type="text" maxlength="64" style="max-width:260px;"
+                                   placeholder="输入要匹配的 mappingId" autocomplete="off">
+                            <button type="button" class="btn btn-primary" onclick="ttApplySubmit()">
+                                <i class="fa fa-search"></i> 生成匹配报告
+                            </button>
+                        </div>
+                        <div id="ttApplyResult" style="margin-top:12px;"></div>
+                    </div>
+                </div>
+
+                <input type="hidden" id="ttId">
+                <div>
+                    <label class="form-label" for="ttName">模板名称</label>
+                    <input id="ttName" class="form-input" type="text" maxlength="100"
+                           placeholder="例如：MySQL → PostgreSQL 常规迁移" autocomplete="off">
+                </div>
+                <div>
+                    <label class="form-label" for="ttDescription">说明（选填）</label>
+                    <input id="ttDescription" class="form-input" type="text" maxlength="200"
+                           placeholder="模板用途与适用范围" autocomplete="off">
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                    <div>
+                        <label class="form-label" for="ttSourceType">源数据源类型</label>
+                        <input id="ttSourceType" class="form-input" type="text" maxlength="32"
+                               placeholder="MySQL / PostgreSQL / Oracle / DM / Kingbase / SQLite" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="form-label" for="ttTargetType">目标数据源类型</label>
+                        <input id="ttTargetType" class="form-input" type="text" maxlength="32"
+                               placeholder="MySQL / PostgreSQL / Oracle / DM / Kingbase / SQLite" autocomplete="off">
+                    </div>
+                </div>
+
+                <div style="margin-top:16px;">
+                    <label class="form-label">类型映射</label>
+                    <table class="table">
+                        <thead>
+                        <tr>
+                            <th>源字段类型</th>
+                            <th>目标字段类型</th>
+                            <th>转换表达式（选填）</th>
+                            <th>操作</th>
+                        </tr>
+                        </thead>
+                        <tbody id="ttMappingBody"></tbody>
+                    </table>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:12px;">
+                        <button type="button" class="btn btn-default" onclick="ttAddRow()">
+                            <i class="fa fa-plus"></i> 添加映射
+                        </button>
+                        <button type="button" class="btn btn-default" onclick="ttApplyPreset()">
+                            <i class="fa fa-magic"></i> 内置建议
+                        </button>
+                        <span id="ttMappingCount">0 条映射</span>
+                    </div>
+                </div>
+
+                <div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:16px;">
+                    <button type="button" class="btn btn-default" onclick="ttNew()">
+                        <i class="fa fa-file-o"></i> 新建模板
+                    </button>
+                    <button type="button" class="btn btn-primary" onclick="ttSave()">
+                        <i class="fa fa-save"></i> 保存模板
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script th:src="@{/js/transform/transform-template.js}"></script>
+</html>

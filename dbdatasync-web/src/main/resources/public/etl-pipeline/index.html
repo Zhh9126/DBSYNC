@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<link rel="stylesheet" th:href="@{/css/etl-pipeline.css}"/>
+<div class="ui-page etl-page">
+    <div class="ui-page-head etl-page-head">
+        <div>
+            <h2 class="ui-page-title">ETL 管道</h2>
+            <p class="ui-page-desc">把 SQL 步骤、数据同步、数据对比与 SQL 工单编排为 DAG，按依赖顺序执行；支持 cron 定时调度、失败重试与运行历史留痕。</p>
+        </div>
+        <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="etlRefresh()">
+                <i class="fa fa-refresh" aria-hidden="true"></i> 刷新
+            </button>
+            <button type="button" class="btn btn-default" onclick="etlExportCurrent()">
+                <i class="fa fa-download" aria-hidden="true"></i> 导出
+            </button>
+            <button type="button" class="btn btn-default" onclick="etlImportClick()">
+                <i class="fa fa-upload" aria-hidden="true"></i> 导入
+            </button>
+            <button type="button" class="btn btn-primary" onclick="etlNewPipeline()">
+                <i class="fa fa-plus" aria-hidden="true"></i> 新建管道
+            </button>
+        </div>
+    </div>
+
+    <div id="etlError" class="etl-alert hidden" role="alert"></div>
+
+    <div class="etl-workbench">
+        <aside class="etl-panel etl-list-panel" aria-label="管道列表">
+            <div class="etl-panel-head">
+                <h3 class="etl-panel-title">管道</h3>
+                <span class="etl-count" id="etlCount">0</span>
+            </div>
+            <div id="etlList" class="etl-list">
+                <div class="etl-placeholder">正在加载管道…</div>
+            </div>
+        </aside>
+
+        <section class="etl-panel etl-canvas-panel" aria-label="管道编排画布">
+            <div class="etl-canvas-toolbar">
+                <div class="etl-current">
+                    <h3 id="etlTitle">未选择管道</h3>
+                    <p id="etlSubtitle" class="etl-current-desc">从左侧选择管道，或新建一个管道开始编排</p>
+                </div>
+                <div class="etl-toolbar-actions">
+                    <button type="button" class="btn btn-default btn-sm" id="etlAddNodeBtn" onclick="etlAddNode()" disabled>
+                        <i class="fa fa-plus" aria-hidden="true"></i> 添加节点
+                    </button>
+                    <button type="button" class="btn btn-default btn-sm" id="etlAutoLayoutBtn" onclick="etlApplyAutoLayout()" disabled>自动布局</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="etlRunBtn" onclick="etlRunCurrent()" disabled>
+                        <i class="fa fa-play" aria-hidden="true"></i> 运行管道
+                    </button>
+                </div>
+            </div>
+            <div class="etl-canvas-scroll" id="etlCanvasScroll">
+                <div class="etl-canvas" id="etlCanvas">
+                    <svg class="etl-edges" id="etlEdges" aria-hidden="true"></svg>
+                    <div class="etl-nodes" id="etlNodes"></div>
+                    <div class="etl-canvas-empty" id="etlCanvasEmpty">选择或新建管道后，在这里编排步骤节点</div>
+                </div>
+            </div>
+            <div class="etl-legend" aria-hidden="true">
+                <span><i class="etl-dot etl-dot--success"></i>成功</span>
+                <span><i class="etl-dot etl-dot--failed"></i>失败</span>
+                <span><i class="etl-dot etl-dot--skipped"></i>已跳过</span>
+                <span><i class="etl-dot etl-dot--idle"></i>未运行</span>
+                <span class="etl-legend-tip">拖动节点可调整位置</span>
+            </div>
+        </section>
+
+        <aside class="etl-panel etl-inspector" aria-label="属性与运行历史">
+            <div class="etl-tabs" role="tablist">
+                <button type="button" class="etl-tab is-active" data-tab="node" role="tab" aria-selected="true">节点</button>
+                <button type="button" class="etl-tab" data-tab="pipeline" role="tab" aria-selected="false">管道设置</button>
+                <button type="button" class="etl-tab" data-tab="runs" role="tab" aria-selected="false">运行历史</button>
+            </div>
+
+            <div class="etl-tab-panel" data-panel="node">
+                <div id="etlNodeEmpty" class="etl-inspector-empty">在画布上选择一个节点以编辑属性。</div>
+                <div id="etlNodeForm" class="etl-form hidden">
+                    <div class="etl-field-inline"><span>节点 ID</span><code id="etlNodeId"></code></div>
+                    <div class="etl-field">
+                        <label class="form-label" for="etlNodeName">名称</label>
+                        <input id="etlNodeName" class="form-input" type="text" maxlength="60" autocomplete="off">
+                    </div>
+                    <div class="etl-field">
+                        <label class="form-label" for="etlNodeType">节点类型</label>
+                        <select id="etlNodeType" class="form-input">
+                            <option value="SQL">SQL 步骤</option>
+                            <option value="SYNC_TASK">数据同步任务</option>
+                            <option value="COMPARE_TASK">数据对比任务</option>
+                            <option value="SQL_TICKET">SQL 工单</option>
+                            <option value="NOTICE">通知</option>
+                        </select>
+                    </div>
+                    <div class="etl-field" id="etlNodeRefField">
+                        <label class="form-label" for="etlNodeRef">引用任务 ID</label>
+                        <input id="etlNodeRef" class="form-input" type="text" maxlength="64" autocomplete="off" placeholder="任务 / 工单 ID">
+                        <p class="etl-help" id="etlRefHint">填写任务 ID。同步、对比任务启动后异步执行；SQL 工单需处于已通过审批状态。</p>
+                    </div>
+                    <div class="etl-field" id="etlNodeSqlField">
+                        <label class="form-label" for="etlNodeSql">SQL</label>
+                        <textarea id="etlNodeSql" class="form-input etl-sql-editor" rows="7" spellcheck="false" placeholder="UPDATE ... WHERE ..."></textarea>
+                        <p class="etl-help">保存与运行前会执行 SQL 规范审核，存在阻断项时无法保存。</p>
+                    </div>
+                    <div class="etl-field">
+                        <label class="form-label" for="etlNodeRetry">失败重试</label>
+                        <select id="etlNodeRetry" class="form-input">
+                            <option value="0">不重试</option>
+                            <option value="1">重试 1 次</option>
+                            <option value="2">重试 2 次</option>
+                            <option value="3">重试 3 次</option>
+                        </select>
+                    </div>
+                    <div class="etl-field" id="etlNodeTimeoutField">
+                        <label class="form-label" for="etlNodeTimeout">执行超时</label>
+                        <select id="etlNodeTimeout" class="form-input">
+                            <option value="0">默认 60 秒</option>
+                            <option value="15">15 秒</option>
+                            <option value="30">30 秒</option>
+                            <option value="60">60 秒</option>
+                            <option value="120">120 秒</option>
+                            <option value="300">300 秒</option>
+                            <option value="600">600 秒</option>
+                        </select>
+                    </div>
+                    <fieldset class="etl-deps">
+                        <legend class="form-label">上游依赖</legend>
+                        <div id="etlNodeDeps" class="etl-deps-list"></div>
+                        <p class="etl-help">上游全部成功后才会执行当前节点；上游失败时当前节点标记为已跳过。</p>
+                    </fieldset>
+                    <div class="etl-inspector-actions">
+                        <button type="button" class="btn btn-default btn-sm" onclick="etlDeleteNode()">删除节点</button>
+                        <button type="button" class="btn btn-default btn-sm" id="etlRerunBtn" onclick="etlRerunNode()">重跑此节点</button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="etlSavePipeline()">保存管道</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="etl-tab-panel hidden" data-panel="pipeline">
+                <div class="etl-form">
+                    <div class="etl-field">
+                        <label class="form-label" for="etlName">管道名称</label>
+                        <input id="etlName" class="form-input" type="text" maxlength="100" placeholder="例如：订单汇总 ETL" autocomplete="off">
+                    </div>
+                    <div class="etl-field">
+                        <label class="form-label" for="etlDescription">说明（选填）</label>
+                        <input id="etlDescription" class="form-input" type="text" maxlength="200" placeholder="管道用途与负责范围" autocomplete="off">
+                    </div>
+                    <div class="etl-field">
+                        <label class="form-label" for="etlConnector">默认数据源（SQL 节点使用）</label>
+                        <select id="etlConnector" class="form-input">
+                            <option value="">请选择数据源</option>
+                            <option th:each="c : ${connectors}" th:value="${c.id}"
+                                    th:text="${c.name} + '（' + ${c.type} + '）'"></option>
+                        </select>
+                    </div>
+                    <div class="etl-field">
+                        <label class="form-label" for="etlCron">定时表达式 cron（选填）</label>
+                        <input id="etlCron" class="form-input etl-mono" type="text" maxlength="80" placeholder="0 0 2 * * ?" autocomplete="off">
+                        <p class="etl-help">支持 5 位（分 时 日 月 周）或 6 位（秒 分 时 日 月 周）。例如 <code>0 0 2 * * ?</code> 每天 02:00，<code>*/30 * * * * ?</code> 每 30 秒。</p>
+                    </div>
+                    <div class="etl-field-row">
+                        <div class="etl-field">
+                            <label class="form-label" for="etlRetry">默认重试次数</label>
+                            <select id="etlRetry" class="form-input">
+                                <option value="0">不重试</option>
+                                <option value="1">重试 1 次</option>
+                                <option value="2">重试 2 次</option>
+                                <option value="3">重试 3 次</option>
+                            </select>
+                        </div>
+                        <label class="etl-check" for="etlEnabled">
+                            <input type="checkbox" id="etlEnabled"> 启用定时调度
+                        </label>
+                        <label class="etl-check" for="etlNotifyFail">
+                            <input type="checkbox" id="etlNotifyFail"> 运行失败自动通知
+                        </label>
+                    </div>
+                    <p class="etl-schedule-note" id="etlScheduleNote"></p>
+                    <div class="etl-inspector-actions">
+                        <button type="button" class="btn btn-default btn-sm" onclick="etlRevertPipeline()">
+                            还原修改
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm" onclick="etlSavePipeline()">保存管道</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="etl-tab-panel hidden" data-panel="runs">
+                <div id="etlRuns" class="etl-runs">
+                    <div class="etl-placeholder">选择管道后查看运行记录</div>
+                </div>
+            </div>
+        </aside>
+    </div>
+</div>
+<input type="file" id="etlImportFile" accept="application/json,.json" class="hidden">
+<script th:src="@{/js/etl/etl-pipeline.js}"></script>
+</html>

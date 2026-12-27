@@ -24,6 +24,29 @@ import java.util.Map;
 @RequestMapping("/connector")
 public class ConnectorController extends BaseController {
 
+    /** Wave40-A：操作审计埋点（连接器写操作） */
+    @Resource
+    private org.dbdatasync.biz.auditlog.OperationRecorder operationRecorder;
+
+    private void auditConnectorAction(String action, Map<String, String> params, String target, String result) {
+        try {
+            String name = target;
+            if ((name == null || name.trim().isEmpty()) && params != null) {
+                name = params.get("name");
+            }
+            String operator = "unknown";
+            org.springframework.security.core.Authentication auth =
+                    org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.isAuthenticated()) {
+                operator = String.valueOf(auth.getPrincipal());
+            }
+            operationRecorder.record("CONNECTOR", operator, "连接器变更",
+                    name == null || name.trim().isEmpty() ? "unknown" : name,
+                    action + (result == null || result.trim().isEmpty() ? "" : "：" + result), "SUCCESS");
+        } catch (Exception ignore) {
+        }
+    }
+
     private final Logger logger = LoggerFactory.getLogger(getClass());
 
     @Resource
@@ -79,7 +102,9 @@ public class ConnectorController extends BaseController {
     public RestResult add(HttpServletRequest request) {
         try {
             Map<String, String> params = getParams(request);
-            return RestResult.restSuccess(connectorService.add(params));
+            String result = connectorService.add(params);
+            auditConnectorAction("新增连接器", params, null, result);
+            return RestResult.restSuccess(result);
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());
@@ -91,7 +116,9 @@ public class ConnectorController extends BaseController {
     public RestResult edit(HttpServletRequest request) {
         try {
             Map<String, String> params = getParams(request);
-            return RestResult.restSuccess(connectorService.edit(params));
+            String result = connectorService.edit(params);
+            auditConnectorAction("编辑连接器", params, null, result);
+            return RestResult.restSuccess(result);
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());
@@ -113,7 +140,9 @@ public class ConnectorController extends BaseController {
     @ResponseBody
     public RestResult remove(HttpServletRequest request, @RequestParam(value = "id") String id) {
         try {
-            return RestResult.restSuccess(connectorService.remove(id));
+            String result = connectorService.remove(id);
+            auditConnectorAction("删除连接器", null, id, result);
+            return RestResult.restSuccess(result);
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());

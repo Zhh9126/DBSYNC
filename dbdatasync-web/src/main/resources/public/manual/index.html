@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave31（2026-11-10）。
+    文档基线：Wave43（2026-12-27）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -52,7 +52,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave31</b> ｜ 更新日期 <b>2026-11-12</b> ｜ 含 14 库型真机逐步实操（第 19 章）与 SQLite 元库迁移（19.11）｜ 本手册内置离线查看，无需联网</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave36</b> ｜ 更新日期 <b>2026-12-27</b> ｜ Wave35 ETL 管道产品化（DAG 画布、定时调度、运行历史）与前端设计系统重建 ｜ Wave36 新增 7 个转换算子 ｜ Wave37 新增数据资产目录与结构转换模板、ETL 管道导入导出 ｜ Wave38 新增操作审计、模板应用匹配、ETL 节点超时与单点重跑 ｜ Wave39 新增登录审计埋点、模板应用确认写入、SQL 优化建议 ｜ Wave40 新增配置/连接器审计、慢 SQL 优化联动、ETL 通知节点 ｜ Wave41 新增管道通知中心、模板真实写入激活、SQL 工单批量执行 ｜ Wave42 新增通知邮件渠道链、资产血缘视图、SQL 执行计划分析 ｜ Wave43 新增血缘图形化画布、索引建议、管道失败自动通知 ｜ 含 14 库型真机逐步实操（第 19 章）与 SQLite 元库迁移（19.11）｜ 本手册内置离线查看，无需联网</div>
     </div>
 
     <div class="manual-wrap">
@@ -108,6 +108,7 @@
             <a class="lv2" href="#manual-h19-9">19.9 记录形态边界</a>
             <a class="lv2" href="#manual-h19-10">19.10 仍存边界与规避</a>
             <a class="lv2" href="#manual-h19-11">19.11 SQLite 元库与迁移</a>
+            <a href="#manual-h20">20. SQL 控制台与实时脱敏（Wave32）</a>
         </div>
 
         <!-- 正文 -->
@@ -154,7 +155,7 @@
                     <tr><td>整库迁移</td><td>整库任务的管理与运行</td></tr>
                     <tr><td>数据血缘</td><td>表级同步关系展示</td></tr>
                     <tr><td>数据对比</td><td>对比任务</td><td>一致性对比、差异明细、修复 SQL、批量订正</td></tr>
-                    <tr><td>迁移评估</td><td>SQL 兼容扫描 / 慢 SQL 采集 / 逻辑导入导出 / 切流编排 / 超大内容外置 / DBLink 查询</td><td>迁移前后的辅助工具（见第 9 章）</td></tr>
+                    <tr><td>迁移评估</td><td>SQL 控制台 / SQL 工单 / ETL 管道 / SQL 兼容扫描 / 慢 SQL 采集 / 逻辑导入导出 / 切流编排 / 超大内容外置 / DBLink 查询</td><td>只读查询与迁移前后的辅助工具（见第 9 章、第 20 章）</td></tr>
                     <tr><td>监控告警</td><td>性能监控 / 链路健康 / 结构变更 / 告警通知</td><td>速率与资源指标、实时链路健康与死信、批写性能剖析、表级 DDL 登记与人工确认、通知渠道</td></tr>
                     <tr><td>系统管理</td><td>插件管理 / 配置管理 / 用户管理 / 系统配置 / 操作手册</td><td>扩展插件、全局配置、账号与系统参数、本手册</td></tr>
                 </table>
@@ -346,10 +347,18 @@
             </section>
 
             <section id="manual-h9">
-                <h2><i class="fa fa-magic"></i> 9. 迁移评估（六个辅助页面）</h2>
-                <p>菜单组【迁移评估】包含六个页面，服务于异构迁移前后的评估、演练与辅助处理。它们都是<b>辅助工具</b>，不会自动改写生产数据。</p>
+                <h2><i class="fa fa-magic"></i> 9. 迁移评估与 SQL 控制台（九个页面）</h2>
+                <p>菜单组【迁移评估】包含九个页面，服务于异构迁移前后的评估、演练、辅助处理与只读查询。除 SQL 控制台仅做单条只读查询外，其余均为<b>辅助工具</b>，不会自动改写生产数据。</p>
                 <table>
                     <tr><th>页面</th><th>能做什么</th><th>主要端点</th></tr>
+                                        <tr><td>SQL 控制台</td><td>选择数据源执行单条只读 SQL（SELECT / WITH / SHOW / DESC / DESCRIBE / EXPLAIN）；写操作、多语句、SELECT INTO、加锁查询与高风险函数一律拒绝；默认最多 200 行、15 秒超时（上限 5000 行 / 120 秒）；结果表格 + 最近 200 条执行历史（进程内存）</td><td><code>/sql-console/execute</code>、<code>/sql-console/history</code></td></tr>
+                    <tr><td>SQL 工单</td><td>SQL 工单提交、规范审核（阻断/警告/提示）、审批/驳回、执行与留痕；数据保存在 data/sql-tickets.json；批量执行：列表勾选已审批工单一键批量（单工单失败不中断，结果逐单反馈）</td><td><code>/sql-ticket</code></td></tr>
+                    <tr><td>ETL 管道</td><td>可视化 DAG 画布（拖拽/自动布局/连线）；节点 5 类：SQL 步骤、数据同步任务、数据对比任务、SQL 工单、通知（NOTICE，内容 + 可选接收人，落盘 data/etl-notices.json，支持重试）；cron 定时调度（5/6 位表达式，保存即生效）；管道/步骤级失败重试；同管道并发互斥；运行历史持久化 data/etl-pipeline-runs.json（保留 200 条）；接口 /etl-pipeline/list|get|save|run|remove|runs|run-detail</td><td><code>/etl-pipeline</code></td></tr>
+                    <tr><td>结构转换模板</td><td>字段类型映射与转换规则模板的保存 / 列表 / 编辑 / 删除；内置 MySQL→PostgreSQL / MySQL→Oracle 类型映射建议（preview）；模板存储 data/transform-templates.json；应用确认（apply-commit）在生产环境经 ProfileComponent 真实写入任务字段转换（同名替换/异名追加，保留既有配置）</td><td><code>/transform-template</code></td></tr>
+                    <tr><td>数据资产目录</td><td>数据源（源/目标角色归并）、同步任务、对比任务与 ETL 管道资产的只读聚合总览（计数 / 状态 / 更新时间）与血缘视图（节点度数 Top 50 + 依赖边列表，/catalog/lineage），单源异常容错不阻塞</td><td><code>/catalog</code></td></tr>
+                    <tr><td>数据血缘图</td><td>血缘关系图形化画布：节点按依赖分层布局（度数加粗边框、类型徽标），SVG 贝塞尔连线与箭头、hover 高亮相连边，Top 60 节点</td><td><code>/lineage-graph</code></td></tr>
+                    <tr><td>操作审计</td><td>统一查询平台运行与工单操作记录（操作者 / 动作 / 对象 / 状态 / 时间），支持操作者模糊、来源（登录/配置/连接器/ETL/工单）、时间窗过滤；写操作实时埋点：登录、用户管理（新增/编辑/删除）、连接器（新增/编辑/删除）、配置导入（data/operation-logs.json，保留 500 条）</td><td><code>/audit-log</code></td></tr>
+                    <tr><td>SQL 优化</td><td>规则引擎审查 SQL（SELECT *、无 WHERE 更新删除、LIKE 前置通配、NOT IN 子查询、INSERT 无列清单、大偏移分页等 11 类），输出分级建议（CRITICAL/WARN/INFO）与改写提示；执行计划分析（/sql-optimize/explain）：选择数据源对 SELECT 真实 EXPLAIN（30 秒超时），解析行列与指标（filesort/temporary/全表扫描 WARN、大扫描行数 INFO，Oracle 容错）；慢 SQL 页每行“建议”按钮一键跳转分析（sessionStorage 预填）；菜单【迁移评估 → SQL 优化】</td><td><code>/sql-optimize</code></td></tr>
                     <tr><td>SQL 兼容扫描</td><td>扫描源端 SQL / PL-SQL 的兼容性，给出风险分级与改写草稿；识别存储过程、函数、触发器、包、自定义类型；DDL 类型映射与分区子句识别</td><td><code>/sql-scan/scan</code></td></tr>
                     <tr><td>慢 SQL 采集</td><td>查看 avg / max / p95 / TopN 慢 SQL，运行时调整阈值、容量与采样率；慢 SQL 记录追加式落盘，重启后回放最近 N 条</td><td><code>/slow-sql/report</code>、<code>/slow-sql/config</code></td></tr>
                     <tr><td>逻辑导入导出</td><td>RFC4180 CSV 导出/导入（引号、转义、首行表头、列数校验）；按 mysql/oracle/pg 方言生成 INSERT 脚本</td><td><code>/logical-io/exportCsv</code>、<code>/logical-io/exportInsert</code>、<code>/logical-io/importCsv</code></td></tr>
@@ -357,8 +366,8 @@
                     <tr><td>超大内容外置</td><td>超过 65535 字节的内容外置为 <code>DBDS-REF</code> 引用串，支持存/取/删；块存储可在内存与文件持久化之间切换（文件方式跨重启可恢复）；Wave31 起文件存储的过期引用目录按保留期（默认 30 天，<code>dbdatasync.contentOffload.retentionDays</code>）每 6 小时自动回收，防止目录无限膨胀</td><td><code>/content-offload/store</code>、<code>/content-offload/resolve</code>、<code>/content-offload/storeConfig</code></td></tr>
                     <tr><td>DBLink 查询</td><td>探测源库 <code>all_db_links</code>，执行带 <code>@dblink</code> 的只读查询（SELECT/WITH 白名单、maxRows 限行、截断标记）</td><td><code>/dblink/links</code>、<code>/dblink/query</code></td></tr>
                 </table>
-                <p><b>六个页面逐个怎么单独用</b>（入口、必填参数、完整操作顺序、预期结果、记录位置）见 <a href="#manual-h19-6">19.6 节</a>；记录形态（哪些落 SQLite 元库、哪些双写文件、哪些按设计没有历史）见 <a href="#manual-h19-9">19.9 节</a>。</p>
-                <div class="warn"><b>边界：</b>切流编排给出的是状态权威与回滚预案。Wave26 起 <code>STOP_INCREMENT</code> / <code>RESUME_INCREMENT</code> 已接线真实驱动启停（<code>MappingService.start/stop</code>，幂等），<code>VERIFY_TARGET</code> 支持传 <code>connectorId + targetSql</code> 在目标库真实执行校验 SQL；但<b>流量切换（FLIP_TRAFFIC_TO_TARGET）等外部编排动作仍需部署方注入处理器或人工执行，系统不会自动切换生产流量</b>；SQL 兼容扫描是离线静态扫描，不等于真库执行结果；DBLink 查询为只读白名单通道。</div>
+                <p><b>九个页面逐个怎么单独用</b>（入口、必填参数、完整操作顺序、预期结果、记录位置）见 <a href="#manual-h19-6">19.6 节</a>；SQL 控制台与实时脱敏另见 <a href="#manual-h20">第 20 章</a>；记录形态（哪些落 SQLite 元库、哪些双写文件、哪些按设计没有历史）见 <a href="#manual-h19-9">19.9 节</a>。</p>
+                <div class="warn"><b>边界：</b>切流编排给出的是状态权威与回滚预案。Wave26 起 <code>STOP_INCREMENT</code> / <code>RESUME_INCREMENT</code> 已接线真实驱动启停（<code>MappingService.start/stop</code>，幂等），<code>VERIFY_TARGET</code> 支持传 <code>connectorId + targetSql</code> 在目标库真实执行校验 SQL；但<b>流量切换（FLIP_TRAFFIC_TO_TARGET）等外部编排动作仍需部署方注入处理器或人工执行，系统不会自动切换生产流量</b>；SQL 兼容扫描是离线静态扫描，不等于真库执行结果；DBLink 查询与 SQL 控制台均为只读白名单通道（SQL 控制台额外拒绝多语句、SELECT INTO、加锁查询与高风险函数，执行历史仅保存在进程内存，重启清空）。</div>
             </section>
 
             <section id="manual-h10">
@@ -725,8 +734,8 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave31</b>（2026-11-10）</td></tr>
-                    <tr><td>手册更新日期</td><td>2026-11-12</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave43</b>（2026-12-27）</td></tr>
+                    <tr><td>手册更新日期</td><td>2026-12-27</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
                 </table>
@@ -748,6 +757,18 @@
                     <tr><td>Wave30</td><td>2026-11-10</td><td>迁移链路大数据量缺陷盘点与修复：「同步数据」开关真正生效（关闭后仅结构迁移、不灌数据）、<code>threadNum</code> 接入表级并发与分片读上限并在【整库迁移 → 迁移策略】页新增 <code>readNum/batchNum/threadNum</code> 可调项；写批 latch 拒绝 / 超时兜底与结果并发合并、批量异常上抛并保留断点、游标位点结构化编码 <code>DBDS-CURSOR-V2</code>、分片 NULL 行与超大值域不漏行、整库迁移异常收尾与进度计数不再被覆盖；对账报告改流式分页导出（取消 200 条 / 5000 行截断）、反向扫描跳过可见化与删行翻页回退、切流改为「动作成功才推进相位」；Oracle BLOB/CLOB 完整读取、DBLink 连接归还、慢 SQL 有界回放、外置块 refId 改 UUID、明细队列满改限时背压；新增三项 JVM 等待参数；第 6.1 / 7 / 12.6 / 13.1 章同步</td></tr>
                     <tr><td>Wave31 存储层补充</td><td>2026-11-12</td><td>① 元库默认由 H2 切换为 <code>SQLite</code>（<code>data/DBDataSync.db</code>，WAL + busy_timeout），新增 <code>SqliteStorageService</code> 与 <code>SQLiteConnector.getStorageService()</code>，消除「配了 sqlite 却静默回落 H2」；H2 / MySQL 后端保留可回退；② 新增 <code>tools/h2_to_sqlite.sh</code> 一次性全量数据泵（含动态分表与运行态账本，逐表行数对账）；③ 新增 <code>DBDataSync_runtime_ledger</code> 统一账本，慢 SQL / 内容外置块 / 结构变更 / 切流 / 链路健康全部落库，重启不再丢失，并新增 <code>/runtime-ledger/summary|list</code> 核对入口；④ 成功/全量事件明细默认开启；结构变更账本补齐列级 ALTER 与失败入账；⑤ MongoDB / Redis 端到端、重试页无参 500 等历史问题修复并真机复测。新增第 19.11 章，19.9 / 19.10 同步更新；文档基线仍按 Wave31 计，未虚报新 Wave</td></tr>
                     <tr><td>Wave31 实操补充</td><td>2026-11-12</td><td>基于 14 个真实数据库端点（MySQL / PG / Kingbase / Oracle / Dameng / MongoDB / Redis，含主备与只读实例）完成全功能真机验证并同步手册：① 新增<b>第 19 章「全功能逐步实操指引」</b>——每个功能单独可照做的入口、前置条件、必填参数、完整操作顺序、预期结果，以及 19.8「记录在哪看」（同步任务 16 / 同步记录 16 / 整库迁移 12 / 数据对比 1 / 血缘 37 边 / 操作日志 635 / 链路健康 16 链路等实测条数）；② 补充 19.9 记录形态边界（H2 持久化 / 文件持久化 / 进程内存 / 按设计不产生历史）与 19.10 六项已知问题（异构自动建表嵌套 DDL、MongoDB 端到端 0 行、Redis 不支持全量读取、Oracle 物理备库不可读、重试明细页无参 500、增量 DDL 转换失败且未落账本）；③ 第 6/7/8/9/10/11 章补齐异构迁移规避、对比任务复用 <code>mappingId</code> 与 <code>taskId</code> 参数、血缘字段下钻、六页面逐步入口、告警复选框语义与离线 HTTP 自测、链路健康记录形态；④ <b>13.1 配置速查表无变化</b>——本批次未新增或修改任何系统配置项、侧边栏菜单与 REST 端点，故配置字段仍为 47/47、菜单 22/22；⑤ 文档基线保持 Wave31（未虚报新 Wave），仅更新手册日期与实操章节</td></tr>
+                                    <tr><td>Wave32</td><td>2026-12-27</td><td>① 实时脱敏：新增 9 条内置字段转换规则（<code>MASK_MOBILE</code> / <code>MASK_ID_CARD</code> / <code>MASK_NAME</code> / <code>MASK_EMAIL</code> / <code>MASK_BANK_CARD</code> / <code>MASK_KEEP</code> / <code>MASK_FIXED</code> / <code>MASK_HASH</code> / <code>MASK_ALL</code>），字段转换链路写入前生效、空值保持 NULL；② 敏感字段识别建议：<code>POST /sensitive/suggest</code> 按列名/注释识别 10 类敏感字段（密码、身份证、银行卡、护照、手机号、邮箱、姓名、地址、出生日期、IP 地址）并给出 S2–S5 级别与推荐转换，<code>GET /sensitive/rules</code> 查看规则目录；③ 新增只读 <b>SQL 控制台</b>（菜单【迁移评估 → SQL 控制台】，<code>/sql-console</code>）：单条只读查询、行数/超时限制、结果表格、最近 200 条执行历史（进程内存），<code>POST /sql-console/execute|history</code> 纳入只读角色白名单；④ 前端按 Apple HIG 原则重构：浅/深色语义令牌、登录页/侧栏/顶栏/卡片/按钮/表单/表格统一克制风格，去除渐变光晕装饰与位移动效，补充可见焦点与减少动效适配；⑤ 侧栏菜单增至 23 项；文档基线升级为 Wave32</td></tr>
+                <tr><td>Wave33</td><td>2026-12-27</td><td>新增 SQL 工单与规范审核：审核规则引擎（阻断：空 SQL、多语句、DML 无顶层 WHERE、WHERE 恒真、SELECT INTO、LOAD DATA、GRANT/REVOKE、DROP DATABASE/SCHEMA、账号管理语句；警告：SELECT *、无 LIMIT、INSERT 无列清单、DROP TABLE、TRUNCATE、DROP COLUMN、建表无主键、RAND；提示：NOT IN 子查询）；工单状态机 PENDING/APPROVED/REJECTED/EXECUTED/FAILED/CANCELLED；文件存储 data/sql-tickets.json；接口 /sql-ticket/*；页面左表单右列表并在详情内审批/执行/取消；修复整库迁移列表 JS 错误、全站宽屏满宽、仪表盘加载占位与失败重试；菜单 24 项</td></tr>
+                <tr><td>Wave34</td><td>2026-12-27</td><td>新增 ETL 管道编排（借鉴 EasyETL 乐高积木理念）：SQL 步骤 DAG 的保存/列表/运行/删除；拓扑校验（重复 id、缺失依赖、自依赖、环检测）；步骤 SQL 复用规范审核阻断项；按拓扑顺序单连接执行，任一步骤失败后续步骤标记 SKIPPED；记录 lastRunStatus/lastRunAt/lastRunBy/lastRunResults；文件存储 data/etl-pipelines.json；REST /etl-pipeline/* 与页面 /etl-pipeline；菜单 25 项</td></tr>
+                <tr><td>Wave35</td><td>2026-12-27</td><td>ETL 管道产品化与前端设计系统重建：① 管道节点扩展为 4 类（SQL / 数据同步任务 / 数据对比任务 / SQL 工单），非 SQL 管道不再建立数据库连接；② cron 定时调度——管道级表达式（5 位自动补秒）+ 启用开关，保存/删除即时刷新、启动时重建，触发记录 trigger=SCHEDULE、operator=scheduler，同管道并发互斥（运行中重复触发自动跳过）；③ 失败重试（管道级与步骤级 0-3 次）与重试计数留痕；④ 运行历史持久化 data/etl-pipeline-runs.json（200 条）与 /etl-pipeline/runs|run-detail 只读接口；⑤ /etl-pipeline 页面重写为可视化 DAG 画布：SVG 连线、节点拖拽与自动布局、属性面板（类型/引用任务/SQL/依赖复选与成环禁用）、运行历史面板与运行态节点着色；⑥ 前端按 apple-design-skill 全面重建（apple-theme.css 重写 + 仪表盘/登录页重写）：分组灰底工作台、扁平指标条、语义色表格、统一按钮密度、窄屏 56px 折叠侧栏；⑦ 修复发布期 biz jar 与 web classes 版本漂移导致的 /user/getUserInfo.json 500。单测 12 例新增全绿</td></tr>
+                <tr><td>Wave36</td><td>2026-12-27</td><td>字段转换算子库扩展 7 个（累计 36 个）：REGEX_REPLACE（正则替换，支持 $1 反向引用）、REGEX_EXTRACT（第 1 捕获组）、JSON_VALUE（点分路径，支持数组下标）、TRIM、UPPER、LOWER、ROUND（0-6 位四舍五入 HALF_UP）；在【数据同步 → 字段转换】与整库迁移转换链中直接可用；新增单测 4 例、parser 全量回归 123 例通过</td></tr>
+                <tr><td>Wave37</td><td>2026-12-27</td><td>① 数据资产目录（菜单【数据资产 → 数据资产目录】，<code>/catalog</code>）：DataCatalogService 聚合同步 / 对比 / ETL 管道与数据源（按源 / 目标角色归并任务数），summary / sources / tasks 三个只读接口（RBAC 白名单），单源读取失败自动降级为空列表不阻塞整体；页面含 4 项统计卡与任务 / 数据源两栏列表。② 结构转换模板（菜单【数据资产 → 结构转换模板】，<code>/transform-template</code>）：模板 CRUD 与内置类型映射建议（MySQL→PostgreSQL 8 条、MySQL→Oracle 7 条），映射规则最多 50 条且按源类型去重，文件存储 data/transform-templates.json；接口 /transform-template/list|get|save|remove|preview。③ ETL 管道导入导出与克隆：export 剔除运行态字段、import 默认仅手动运行（不继承 cron / enabled）、clone 保留调度配置，页面支持 JSON 文件下载 / 上传与列表内克隆；菜单增至 27 项。单测新增 19 例（导入导出 5 + 模板 10 + 资产目录 4）全绿</td></tr>
+                <tr><td>Wave38</td><td>2026-12-27</td><td>① 操作审计中心（菜单【系统管理 → 操作审计】，<code>/audit-log</code>）：AuditQueryService 双源聚合（ETL 运行历史 + SQL 工单），operator 模糊 / source / 时间窗 / limit 过滤，时间降序统一条目（id / source / operator / action / status / targetName / time / detail），单源与损坏文件容错；② 结构转换模板应用：<code>/transform-template/apply</code> 输入 mappingId + templateId 生成字段匹配报告（类型归一化 VARCHAR(32)↔varchar、matched / unmatched 分组与汇总，主入口 getMappingCustomTable、降级 getMapping，只读不改任务）；③ ETL 管道节点级增强：步骤 timeoutSeconds（5-600 秒，0 用全局 60）真正作用于 setQueryTimeout；单节点重跑 /etl-pipeline/rerun-node（上游成功校验、并发互斥、lastRunResults 条目替换、历史 trigger=RERUN_NODE）；④ 菜单增至 28 项；单测新增 20 例（应用 8 + 节点控制 6 + 审计 6）全绿</td></tr>
+                <tr><td>Wave39</td><td>2026-12-27</td><td>① 操作审计埋点：新增 OperationRecorder（data/operation-logs.json，保留 500 条，原子写并发安全），登录成功实时落点（source=LOGIN），AuditQueryService 合并 LOGIN 源（页面下拉新增 登录/配置 选项）；② 结构转换模板应用确认：/transform-template/apply-commit 双模式——注入 ProfileComponent 时真实写入任务字段转换（mergeConvert 合并保留既有配置），未注入时安全导出可粘贴配置（applied=false + export 清单 + skipped 原因）；页面匹配报告新增“生成可应用配置”按钮；③ SQL 优化建议规则引擎（菜单【迁移评估 → SQL 优化】，/sql-optimize）：11 类规则分级输出（CRITICAL：无 WHERE 更新删除/多语句；WARN：SELECT *、隐式类型转换、LIKE 前置通配、NOT IN 子查询、INSERT 无列清单；INFO：OR 过多、ORDER BY 无 LIMIT、函数包列、大偏移分页），页面左编辑右报告；④ 菜单增至 29 项；单测新增 23 例（记录器 5 + 应用确认 10 + SQL 优化 8）全绿</td></tr>
+                <tr><td>Wave40</td><td>2026-12-27</td><td>① 审计埋点扩展：用户管理（add/edit/remove）、连接器（add/edit/remove）、配置导入全部接入 OperationRecorder（CONFIG/CONNECTOR 源），实测新增用户后审计即时可见（operator/action/target/detail/time 完整）；② 慢 SQL ↔ SQL 优化联动：慢 SQL 页每行新增“建议”按钮 → sessionStorage 预填跳转 /sql-optimize 分析；③ ETL 通知节点（NOTICE）：节点第 5 类型，内容必填 ≤500 字符、refId 作接收人（可空），EtlNoticeSender 接口 + 默认落盘实现（data/etl-notices.json 保留 200 条），发送失败走节点重试；页面类型下拉与属性面板同步（SQL 编辑框复用为通知内容输入）；④ 单测新增 18 例（审计源 3 + 通知节点 4 + 回归 11）全绿</td></tr>
+                <tr><td>Wave41</td><td>2026-12-27</td><td>① 管道通知中心（菜单 30 项，/etl-notice）：EtlNoticeQueryService 读 data/etl-notices.json（receiver 过滤、最新在前、limit 50/200），清空接口带只读角色校验；② 模板应用真实写入激活：确认 ProfileComponent 为既有 Spring Bean（MappingServiceImpl 同款 @Resource 注入），生产 apply-commit 自动走真实写入路径；新增集成测试验证写入语义（同名替换保留既有转换、任务不存在容错）；③ SQL 工单批量执行 /sql-ticket/execute-batch：复选框仅已审批行可选，单工单失败不中断（逐单 {id, success, message}），前端统计成功/失败 + 前 3 条失败明细；④ 单测新增 12 例（通知 5 + 真实写入 2 + 批量 5）全绿</td></tr>
+                <tr><td>Wave42</td><td>2026-12-27</td><td>① 通知渠道链：ChainedEtlNoticeSender（@Primary）先落盘再尝试 MessageService 邮件通道（按 /notice 页配置分发，失败仅告警不影响落盘）；② 资产目录血缘视图（/catalog/lineage）：LineageService.queryAll 聚合节点度数 Top N 与依赖边（实测 20 条边、dbsync_all_src 度 7），面板列表式渲染；③ SQL 执行计划分析：/sql-optimize/explain 选数据源真实 EXPLAIN（SELECT 限定、30 秒超时、行列动态解析、filesort/temporary/ALL/大行数分级建议、Oracle/PG 兼容容错），页面加数据源下拉与“执行计划”按钮；④ 单测新增 17 例（渠道链 5 + 血缘 3 + 执行计划 9）全绿</td></tr>
+                <tr><td>Wave43</td><td>2026-12-27</td><td>① 血缘图形化画布 /lineage-graph（菜单 31 项）：节点依赖分层布局（环安全 DFS）、168×54 节点卡（度数加粗、类型徽标、两行截断）、SVG 贝塞尔连线 + 箭头、hover 相连边高亮、空态提示；② 执行计划索引建议：explain 结果追加 indexSuggestions（FROM/JOIN 表识别 + WHERE/ON 等值与范围 + ORDER BY/GROUP BY 列组合，每表一条上限 5 列，已有 possible_keys/key 的表降级标注"已有可用索引"）；③ ETL 管道失败自动通知：管道级 notifyOnFail 开关（保存/页面复选框），runInternal 失败经渠道链发送（发送异常不影响运行结果）；④ 单测新增 10 例（通知 5 + 索引 5）全绿、Wave39/42 回归 17 例通过</td></tr>
                 </table>
                 <h3>维护约定（强制）</h3>
                 <ol>
@@ -756,7 +777,7 @@
                     <li><b>自动阻断</b>：CI 的 <code>docs-sync</code> 任务执行 <code>python tools/check_manual_sync.py</code>，检查系统配置字段、菜单项、最新 Wave 基线与报告日期是否都已写入手册；未同步即失败；</li>
                     <li><b>本地自查</b>：提交前在仓库根目录运行一次上述脚本，输出 <code>OK</code> 才算文档同步完成。</li>
                 </ol>
-                <p style="margin-top:14px;color:var(--text-tertiary,#94a3b8);font-size:12.5px;">— DBDataSync · 用户操作手册（v2.2.1+，文档基线 Wave31，2026-11-12 更新）—</p>
+                <p style="margin-top:14px;color:var(--text-tertiary,#94a3b8);font-size:12.5px;">— DBDataSync · 用户操作手册（v2.2.1+，文档基线 Wave34，2026-12-27 更新）—</p>
             </section>
 
             <section id="manual-h19">
@@ -813,6 +834,7 @@
                 <div class="tip"><b>真机结论：</b>14 个连接器、37 条血缘边自动产生，字段下钻返回 4 个字段映射且主键标记正确。血缘是配置级关系，不连业务库，删除/修改任务后会重采。</div>
 
                 <h3 id="manual-h19-6">19.6 迁移评估六个页面：逐个单独使用</h3>
+                <p><b>Wave32 补充：</b>迁移评估组新增「SQL 控制台」，只读查询与历史记录的操作指引见 <a href="#manual-h20">第 20 章</a>。</p>
                 <h4>19.6.1 SQL 兼容扫描 <code>/sql-scan</code></h4>
                 <ol>
                     <li>贴入源端 SQL 或 <code>CREATE TABLE</code> DDL，选择「源方言 / 目标方言」（如 MySQL → PostgreSQL），点「扫描」，得到语句数、风险分级与改写建议；</li>
@@ -904,7 +926,7 @@
                     <tr><th>形态</th><th>功能</th><th>重启后</th></tr>
                     <tr><td>SQLite 元库持久化</td><td>同步任务 / 同步记录 / 整库迁移 / 数据对比 / 数据血缘 / 连接器 / 操作日志 / 告警配置 / 事件明细分表</td><td>保留</td></tr>
                     <tr><td>SQLite 统一账本 <code>DBDataSync_runtime_ledger</code></td><td>慢 SQL、超大内容外置块、结构变更账本、切流编排与链路健康运行态快照；原 <code>data/runtime/</code> 文件日志仍双写保留</td><td>保留（重启不再清空）</td></tr>
-                    <tr><td>进程内存</td><td>切流编排当前相位、链路健康实时计数器（<b>历史轨迹已入账本，仅当前状态在内存</b>）</td><td>当前状态清空，历史轨迹保留</td></tr>
+                    <tr><td>进程内存</td><td>切流编排当前相位、链路健康实时计数器（<b>历史轨迹已入账本，仅当前状态在内存</b>）、SQL 控制台最近 200 条执行历史</td><td>当前状态与 SQL 执行历史清空，历史轨迹保留</td></tr>
                     <tr><td>不产生历史（按设计）</td><td>SQL 兼容扫描、逻辑导入导出、DBLink 查询、告警发送动作、链路健康实时报告</td><td>不适用（结果仅当次页面显示）</td></tr>
                 </table>
 
@@ -931,7 +953,104 @@
                 <div class="tip"><b>验证原则：</b>平台状态为「成功」不等于数据正确。每次同步/迁移后，用数据库客户端直查目标表行数、金额合计与中文值；数据对比任务可自动完成这一步。本章所有「真机结论」均按此口径核对。</div>
             </section>
 
+            <section id="manual-h20">
+                <h2><i class="fa fa-terminal"></i> 20. SQL 控制台与实时脱敏 <span class="badge-new">Wave32</span></h2>
+                <p>本章覆盖 Wave32 新增的两项数据安全与开发辅助能力：只读 SQL 控制台、字段级实时脱敏与敏感字段识别建议。界面同时按 Apple HIG 原则完成视觉重构（浅色 / 深色双主题）。</p>
+
+                <h3 id="manual-h20-1">20.1 SQL 控制台（只读）</h3>
+                <p><b>入口：</b>左侧菜单【迁移评估 → SQL 控制台】（<code>/sql-console</code>）。</p>
+                <ol>
+                    <li>在【数据源】下拉框选择一个数据库连接器（非数据库连接器会被拒绝）；</li>
+                    <li>在 SQL 编辑区输入单条只读 SQL，例如 <code>SELECT * FROM t LIMIT 100</code>；</li>
+                    <li>【最大行数】留空默认 200（上限 5000），【超时（秒）】留空默认 15（上限 120）；</li>
+                    <li>点击【执行查询】或按 <kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd>；</li>
+                    <li>结果区显示返回行数、耗时、执行时间与结果表格；超过最大行数时显示「已达最大行数，结果已截断」；</li>
+                    <li>页面下方【最近执行历史】展示最近 200 条（时间、状态、SQL、耗时、行数），失败条目悬停可看错误原因，点击【填入】把 SQL 与数据源回填到上方表单。</li>
+                </ol>
+                <table>
+                    <tr><th>类别</th><th>规则</th></tr>
+                    <tr><td>允许</td><td>单条 <code>SELECT</code> / <code>WITH</code> / <code>SHOW</code> / <code>DESC</code> / <code>DESCRIBE</code> / <code>EXPLAIN</code>（可带前导/行尾注释与一个末尾分号）</td></tr>
+                    <tr><td>拒绝</td><td>空 SQL、多语句（非末尾分号后还有语句）、写操作关键字（INSERT / UPDATE / DELETE / MERGE / TRUNCATE / DROP / ALTER 等）、<code>SELECT ... INTO</code> / <code>INTO OUTFILE</code>、<code>FOR UPDATE</code> / <code>FOR SHARE</code>、加锁语句与高风险函数（<code>SLEEP</code> / <code>BENCHMARK</code> / <code>PG_SLEEP</code> / <code>LOAD_FILE</code> / <code>DBMS_LOCK</code> / <code>UTL_HTTP</code> / <code>XP_CMDSHELL</code> 等）、MySQL 可执行注释 <code>/*! ... */</code>、未闭合字符串或 <code>$tag$</code> 引号</td></tr>
+                    <tr><td>展示限制</td><td>二进制 BLOB 不超过 128 字节显示 <code>0x...</code> 十六进制，超过则显示 <code>&lt;BLOB n bytes&gt;</code>；CLOB 最多预览 200 字符；NULL 显示为 NULL</td></tr>
+                </table>
+                <table>
+                    <tr><th>端点</th><th>方法</th><th>参数 / 说明</th></tr>
+                    <tr><td><code>/sql-console/execute</code></td><td>POST</td><td><code>connectorId</code>、<code>sql</code>；可选 <code>maxRows</code>（默认 200，上限 5000）、<code>timeoutSeconds</code>（默认 15，上限 120）。返回 <code>sql / columns / rows / rowCount / truncated / elapsedMillis / executedAt</code></td></tr>
+                    <tr><td><code>/sql-console/history</code></td><td>POST</td><td><code>limit</code>（默认 20，最多 200）。返回最近执行历史，最新的在前</td></tr>
+                </table>
+                <div class="warn"><b>边界：</b>SQL 控制台只读且不提供数据编辑；执行历史保存在服务进程内存，<b>重启后清空</b>；返回的是 JDBC <code>ResultSet</code> 前 N 行，不适合导出大数据集（导出请用逻辑导入导出或同步任务）；<code>SELECT ... FOR UPDATE</code> 等加锁查询会被拒绝；严格安全模式下 admin / operator / viewer 均可调用这两个只读 POST 端点。</div>
+
+                <h3 id="manual-h20-2">20.2 实时脱敏（字段转换规则）</h3>
+                <p>在【数据同步 → 编辑 → 字段映射 / 编辑转换】中，为需要脱敏的字段选择「脱敏-*」转换规则。转换在写入目标前执行（同步任务表组转换 <code>ConvertUtil.convert</code>，全量与增量共用），源库数据保持不变；空值保持 <code>NULL</code>，不参与脱敏。</p>
+                <table>
+                    <tr><th>转换编码</th><th>规则名称</th><th>参数</th><th>示例</th></tr>
+                    <tr><td><code>MASK_MOBILE</code></td><td>脱敏-手机号(保留前3后4)</td><td>无</td><td><code>13812345678</code> → <code>138****5678</code></td></tr>
+                    <tr><td><code>MASK_ID_CARD</code></td><td>脱敏-身份证(保留前6后4)</td><td>无</td><td><code>110101199001011234</code> → <code>110101********1234</code></td></tr>
+                    <tr><td><code>MASK_NAME</code></td><td>脱敏-姓名(保留首字)</td><td>无</td><td><code>张三</code> → <code>张*</code>；<code>John Smith</code> → <code>J*** S****</code></td></tr>
+                    <tr><td><code>MASK_EMAIL</code></td><td>脱敏-邮箱(保留首字符与域名)</td><td>无</td><td><code>zhangsan@example.com</code> → <code>z*******@example.com</code></td></tr>
+                    <tr><td><code>MASK_BANK_CARD</code></td><td>脱敏-银行卡(保留后4位)</td><td>无</td><td><code>6222021234567890123</code> → 15 个星 + <code>0123</code></td></tr>
+                    <tr><td><code>MASK_KEEP</code></td><td>脱敏-保留前后位</td><td><code>前n,后m[,掩码字符]</code></td><td><code>3,2</code>：<code>abcdefgh</code> → <code>abc***gh</code>；<code>2,2,#</code> → <code>ab####gh</code></td></tr>
+                    <tr><td><code>MASK_FIXED</code></td><td>脱敏-固定值替换</td><td>固定替换值</td><td><code>******</code>：任何非空值 → <code>******</code></td></tr>
+                    <tr><td><code>MASK_HASH</code></td><td>脱敏-SHA256哈希</td><td><code>[盐值][|输出长度8-64]</code></td><td><code>pepper</code>：SHA-256(值 + 盐值)；<code>|16</code>：无盐并截取前 16 位</td></tr>
+                    <tr><td><code>MASK_ALL</code></td><td>脱敏-整值掩码</td><td>可选掩码字符（默认 <code>*</code>）</td><td><code>#</code>：<code>abcd</code> → <code>####</code></td></tr>
+                </table>
+                <div class="warn"><b>边界：</b>保留位之和大于等于原值时整值掩码（不会暴露原值）；参数非法的规则会在转换时抛出转换异常并导致该行失败；SHA-256 默认输出 64 个十六进制字符，目标列长度不足时请加 <code>|长度</code> 截断或放宽列宽；脱敏后的长度可能变化（例如固定掩码或哈希变长），建议先完成结构迁移并核对目标列宽。</div>
+
+                <h3 id="manual-h20-3">20.3 敏感字段识别与规则建议</h3>
+                <p>系统根据列名、注释中的关键词识别 10 类敏感字段并给出敏感级别（S2–S5）与推荐转换编码。识别结果仅作建议，不会自动修改任何同步配置。</p>
+                <table>
+                    <tr><th>敏感类型</th><th>级别</th><th>推荐转换</th><th>默认参数</th><th>识别关键词（示例）</th></tr>
+                    <tr><td>PASSWORD 密码</td><td>S5</td><td><code>MASK_FIXED</code></td><td><code>******</code></td><td>password / passwd / pwd / 密码 / 口令 / secret</td></tr>
+                    <tr><td>ID_CARD 身份证号</td><td>S5</td><td><code>MASK_ID_CARD</code></td><td>-</td><td>id_card / idcard / id_no / 身份证 / 证件号</td></tr>
+                    <tr><td>BANK_CARD 银行卡号</td><td>S5</td><td><code>MASK_BANK_CARD</code></td><td>-</td><td>bank_card / bank_account / 银行卡 / 卡号</td></tr>
+                    <tr><td>PASSPORT 护照号</td><td>S5</td><td><code>MASK_KEEP</code></td><td><code>3,2</code></td><td>passport / 护照</td></tr>
+                    <tr><td>MOBILE 手机号</td><td>S4</td><td><code>MASK_MOBILE</code></td><td>-</td><td>mobile / phone / tel / 手机 / 电话 / 联系方式</td></tr>
+                    <tr><td>EMAIL 电子邮箱</td><td>S4</td><td><code>MASK_EMAIL</code></td><td>-</td><td>email / mail / 邮箱 / 电子邮件</td></tr>
+                    <tr><td>NAME 姓名</td><td>S3</td><td><code>MASK_NAME</code></td><td>-</td><td>name / user_name / username / 姓名 / 名字</td></tr>
+                    <tr><td>ADDRESS 地址</td><td>S3</td><td><code>MASK_KEEP</code></td><td><code>6,0</code></td><td>address / addr / 地址 / 住址 / 居住地</td></tr>
+                    <tr><td>BIRTHDAY 出生日期</td><td>S3</td><td><code>MASK_FIXED</code></td><td><code>****-**-**</code></td><td>birth / birthday / 生日 / 出生日期</td></tr>
+                    <tr><td>IP_ADDRESS IP 地址</td><td>S2</td><td><code>MASK_KEEP</code></td><td><code>3,0</code></td><td>ip_address / ip_addr / client_ip / login_ip / ip地址</td></tr>
+                </table>
+                <p><b>调用方式</b>（需登录会话）：</p>
+                <ul>
+                    <li><code>POST /sensitive/suggest</code>：表单参数 <code>columnNames=mobile|手机号,id_card_no|身份证号,email</code>（竖线后为可选注释）；或 <code>columns</code> 参数传 JSON 数组；或请求体 JSON <code>[{"name":"mobile","comment":"手机号"}]</code>。返回每条命中的 <code>column / sensitiveType / sensitiveTypeName / sensitiveLevel / convertCode / convertName / args / reason</code>。</li>
+                    <li><code>GET /sensitive/rules</code>：返回 10 类规则目录（类型、级别、推荐转换、参数、关键词）。</li>
+                </ul>
+                <div class="tip"><b>典型用法：</b>先调用 <code>/sensitive/suggest</code> 查看某张表的敏感列建议，再在字段转换界面按 <code>convertCode</code> 与 <code>args</code> 选择对应「脱敏-*」规则；姓名、名称类字段采用保守白名单匹配（<code>table_name</code>、<code>file_name</code>、<code>host_name</code> 等不会误报为姓名）。</div>
+            <h3 id="manual-h20-4">20.4 SQL 工单与规范审核（Wave33）</h3>
+<p><b>入口：</b>左侧菜单【迁移评估 → SQL 工单】（<code>/sql-ticket</code>）。流转：提交（自动规范审核）→ 待审批 → 审批通过 → 执行 → 已执行 / 执行失败（可重试）；待审批、已通过或执行失败的工单可取消。</p>
+<table>
+<tr><th>状态</th><th>含义</th><th>可执行操作</th></tr>
+<tr><td>PENDING</td><td>待审批</td><td>通过、驳回、取消</td></tr>
+<tr><td>APPROVED</td><td>已通过审批</td><td>执行、取消</td></tr>
+<tr><td>REJECTED</td><td>已驳回</td><td>只读查看</td></tr>
+<tr><td>EXECUTED</td><td>已执行成功</td><td>只读查看</td></tr>
+<tr><td>FAILED</td><td>执行失败，可重试</td><td>重试执行、取消</td></tr>
+<tr><td>CANCELLED</td><td>已取消</td><td>只读查看</td></tr>
+</table>
+<p><b>规范审核规则：</b>阻断（不可提交）：SQL 为空、多语句、UPDATE/DELETE 缺少顶层 WHERE 或 WHERE 恒真（1=1 / OR TRUE / OR 'a'='a'）、SELECT INTO/OUTFILE/DUMPFILE、LOAD DATA/LOAD_FILE、GRANT/REVOKE、DROP DATABASE/SCHEMA、数据库账号管理语句、引号或注释未闭合。警告（可提交）：SELECT *、SELECT 未限制 LIMIT、DML 未限制 LIMIT、INSERT 未列出列名、DROP TABLE、TRUNCATE、ALTER TABLE DROP COLUMN、建表缺少主键、RAND()。提示：NOT IN 子查询。</p>
+<p><b>接口：</b><code>POST /sql-ticket/audit</code>（审核）、<code>/sql-ticket/submit</code>（提交）、<code>/sql-ticket/list</code>、<code>/sql-ticket/get</code>、<code>/sql-ticket/approve</code>、<code>/sql-ticket/reject</code>、<code>/sql-ticket/execute</code>、<code>/sql-ticket/cancel</code>。audit/list/get 对 viewer 开放；提交、审批、执行、取消需要非 viewer 角色；取消仅提交人或管理员可执行。管理员可审批自己的工单，界面标注“提交人自审”。</p>
+<div class="warn"><b>边界：</b>一个工单仅允许一条 SQL；执行在目标连接上以单条 Statement 执行（超时 60 秒，查询最多统计 1000 行），执行前会重新审核；工单存储在 UTF-8 文件 <code>data/sql-tickets.json</code>（可用配置 <code>dbdatasync.sqlTicket.storePath</code> 覆盖，临时文件原子替换写入，损坏文件自动备份为 .corrupt）；不自动生成回滚 SQL，回滚需另提工单。</div>
+            </section>
+            <section id="manual-h21">
+<h2><i class="fa fa-cubes"></i> 21. ETL 管道编排 <span class="badge-new">Wave34</span></h2>
+<p>借鉴 EasyETL “乐高积木”理念：以 SQL 步骤为积木，通过依赖关系组成 DAG 管道，按拓扑顺序在指定数据源执行并记录每个步骤结果。</p>
+<h3 id="manual-h21-1">21.1 入口与操作</h3>
+<p>入口：左侧菜单【迁移评估 → ETL 管道】（<code>/etl-pipeline</code>）。在左侧表单填写管道名称、选择数据源，并输入步骤 JSON：<code>[{"id":"s1","name":"建表","sql":"CREATE TABLE ...","dependsOn":[]},{"id":"s2","dependsOn":["s1"],"sql":"INSERT ..."}]</code>；点击【保存管道】。右侧列表可【运行】【编辑】【删除】；详情面板展示步骤与最近一次运行结果（每个步骤的状态、耗时与消息）。</p>
+<h3 id="manual-h21-2">21.2 校验与执行规则</h3>
+<table>
+<tr><th>项目</th><th>规则</th></tr>
+<tr><td>步骤校验</td><td>1–50 个步骤；id 唯一且为 1–32 位字母数字_-；dependsOn 必须引用已存在的步骤；禁止自依赖；DAG 不允许环（Kahn 拓扑排序检测）</td></tr>
+<tr><td>SQL 审核</td><td>保存与运行前均复用 SQL 规范审核；存在阻断项（如 DELETE 无 WHERE、多语句）则拒绝保存/运行</td></tr>
+<tr><td>执行顺序</td><td>按拓扑顺序在同一条数据源连接上依次执行；查询最多统计 1000 行；Statement 超时 60 秒</td></tr>
+<tr><td>失败处理</td><td>任一步骤失败后，后续步骤标记 SKIPPED；连接失败时管道标记 FAILED 并记录消息；可在修复后重新运行</td></tr>
+<tr><td>存储与配置</td><td>管道保存在 <code>data/etl-pipelines.json</code>（可用 <code>dbdatasync.etlPipeline.storePath</code> 覆盖；损坏文件自动备份 .corrupt）；接口 <code>/etl-pipeline/list|get|save|run|remove</code>；viewer 只读，保存/运行/删除需 admin 或 operator</td></tr>
+</table>
+<div class="warn"><b>边界：</b>当前版本步骤仅支持 SQL 节点（未提供图形化画布与定时调度）；运行结果仅保留最近一次（lastRunResults）；步骤失败不会自动重试；管道与 SQL 工单一样不会自动回滚。</div>
+</section>
+
         </div>
     </div>
 </div>
 </html>
+

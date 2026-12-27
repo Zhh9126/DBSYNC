@@ -109,6 +109,7 @@ public class MetricReporter implements ScheduledTaskJob {
     private final AppReportMetric report = new AppReportMetric();
 
     private final static int SHOW_REPORT_DAYS = 30;
+    private volatile boolean dashboardLoaded = false;
 
     @PostConstruct
     private void init() {
@@ -183,6 +184,9 @@ public class MetricReporter implements ScheduledTaskJob {
 
     public DashboardMetric getMappingReportMetric() {
         queryTime = LocalDateTime.now();
+        if (!dashboardLoaded && !running) {
+            refreshDashboardMetric();
+        }
         return dashboardMetric;
     }
 
@@ -196,6 +200,10 @@ public class MetricReporter implements ScheduledTaskJob {
             return;
         }
 
+        refreshDashboardMetric();
+    }
+
+    private void refreshDashboardMetric() {
         // 刷新报表
         try {
             running = true;
@@ -218,6 +226,7 @@ public class MetricReporter implements ScheduledTaskJob {
             });
             if (CollectionUtils.isEmpty(metaAll)) {
                 dashboardMetric.reset();
+                dashboardLoaded = true;
                 return;
             }
             dashboardMetric.setSuccess(getMappingSuccess(metaAll));
@@ -252,6 +261,7 @@ public class MetricReporter implements ScheduledTaskJob {
             dashboardMetric.setLastWeekMeta(lastWeek.get());
             dashboardMetric.setRunningMeta(running.get());
             dashboardMetric.setFailMeta(fail.get());
+            dashboardLoaded = true;
         } catch (Exception e) {
             logger.error(e.getMessage(), e);
         } finally {

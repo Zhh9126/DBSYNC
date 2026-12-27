@@ -47,7 +47,19 @@ public class RbacPolicy {
     private static final List<String> READ_ONLY_POST_ENDPOINTS = Arrays.asList(
             "/report", "/records", "/list", "/state", "/summary", "/taskReport",
             "/executionLog", "/cluster", "/deadLetters", "/prometheus", "/version.json",
-            "/config", "/rollbackPlan", "/shadow/flipSafe");
+            "/config", "/rollbackPlan", "/shadow/flipSafe",
+            "/sql-console/execute", "/sql-console/history", "/sensitive/suggest",
+            "/sql-ticket/list", "/sql-ticket/get", "/sql-ticket/audit",
+            "/etl-pipeline/list", "/etl-pipeline/get", "/etl-pipeline/runs", "/etl-pipeline/run-detail",
+            "/etl-pipeline/export",
+            "/transform-template/list", "/transform-template/get", "/transform-template/preview",
+            "/catalog/summary", "/catalog/sources", "/catalog/tasks",
+            "/transform-template/apply",
+            "/audit-log/query",
+            "/sql-optimize/suggest",
+            "/etl-notice/list",
+            "/sql-optimize/explain",
+            "/catalog/lineage");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

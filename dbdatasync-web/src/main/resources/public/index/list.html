@@ -3,133 +3,88 @@
       xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
 
 <div th:fragment="index">
-<div class="ui-page">
+<div class="ui-page dash-page">
 
-    <!-- ============ 顶部渐变横幅 ============ -->
-    <section class="hero-banner">
-        <div class="hero-orb hero-orb-a"></div>
-        <div class="hero-orb hero-orb-b"></div>
-        <div class="hero-ring"></div>
+    <div id="dashboardError" class="dashboard-error hidden" role="alert"></div>
 
-        <div class="hero-content">
-            <span class="hero-eyebrow"><i class="fa fa-circle"></i>DATA SYNC OVERVIEW</span>
-            <h1 class="hero-title">数据集成控制台 · 运行总览</h1>
-            <p class="hero-sub">统一纳管异构数据源，覆盖全量迁移、实时增量、整库迁移与数据校验，链路状态一目了然。</p>
-            <div class="hero-actions">
-                <button class="hero-btn hero-btn-solid" type="button"
-                        onclick="window.uiSetCrumb&&window.uiSetCrumb('数据同步'); doLoader('/mapping/pageAdd')">
-                    <i class="fa fa-plus"></i> 新建同步任务
-                </button>
-                <button class="hero-btn" type="button"
-                        onclick="window.uiSetCrumb&&window.uiSetCrumb('连接管理'); doLoader('/connector/page/add')">
-                    <i class="fa fa-database"></i> 添加数据源
-                </button>
-                <button class="hero-btn" type="button"
-                        onclick="window.uiSetCrumb&&window.uiSetCrumb('同步数据明细'); drillDataPage({})">
-                    <i class="fa fa-line-chart"></i> 运行报表
-                </button>
-            </div>
+    <div class="ui-page-head dash-page-head">
+        <div>
+            <h2 class="ui-page-title">运行总览</h2>
+            <p class="ui-page-desc">
+                <span id="heroTotalMeta">--</span> 个同步任务
+                · <span id="heroRunMeta">--</span> 个运行中
+                · 成功率 <span id="heroSuccessRate">--</span>
+            </p>
         </div>
-
-        <div class="hero-metrics">
-            <div class="hero-metric">
-                <div class="hero-metric-label">同步任务</div>
-                <div class="hero-metric-value" id="heroTotalMeta">--</div>
-                <div class="hero-metric-foot">全部任务数</div>
-            </div>
-            <div class="hero-metric">
-                <div class="hero-metric-label">运行中</div>
-                <div class="hero-metric-value" id="heroRunMeta">--</div>
-                <div class="hero-metric-foot">实时执行中</div>
-            </div>
-            <div class="hero-metric">
-                <div class="hero-metric-label">成功率</div>
-                <div class="hero-metric-value" id="heroSuccessRate">--<small>%</small></div>
-                <div class="hero-metric-foot">按同步记录统计</div>
-            </div>
+        <div class="dash-actions">
+            <button class="btn btn-default" type="button"
+                    onclick="window.uiSetCrumb&&window.uiSetCrumb('同步数据明细'); drillDataPage({})">
+                <i class="fa fa-bar-chart" aria-hidden="true"></i> 运行报表
+            </button>
+            <button class="btn btn-primary" type="button"
+                    onclick="window.uiSetCrumb&&window.uiSetCrumb('数据同步'); doLoader('/mapping/pageAdd')">
+                <i class="fa fa-plus" aria-hidden="true"></i> 新建同步任务
+            </button>
         </div>
-    </section>
-
-    <!-- ============ 核心指标 ============ -->
-    <div class="kpi-grid">
-        <div class="card kpi-card kpi-accent-blue" id="totalMeta" style="cursor:pointer"
-             onclick="drillMappingList()" title="点击查看全部任务"></div>
-
-        <div class="card kpi-card kpi-accent-green" id="runningMeta" style="cursor:pointer"
-             onclick="drillMappingList()" title="点击查看任务列表"></div>
-
-        <div class="card kpi-card kpi-accent-red" style="cursor:pointer"
-             onclick="drillMappingList()" title="点击查看任务列表并处理失败任务">
-            <div class="kpi-top">
-                <p class="kpi-label">失败任务</p>
-                <div class="kpi-icon"><i class="fa fa-exclamation-triangle"></i></div>
-            </div>
-            <div class="kpi-main">
-                <span class="kpi-value" id="failMeta">--</span>
-                <span class="kpi-unit">个</span>
-            </div>
-            <div class="kpi-foot"><span class="kpi-trend flat">需关注</span><span>异常任务建议及时处理</span></div>
-            <svg class="kpi-spark" viewBox="0 0 118 52" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40 L18 30 L34 34 L52 20 L70 26 L88 14 L118 22" fill="none" stroke="#DC2626" stroke-width="3" stroke-linecap="round"/></svg>
-        </div>
-
-        <div class="card kpi-card kpi-accent-cyan cursor-pointer" id="allData"
-             onclick="drillDataPage({})" title="点击查看同步数据明细"></div>
     </div>
 
-    <!-- ============ 图表区 ============ -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 mb-5">
-        <!-- 同步趋势 -->
-        <div class="form-container panel-card lg:col-span-2">
+    <div class="stat-strip">
+        <button type="button" class="stat-card" id="totalMeta" onclick="drillMappingList()" title="点击查看全部任务">
+            <span class="stat-label">总任务数</span>
+            <span class="stat-line"><span class="stat-value">--</span><span class="stat-unit">个任务</span></span>
+            <span class="stat-meta">加载中</span>
+        </button>
+        <button type="button" class="stat-card" id="runningMeta" onclick="drillMappingList()" title="点击查看任务列表">
+            <span class="stat-label">运行中任务</span>
+            <span class="stat-line"><span class="stat-value">--</span><span class="stat-unit">个任务</span></span>
+            <span class="stat-meta">加载中</span>
+        </button>
+        <button type="button" class="stat-card stat-card--danger" onclick="drillMappingList()" title="点击查看任务列表并处理失败任务">
+            <span class="stat-label">失败任务</span>
+            <span class="stat-line"><span class="stat-value" id="failMeta">--</span><span class="stat-unit">个</span></span>
+            <span class="stat-meta">需关注，建议及时处理</span>
+        </button>
+        <button type="button" class="stat-card" id="allData" onclick="drillDataPage({})" title="点击查看同步数据明细">
+            <span class="stat-label">同步总数</span>
+            <span class="stat-line"><span class="stat-value">--</span><span class="stat-unit">条记录</span></span>
+            <span class="stat-meta">加载中</span>
+        </button>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-8">
             <div class="panel-head">
-                <h3 class="panel-title"><i class="fa fa-line-chart"></i>同步趋势<span class="panel-sub">成功 / 失败记录按日统计</span></h3>
-                <div class="seg-control">
-                    <button class="btn btn-outline text-sm trend-item text-primary" data-key="7">一周</button>
-                    <button class="btn btn-outline text-sm trend-item" data-key="15">半个月</button>
-                    <button class="btn btn-outline text-sm trend-item" data-key="30">一个月</button>
+                <h3 class="panel-title">同步趋势 <span class="panel-sub">成功 / 失败记录按日统计</span></h3>
+                <div class="seg-control" role="group" aria-label="趋势时间范围">
+                    <button class="btn btn-outline text-sm trend-item text-primary" type="button" data-key="7">一周</button>
+                    <button class="btn btn-outline text-sm trend-item" type="button" data-key="15">半个月</button>
+                    <button class="btn btn-outline text-sm trend-item" type="button" data-key="30">一个月</button>
                 </div>
             </div>
             <div class="panel-body chart-wrap">
                 <canvas id="trendChart"></canvas>
             </div>
-        </div>
+        </section>
 
-        <!-- 事件统计 + 任务状态 -->
-        <div class="form-container panel-card lg:col-span-1">
+        <section class="panel-card dash-span-4">
             <div class="panel-head">
-                <h3 class="panel-title"><i class="fa fa-pie-chart"></i>同步事件<span class="panel-sub">点击可下钻明细</span></h3>
+                <h3 class="panel-title">同步事件 <span class="panel-sub">点击可下钻明细</span></h3>
             </div>
             <div class="panel-body">
-                <div id="statistic" class="mini-stats-grid mb-3"></div>
-                <p class="section-caption">任务状态分布</p>
+                <div id="statistic" class="mini-stats-grid"><div class="mini-stat-placeholder">正在加载同步事件…</div></div>
+                <p class="section-caption" style="margin-top:16px">任务状态分布</p>
                 <div class="chart-wrap">
                     <canvas id="statusDoughnutChart"></canvas>
                 </div>
             </div>
-        </div>
-    </div>
+        </section>
 
-    <!-- ============ 连接与任务 ============ -->
-    <div class="grid grid-cols-1 lg:grid-cols-3">
-        <!-- 左侧：连接列表 -->
-        <div class="form-container panel-card lg:col-span-1">
+        <section class="panel-card dash-span-8">
             <div class="panel-head">
-                <h3 class="panel-title"><i class="fa fa-database"></i>数据源连接</h3>
-                <button class="btn btn-info btn-sm" onclick="window.uiSetCrumb&&window.uiSetCrumb('连接管理'); doLoader('/connector/page/add')">
-                    <i class="fa fa-plus"></i><span>添加连接</span>
-                </button>
-            </div>
-            <div class="panel-body flush">
-                <div id="connectorTable"></div>
-                <div id="connectorPagination"></div>
-            </div>
-        </div>
-
-        <!-- 右侧：最近同步任务 -->
-        <div class="form-container panel-card lg:col-span-2">
-            <div class="panel-head">
-                <h3 class="panel-title"><i class="fa fa-exchange"></i>最近同步任务<span class="panel-sub">最近更新的驱动与状态</span></h3>
-                <button class="btn btn-info btn-sm" onclick="window.uiSetCrumb&&window.uiSetCrumb('数据同步'); doLoader('/mapping/pageAdd')">
-                    <i class="fa fa-plus"></i><span>添加同步</span>
+                <h3 class="panel-title">最近同步任务</h3>
+                <button class="btn btn-text btn-sm" type="button"
+                        onclick="window.uiSetCrumb&&window.uiSetCrumb('数据同步'); doLoader('/mapping/pageAdd')">
+                    <i class="fa fa-plus" aria-hidden="true"></i> 添加同步
                 </button>
             </div>
             <div class="panel-body flush">
@@ -143,15 +98,25 @@
                         <th>最后同步</th>
                     </tr>
                     </thead>
-                    <tbody id="mappingTable"></tbody>
+                    <tbody id="mappingTable"><tr><td colspan="5" class="list-placeholder-cell">正在加载最近同步任务…</td></tr></tbody>
                 </table>
             </div>
-        </div>
-    </div>
+        </section>
 
-    <p class="text-xs text-center mt-4 mb-2" style="color:var(--text-tertiary)">
-        DBDataSync · 通用数据同步中间件　|　数据实时刷新，所有指标来源于 /monitor/dashboard
-    </p>
+        <section class="panel-card dash-span-4">
+            <div class="panel-head">
+                <h3 class="panel-title">数据源连接</h3>
+                <button class="btn btn-text btn-sm" type="button"
+                        onclick="window.uiSetCrumb&&window.uiSetCrumb('连接管理'); doLoader('/connector/page/add')">
+                    <i class="fa fa-plus" aria-hidden="true"></i> 添加连接
+                </button>
+            </div>
+            <div class="panel-body">
+                <div id="connectorTable"><div class="list-placeholder">正在加载数据源连接…</div></div>
+                <div id="connectorPagination"></div>
+            </div>
+        </section>
+    </div>
 </div>
 
 <script>
@@ -172,8 +137,22 @@
             doLoader('/index');
         };
 
-        const sparkLine = '<svg class="kpi-spark" viewBox="0 0 118 52" preserveAspectRatio="none" aria-hidden="true">'
-            + '<path d="M0 42 L16 36 L32 38 L48 24 L64 28 L82 14 L100 18 L118 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
+        var rootStyles = getComputedStyle(document.documentElement);
+        function cssVar(name, fallback) {
+            var value = (rootStyles.getPropertyValue(name) || '').trim();
+            return value || fallback;
+        }
+        var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        var chartColors = {
+            accent: cssVar('--accent', '#007aff'),
+            green: cssVar('--green', '#34c759'),
+            red: cssVar('--red', '#ff3b30'),
+            orange: cssVar('--orange', '#ff9500'),
+            label2: cssVar('--label-2', '#8e8e93'),
+            grid: isDark ? 'rgba(235, 235, 245, 0.10)' : 'rgba(60, 60, 67, 0.10)'
+        };
+        Chart.defaults.font.family = getComputedStyle(document.body).fontFamily || Chart.defaults.font.family;
+        Chart.defaults.font.size = 11;
 
         // 同步趋势图表
         const trendCanvas = document.getElementById('trendChart');
@@ -189,25 +168,26 @@
                     {
                         label: '同步成功',
                         data: [],
-                        borderColor: '#2563EB',
-                        borderWidth: 2.5,
-                        backgroundColor: 'rgba(37, 99, 235, 0.12)',
-                        pointBackgroundColor: '#2563EB',
+                        borderColor: chartColors.accent,
+                        borderWidth: 2,
+                        backgroundColor: 'rgba(0, 122, 255, 0.08)',
+                        pointBackgroundColor: chartColors.accent,
                         pointRadius: 0,
-                        pointHoverRadius: 5,
-                        tension: 0.35,
+                        pointHoverRadius: 4,
+                        tension: 0.3,
                         fill: true
                     },
                     {
                         label: '同步失败',
                         data: [],
-                        borderColor: '#F59E0B',
-                        borderWidth: 2,
-                        backgroundColor: 'rgba(245, 158, 11, 0.12)',
-                        pointBackgroundColor: '#F59E0B',
+                        borderColor: chartColors.red,
+                        borderWidth: 1.5,
+                        borderDash: [4, 3],
+                        backgroundColor: 'rgba(255, 59, 48, 0.05)',
+                        pointBackgroundColor: chartColors.red,
                         pointRadius: 0,
-                        pointHoverRadius: 5,
-                        tension: 0.35,
+                        pointHoverRadius: 4,
+                        tension: 0.3,
                         fill: true
                     }
                 ]
@@ -215,24 +195,26 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: true,
-                aspectRatio: 2.35,
+                aspectRatio: 2.6,
                 plugins: {
                     legend: {
                         position: 'bottom',
-                        labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 8, padding: 18, color: '#64748B' }
+                        labels: { usePointStyle: true, pointStyle: 'circle', boxWidth: 6, boxHeight: 6, padding: 16, color: chartColors.label2, font: { size: 11 } }
                     },
                     tooltip: {
-                        backgroundColor: 'rgba(15, 23, 42, 0.92)',
-                        padding: 10,
+                        backgroundColor: 'rgba(28, 28, 30, 0.94)',
+                        padding: 8,
                         cornerRadius: 8,
-                        titleFont: { size: 12 },
-                        bodyFont: { size: 12 }
+                        titleFont: { size: 11.5 },
+                        bodyFont: { size: 11.5 },
+                        displayColors: true,
+                        boxPadding: 3
                     }
                 },
                 interaction: { mode: 'index', intersect: false },
                 scales: {
-                    x: { grid: { display: false }, ticks: { color: '#94A3B8', font: { size: 11 } } },
-                    y: { beginAtZero: true, grid: { color: 'rgba(148, 163, 184, 0.16)' }, ticks: { color: '#94A3B8', font: { size: 11 }, precision: 0 } }
+                    x: { grid: { display: false }, border: { display: false }, ticks: { color: chartColors.label2, font: { size: 11 } } },
+                    y: { beginAtZero: true, grid: { color: chartColors.grid }, border: { display: false }, ticks: { color: chartColors.label2, font: { size: 11 }, precision: 0, maxTicksLimit: 5 } }
                 }
             }
         }) : null;
@@ -246,26 +228,25 @@
                 labels: ['总任务', '运行中', '已失败'],
                 datasets: [{
                     data: [0, 0, 0],
-                    backgroundColor: [
-                        'rgba(37, 99, 235, 0.72)',
-                        'rgba(16, 185, 129, 0.72)',
-                        'rgba(239, 68, 68, 0.72)'
-                    ],
+                    backgroundColor: [chartColors.accent, chartColors.green, chartColors.red],
                     borderWidth: 0,
-                    borderRadius: 5,
-                    barThickness: 15
+                    borderRadius: 4,
+                    barThickness: 12
                 }]
             },
             options: {
                 indexAxis: 'y',
                 responsive: true,
                 maintainAspectRatio: true,
-                aspectRatio: 2.1,
+                aspectRatio: 2.8,
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        backgroundColor: 'rgba(15, 23, 42, 0.92)',
+                        backgroundColor: 'rgba(28, 28, 30, 0.94)',
                         cornerRadius: 8,
+                        padding: 8,
+                        titleFont: { size: 11.5 },
+                        bodyFont: { size: 11.5 },
                         callbacks: {
                             label: function (context) {
                                 return context.label + ': ' + context.parsed.x;
@@ -274,8 +255,8 @@
                     }
                 },
                 scales: {
-                    x: { beginAtZero: true, grid: { color: 'rgba(148, 163, 184, 0.16)' }, ticks: { color: '#94A3B8', font: { size: 11 }, precision: 0 } },
-                    y: { grid: { display: false }, ticks: { color: '#64748B', font: { size: 11 } } }
+                    x: { beginAtZero: true, grid: { color: chartColors.grid }, border: { display: false }, ticks: { color: chartColors.label2, font: { size: 11 }, precision: 0, maxTicksLimit: 4 } },
+                    y: { grid: { display: false }, border: { display: false }, ticks: { color: chartColors.label2, font: { size: 11 } } }
                 }
             }
         }) : null;
@@ -315,30 +296,17 @@
             const isIncrease = r.lastWeekMeta <= r.totalMeta;
             const diff = isIncrease ? (r.totalMeta - r.lastWeekMeta) : (r.lastWeekMeta - r.totalMeta);
             const percent = r.lastWeekMeta > 0 ? (diff / r.lastWeekMeta * 100) : 0;
-            const config = isIncrease ? { class: 'fa-arrow-up', text: '增长', trend: 'up' }
-                                      : { class: 'fa-arrow-down', text: '降低', trend: 'down' };
-            return `<div class="kpi-top">
-                <p class="kpi-label">总任务数</p>
-                <div class="kpi-icon"><i class="fa fa-tasks"></i></div>
-            </div>
-            <div class="kpi-main"><span class="kpi-value">${r.totalMeta}</span><span class="kpi-unit">个任务</span></div>
-            <div class="kpi-foot">
-                <span class="kpi-trend ${config.trend}"><i class="fa ${config.class}"></i>${percent.toFixed(2)}%</span>
-                <span>较上周${config.text} ${diff} 个</span>
-            </div>${sparkLine}`;
+            const dir = isIncrease ? '较上周增长' : '较上周降低';
+            return `<span class="stat-label">总任务数</span>
+                <span class="stat-line"><span class="stat-value">${r.totalMeta}</span><span class="stat-unit">个任务</span></span>
+                <span class="stat-meta">${dir} ${diff} 个（${percent.toFixed(2)}%）</span>`;
         }
 
         function renderRunningMeta(r) {
             const percent = r.totalMeta > 0 ? (r.runningMeta / r.totalMeta * 100) : 0;
-            return `<div class="kpi-top">
-                <p class="kpi-label">运行中任务</p>
-                <div class="kpi-icon"><i class="fa fa-play"></i></div>
-            </div>
-            <div class="kpi-main"><span class="kpi-value">${r.runningMeta}</span><span class="kpi-unit">个任务</span></div>
-            <div class="kpi-foot">
-                <span class="kpi-trend up"><i class="fa fa-check"></i>正常</span>
-                <span>占总任务 ${percent.toFixed(2)}%</span>
-            </div>${sparkLine}`;
+            return `<span class="stat-label">运行中任务</span>
+                <span class="stat-line"><span class="stat-value">${r.runningMeta}</span><span class="stat-unit">个任务</span></span>
+                <span class="stat-meta">占总任务 ${percent.toFixed(2)}%</span>`;
         }
 
         function renderAllData(r) {
@@ -346,85 +314,100 @@
             const isIncrease = r.yesterdayData <= total;
             const diff = isIncrease ? (total - r.yesterdayData) : (r.yesterdayData - total);
             const percent = r.yesterdayData > 0 ? (diff / r.yesterdayData * 100) : 0;
-            const config = isIncrease ? { class: 'fa-arrow-up', text: '增长', trend: 'up' }
-                                      : { class: 'fa-arrow-down', text: '降低', trend: 'down' };
-            return `<div class="kpi-top">
-                <p class="kpi-label">同步总数</p>
-                <div class="kpi-icon"><i class="fa fa-database"></i></div>
-            </div>
-            <div class="kpi-main"><span class="kpi-value">${total}</span><span class="kpi-unit">条记录</span></div>
-            <div class="kpi-foot">
-                <span class="kpi-trend ${config.trend}"><i class="fa ${config.class}"></i>${percent.toFixed(2)}%</span>
-                <span>较昨日${config.text}</span>
-            </div>${sparkLine}`;
+            const dir = isIncrease ? '较昨日增长' : '较昨日降低';
+            return `<span class="stat-label">同步总数</span>
+                <span class="stat-line"><span class="stat-value">${total}</span><span class="stat-unit">条记录</span></span>
+                <span class="stat-meta">${dir} ${diff} 条（${percent.toFixed(2)}%）</span>`;
         }
 
         function renderStatistic(r) {
             const statistic = [
-                { key: 'success', title: '成功', bgColor: 'success', drill: { status: '1' } },
-                { key: 'fail', title: '失败', bgColor: 'error', drill: { status: '0' } },
-                { key: 'insert', title: '新增', bgColor: 'primary', drill: { event: 'INSERT' } },
-                { key: 'update', title: '修改', bgColor: 'info', drill: { event: 'UPDATE' } },
-                { key: 'delete', title: '删除', bgColor: 'warning', drill: { event: 'DELETE' } },
-                { key: 'ddl', title: 'DDL', bgColor: 'violet', drill: { event: 'ALTER' } }
+                { key: 'success', title: '成功', tone: 'success', drill: { status: '1' } },
+                { key: 'fail', title: '失败', tone: 'error', drill: { status: '0' } },
+                { key: 'insert', title: '新增', tone: 'primary', drill: { event: 'INSERT' } },
+                { key: 'update', title: '修改', tone: 'info', drill: { event: 'UPDATE' } },
+                { key: 'delete', title: '删除', tone: 'warning', drill: { event: 'DELETE' } },
+                { key: 'ddl', title: 'DDL', tone: 'violet', drill: { event: 'ALTER' } }
             ];
 
             const html = statistic.map(item => `
-                <div class="mini-stat-card mini-stat-card--${item.bgColor} cursor-pointer"
-                     style="cursor:pointer"
-                     title="点击查看明细"
-                     onclick="drillDataPage(${JSON.stringify(item.drill).replace(/"/g, '&quot;')})">
-                    <div class="mini-stat-info">
-                        <p class="mini-stat-title">${item.title}</p>
-                    </div>
-                    <span class="mini-stat-number text-${item.bgColor}" title="${r[item.key] || 0}">
-                        ${r[item.key] || 0}
-                    </span>
-                </div>
+                <button type="button" class="mini-stat-card" title="点击查看明细"
+                        onclick='drillDataPage(${JSON.stringify(item.drill)})'>
+                    <span class="mini-stat-title">${item.title}</span>
+                    <span class="mini-stat-number text-${item.tone}">${r[item.key] || 0}</span>
+                </button>
             `).join('');
-
             $("#statistic").html(html);
         }
 
-        // 刷新仪表板数据
+        // 仪表盘错误提示（加载失败/接口异常时显示并可重试，避免页面空白）
+        function showDashboardError(message) {
+            const el = document.getElementById('dashboardError');
+            if (!el) { return; }
+            el.innerHTML = '<i class="fa fa-exclamation-circle" aria-hidden="true"></i><span>'
+                + escapeHtml(message || '仪表盘数据加载失败，5 秒后自动重试…') + '</span>'
+                + '<button type="button" class="btn btn-sm btn-default" onclick="refreshDashboardData()">立即刷新</button>';
+            el.classList.remove('hidden');
+        }
+        function hideDashboardError() {
+            const el = document.getElementById('dashboardError');
+            if (el) { el.classList.add('hidden'); el.innerHTML = ''; }
+        }
+        function applyDashboardData(response) {
+            if (!response || response.success !== true) {
+                showDashboardError('仪表盘数据加载失败：' + ((response && response.message) || '未知错误') + '，5 秒后自动重试…');
+                setTimeout(refreshDashboardData, 5000);
+                return;
+            }
+            hideDashboardError();
+            const r = response.data || {};
+            $("#totalMeta").html(renderTotalMeta(r));
+            $("#runningMeta").html(renderRunningMeta(r));
+            $("#failMeta").text(r.failMeta);
+            $("#allData").html(renderAllData(r));
+            // 生成迷你卡片
+            renderStatistic(r);
+            refreshLineChatData(r.trend || { labels: [], success: [], fail: [] });
+
+            // 页头简报实时指标
+            $("#heroTotalMeta").text(r.totalMeta != null ? r.totalMeta : '--');
+            $("#heroRunMeta").text(r.runningMeta != null ? r.runningMeta : '--');
+            const succ = Number(r.success || 0), fail = Number(r.fail || 0);
+            const rate = (succ + fail) > 0 ? (succ / (succ + fail) * 100).toFixed(1) : '--';
+            $("#heroSuccessRate").text(rate === '--' ? '--' : rate + '%');
+
+            // 更新柱状图数据
+            if (statusDoughnutChart) {
+                statusDoughnutChart.data.datasets[0].data = [
+                    r.totalMeta || 0,
+                    r.runningMeta || 0,
+                    r.failMeta || 0
+                ];
+                statusDoughnutChart.update('none');
+            }
+        }
+
+        // 刷新仪表板数据（失败/接口异常时自动重试并展示错误提示）
         function refreshDashboardData() {
-            doGetter("/monitor/dashboard", {}, function (response) {
-                if (response.success === true) {
-                    const r = response.data;
-                    $("#totalMeta").html(renderTotalMeta(r));
-                    $("#runningMeta").html(renderRunningMeta(r));
-                    $("#failMeta").text(r.failMeta);
-                    $("#allData").html(renderAllData(r));
-                    // 生成迷你卡片
-                    renderStatistic(r);
-                    refreshLineChatData(r.trend);
-
-                    // 顶部横幅实时指标
-                    $("#heroTotalMeta").text(r.totalMeta != null ? r.totalMeta : '--');
-                    $("#heroRunMeta").text(r.runningMeta != null ? r.runningMeta : '--');
-                    const succ = Number(r.success || 0), fail = Number(r.fail || 0);
-                    const rate = (succ + fail) > 0 ? (succ / (succ + fail) * 100).toFixed(1) : '--';
-                    $("#heroSuccessRate").html(rate + '<small>%</small>');
-
-                    // 更新柱状图数据
-                    if (statusDoughnutChart) {
-                        statusDoughnutChart.data.datasets[0].data = [
-                            r.totalMeta || 0,
-                            r.runningMeta || 0,
-                            r.failMeta || 0
-                        ];
-                        statusDoughnutChart.update('none');
-                    }
-                }
+            $.ajax({
+                url: $basePath + '/monitor/dashboard',
+                type: 'GET',
+                timeout: 15000
+            }).done(function (data) {
+                doRequest(applyDashboardData, data);
+            }).fail(function () {
+                showDashboardError('仪表盘数据加载失败，5 秒后自动重试…');
+                setTimeout(refreshDashboardData, 5000);
             });
         }
+        window.refreshDashboardData = refreshDashboardData;
 
         // 初始化分页管理器
         let searchConnector = new PaginationManager({
             requestUrl: '/connector/search',
             tableBodySelector: '#connectorTable',
             paginationSelector: '#connectorPagination',
-            pageSize: 3,
+            pageSize: 4,
             showBoundaryButtons: false,
             renderRow: function (connector, index) {
                 return `<div class="conn-row">
@@ -438,11 +421,11 @@
                         </div>
                     </div>
                     <div class="flex items-center">
-                        ${connector.running ? '<span class="badge badge-success">在线</span>' : '<span class="badge badge-error">离线</span>'}
+                        ${connector.running ? '<span class="badge badge-success">在线</span>' : '<span class="badge badge-outline">离线</span>'}
                     </div>
                 </div>`;
             },
-            emptyHtml: '<div class="empty-state"><i class="fa fa-database empty-icon"></i><p class="empty-text">暂无连接</p><p class="empty-description">点击"添加连接"创建第一个数据源</p></div>'
+            emptyHtml: '<div class="empty-state"><i class="fa fa-database empty-icon"></i><p class="empty-text">暂无连接</p><p class="empty-description">点击“添加连接”创建第一个数据源</p></div>'
         });
 
         // 初始化分页管理器
@@ -460,7 +443,7 @@
                     <td>${formatRelativeTime((mapping && mapping.meta && mapping.meta.updateTime) || '')}</td>
                 </tr>`;
             },
-            emptyHtml: '<td colspan="5" class="text-center"><i class="fa fa-exchange empty-icon"></i><p class="empty-text">暂无驱动</p><p class="empty-description">点击"添加同步"创建第一个驱动</p></td>'
+            emptyHtml: '<tr><td colspan="5" class="list-placeholder-cell"><i class="fa fa-exchange empty-icon"></i> 暂无驱动，点击“添加同步”创建第一个驱动</td></tr>'
         });
 
         // 初始化时立即刷新一次

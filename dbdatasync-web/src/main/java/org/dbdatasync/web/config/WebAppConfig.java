@@ -66,6 +66,10 @@ public class WebAppConfig extends WebSecurityConfigurerAdapter implements Authen
     @Resource
     private UserConfigService userConfigService;
 
+    /** Wave39-A：操作审计埋点（登录/配置/连接器变更） */
+    @Resource
+    private org.dbdatasync.biz.auditlog.OperationRecorder operationRecorder;
+
     /** Wave24：运行期安全策略（RBAC / CSRF 均按严格模式即时生效） */
     @Resource
     private WebSecurityPolicy webSecurityPolicy;
@@ -102,6 +106,10 @@ public class WebAppConfig extends WebSecurityConfigurerAdapter implements Authen
                 String msg = String.format("%s 登录成功!", authentication.getPrincipal());
                 write(response, RestResult.restSuccess(msg));
                 logger.info(msg);
+                try {
+                    operationRecorder.record("LOGIN", String.valueOf(authentication.getPrincipal()), "登录", "控制台", "登录成功", "SUCCESS");
+                } catch (Exception ignore) {
+                }
             }
         };
     }

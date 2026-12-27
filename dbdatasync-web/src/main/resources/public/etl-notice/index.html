@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page etl-notice-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">管道通知</h2>
+            <p class="ui-page-desc">ETL 通知节点发送记录，落盘保留最近 200 条，最新在前。</p>
+        </div>
+        <div class="etl-head-actions">
+            <input type="text" id="enReceiver" class="form-control"
+                   placeholder="按接收人过滤" style="width:170px;">
+            <button type="button" class="btn btn-default" onclick="enRefresh()">
+                <i class="fa fa-search" aria-hidden="true"></i> 查询
+            </button>
+            <button type="button" class="btn btn-danger" onclick="enClear()">
+                <i class="fa fa-trash-o" aria-hidden="true"></i> 清空
+            </button>
+        </div>
+    </div>
+
+    <section class="panel-card">
+        <div class="panel-head">
+            <h3 class="panel-title">通知记录 <span class="panel-sub">标题 / 接收人 / 时间 / 内容</span></h3>
+        </div>
+        <div class="panel-body" id="enList">
+            <div class="list-placeholder">正在加载通知…</div>
+        </div>
+    </section>
+</div>
+<script th:src="@{/js/etl/etl-notice.js}"></script>
+</html>

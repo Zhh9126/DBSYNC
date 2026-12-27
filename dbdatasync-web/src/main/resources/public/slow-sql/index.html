@@ -89,6 +89,7 @@
                     <th style="width:90px;">行数</th>
                     <th style="width:170px;">采集时间</th>
                     <th style="width:90px;">超阈值</th>
+                    <th style="width:70px;">操作</th>
                 </tr>
                 </thead>
                 <tbody id="rptTableBody"></tbody>
@@ -256,7 +257,27 @@
                 + '<td>' + (r.thresholdExceeded
                     ? '<span class="badge badge-warning">是</span>'
                     : '<span class="badge badge-info">否</span>') + '</td>';
+            const actTd = document.createElement('td');
+            const btn = document.createElement('button');
+            btn.className = 'btn btn-xs btn-default';
+            btn.textContent = '建议';
+            btn.onclick = (function (row) {
+                return function () { window.slowSqlAnalyze(row.sql || ''); };
+            })(r);
+            actTd.appendChild(btn);
+            tr.appendChild(actTd);
             body.appendChild(tr);
         });
     }
+
+    window.slowSqlAnalyze = function (sql) {
+        if (!sql || !String(sql).trim()) {
+            bootGrowl('该行 SQL 为空，无法获取优化建议', 'warning');
+            return;
+        }
+        try {
+            sessionStorage.setItem('sql-optimize.prefill', String(sql));
+        } catch (e) { /* ignore */ }
+        doLoader('/sql-optimize');
+    };
 </script>

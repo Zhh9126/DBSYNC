@@ -31,6 +31,9 @@
 /* DataX Web 视觉升级层（必须最后加载） */
 @import url('./datax-theme.css');
 
+/* Apple HIG 风格覆盖层（必须最后加载） */
+@import url('./apple-theme.css');
+
 /* 解决 Chrome "Slow network detected" */
 @font-face {
   font-family: 'FontAwesome';

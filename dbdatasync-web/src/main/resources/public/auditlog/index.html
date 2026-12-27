@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+
+<!-- 操作审计查询中心（Wave38-C）：统一查询 ETL 运行与 SQL 工单操作记录 -->
+<div class="ui-page audit-log-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">操作审计</h2>
+            <p class="ui-page-desc">统一查询平台运行与工单操作记录，汇聚 ETL 管道运行历史与 SQL 工单全程留痕。</p>
+        </div>
+        <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="alQuery()">
+                <i class="fa fa-refresh" aria-hidden="true"></i> 刷新
+            </button>
+        </div>
+    </div>
+
+    <section class="panel-card">
+        <div class="panel-head">
+            <h3 class="panel-title">审计记录 <span class="panel-sub">按操作者 / 来源 / 时间窗检索</span></h3>
+            <div class="ticket-filters">
+                <input id="alOperator" class="form-input" type="search" placeholder="操作者（模糊）" aria-label="按操作者筛选">
+                <select id="alSource" class="form-input" aria-label="按来源筛选">
+                    <option value="">全部来源</option>
+                    <option value="LOGIN">登录</option>
+                    <option value="CONFIG">配置</option>
+                    <option value="ETL">ETL 运行</option>
+                    <option value="SQL_TICKET">SQL 工单</option>
+                </select>
+                <input id="alBegin" class="form-input" type="datetime-local" title="开始时间" aria-label="开始时间">
+                <input id="alEnd" class="form-input" type="datetime-local" title="结束时间" aria-label="结束时间">
+                <button type="button" class="btn btn-info btn-sm" onclick="alQuery()">查询</button>
+            </div>
+        </div>
+        <div class="panel-body flush">
+            <table class="table">
+                <thead>
+                <tr class="text-left">
+                    <th style="width:150px;">时间</th>
+                    <th style="width:100px;">来源</th>
+                    <th style="width:110px;">操作者</th>
+                    <th style="width:90px;">动作</th>
+                    <th>对象</th>
+                    <th style="width:100px;">状态</th>
+                    <th>详情</th>
+                </tr>
+                </thead>
+                <tbody id="alTable">
+                <tr><td colspan="7" class="list-placeholder-cell">正在加载审计记录…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+<script th:src="@{/js/auditlog/audit-log.js}"></script>
+</html>
