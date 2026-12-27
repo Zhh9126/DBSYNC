@@ -23,6 +23,10 @@ import java.nio.charset.StandardCharsets;
  * （ChatDbaService / Text2SqlService）据此降级走本地规则版，平台无外部强依赖。
  * 连接/读写网络异常不在本层捕获（直接外抛由调用方降级）；HTTP 非 2xx 与
  * 响应解析失败抛 IllegalStateException（含状态码与响应前 200 字符）。</p>
+ *
+ * <p>Wave47-B：可选注入 {@link LlmConfigService} 后，available()/chat() 的取值改为
+ * 动态配置优先（enabled/apiUrl/apiKey/model/timeout 五项，动态文件有值用动态，
+ * 否则用 @Value 静态值）；未注入时保持原有纯静态逻辑（回归兼容）。</p>
  */
 @Component("llmGatewayService")
 public class LlmGatewayService {
@@ -35,6 +39,8 @@ public class LlmGatewayService {
     private final String apiKey;
     private final String model;
     private final int timeoutMillis;
+
+    private LlmConfigService llmConfigService;
 
     @Autowired
     public LlmGatewayService(
@@ -55,28 +61,37 @@ public class LlmGatewayService {
         this(true, apiUrl, apiKey, model, DEFAULT_TIMEOUT_MILLIS);
     }
 
-    /** 是否已启用且 apiUrl/apiKey/model 三项齐备。 */
+    /** Wave47-B：动态配置服务可选注入，未注入 bean 时保持 @Value 静态配置。 */
+    @Autowired(required = false)
+    public void setLlmConfigService(LlmConfigService llmConfigService) {
+        this.llmConfigService = llmConfigService;
+    }
+
+    /** 是否已启用且 apiUrl/apiKey/model 三项齐备（动态配置优先，静态兜底）。 */
     public boolean available() {
-        return enabled && notBlank(apiUrl) && notBlank(apiKey) && notBlank(model);
+        Effective cfg = current();
+        return cfg.enabled && notBlank(cfg.apiUrl) && notBlank(cfg.apiKey) && notBlank(cfg.model);
     }
 
     /**
      * 单轮问答：system + user 双消息、temperature=0.2，返回 choices[0].message.content。
      * 未启用或未配置抛 IllegalStateException；网络异常直接外抛由调用方降级。
+     * 配置取值动态优先（Wave47-B），密钥为 merged() 返回的明文，仅内部使用不对外暴露。
      */
     public String chat(String systemPrompt, String userPrompt) throws IOException {
-        if (!available()) {
+        Effective cfg = current();
+        if (!cfg.enabled || !notBlank(cfg.apiUrl) || !notBlank(cfg.apiKey) || !notBlank(cfg.model)) {
             throw new IllegalStateException("LLM 未启用或未配置");
         }
-        HttpURLConnection conn = (HttpURLConnection) new URL(apiUrl).openConnection();
+        HttpURLConnection conn = (HttpURLConnection) new URL(cfg.apiUrl).openConnection();
         try {
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(timeoutMillis);
-            conn.setReadTimeout(timeoutMillis);
+            conn.setConnectTimeout(cfg.timeoutMillis);
+            conn.setReadTimeout(cfg.timeoutMillis);
             conn.setDoOutput(true);
-            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
+            conn.setRequestProperty("Authorization", "Bearer " + cfg.apiKey);
             conn.setRequestProperty("Content-Type", "application/json");
-            byte[] payload = buildBody(systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
+            byte[] payload = buildBody(cfg.model, systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
             conn.setFixedLengthStreamingMode(payload.length);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(payload);
@@ -92,7 +107,26 @@ public class LlmGatewayService {
         }
     }
 
-    private String buildBody(String systemPrompt, String userPrompt) {
+    /** 当前生效配置：动态文件有值用动态，否则用 @Value 静态值；未注入 configService 时纯静态。 */
+    private Effective current() {
+        JSONObject dyn = llmConfigService == null ? null : llmConfigService.merged();
+        if (dyn == null || dyn.isEmpty()) {
+            return new Effective(enabled, apiUrl, apiKey, model, timeoutMillis);
+        }
+        return new Effective(
+                dyn.containsKey("enabled") ? dyn.getBooleanValue("enabled") : enabled,
+                pick(dyn, "apiUrl", apiUrl),
+                pick(dyn, "apiKey", apiKey),
+                pick(dyn, "model", model),
+                dyn.containsKey("timeoutMillis") ? dyn.getIntValue("timeoutMillis") : timeoutMillis);
+    }
+
+    private static String pick(JSONObject dyn, String key, String fallback) {
+        String v = dyn.getString(key);
+        return v == null || v.trim().isEmpty() ? fallback : v.trim();
+    }
+
+    private String buildBody(String model, String systemPrompt, String userPrompt) {
         JSONObject body = new JSONObject();
         body.put("model", model);
         JSONArray messages = new JSONArray();
@@ -148,5 +182,22 @@ public class LlmGatewayService {
 
     private static boolean notBlank(String value) {
         return value != null && !value.isEmpty();
+    }
+
+    /** 内部生效配置快照（对外不可见，apiKey 仅限本次调用内部使用）。 */
+    private static final class Effective {
+        final boolean enabled;
+        final String apiUrl;
+        final String apiKey;
+        final String model;
+        final int timeoutMillis;
+
+        Effective(boolean enabled, String apiUrl, String apiKey, String model, int timeoutMillis) {
+            this.enabled = enabled;
+            this.apiUrl = apiUrl;
+            this.apiKey = apiKey;
+            this.model = model;
+            this.timeoutMillis = timeoutMillis;
+        }
     }
 }

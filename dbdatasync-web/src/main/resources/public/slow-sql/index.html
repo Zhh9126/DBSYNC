@@ -76,6 +76,14 @@
             <span class="text-xs text-tertiary ml-2">按任务过滤：</span>
             <input id="rptTaskId" class="form-input" style="width:180px;display:inline-block;" type="text"
                    placeholder="任务 ID / <unknown>">
+            <span class="text-xs text-tertiary ml-2">治理状态：</span>
+            <select id="govFilter" class="form-input" style="width:130px;display:inline-block;" onchange="applyGovFilter()">
+                <option value="ALL">全部状态</option>
+                <option value="PENDING">待处理</option>
+                <option value="OPTIMIZED">已优化</option>
+                <option value="IGNORED">已忽略</option>
+                <option value="UNMARKED">未标记</option>
+            </select>
         </div>
         <div id="rptResult" style="display:none;" class="mb-2"></div>
         <div style="max-height:360px;overflow:auto;">
@@ -89,7 +97,7 @@
                     <th style="width:90px;">行数</th>
                     <th style="width:170px;">采集时间</th>
                     <th style="width:90px;">超阈值</th>
-                    <th style="width:70px;">操作</th>
+                    <th style="width:180px;">操作</th>
                 </tr>
                 </thead>
                 <tbody id="rptTableBody"></tbody>
@@ -247,6 +255,7 @@
         table.style.display = 'table';
         rows.forEach(function (r) {
             const tr = document.createElement('tr');
+            tr.setAttribute('data-gov-key', govKeyOf(r.sql || ''));
             tr.innerHTML = ''
                 + '<td class="text-xs" style="word-break:break-all;">' + escapeHtml(r.sql || '') + '</td>'
                 + '<td class="text-xs text-tertiary">' + escapeHtml(r.source || '') + '</td>'
@@ -265,8 +274,102 @@
                 return function () { window.slowSqlAnalyze(row.sql || ''); };
             })(r);
             actTd.appendChild(btn);
+            // Wave47-C：治理状态下拉（待处理/已优化/已忽略），选择后确认即提交（note 留空）
+            const sel = document.createElement('select');
+            sel.className = 'form-input';
+            sel.style.width = '90px';
+            sel.style.display = 'inline-block';
+            sel.style.marginLeft = '4px';
+            sel.setAttribute('data-gov-key', govKeyOf(r.sql || ''));
+            sel.innerHTML = ''
+                + '<option value="">未标记</option>'
+                + '<option value="PENDING">待处理</option>'
+                + '<option value="OPTIMIZED">已优化</option>'
+                + '<option value="IGNORED">已忽略</option>';
+            sel.onchange = (function (key, select) {
+                return function () {
+                    const status = select.value;
+                    if (!status) { applyGovFilter(); return; }
+                    const label = govStatusLabel(status);
+                    if (confirm('确认将该慢 SQL 的治理状态标记为「' + label + '」？')) {
+                        markGovernance(key, status);
+                    } else {
+                        select.value = govState[key] || '';
+                        applyGovFilter();
+                    }
+                };
+            })(govKeyOf(r.sql || ''), sel);
+            actTd.appendChild(sel);
             tr.appendChild(actTd);
             body.appendChild(tr);
+        });
+        // 渲染完成后一次拉取治理状态全量，设置下拉初始值并套用过滤
+        loadGovernance();
+    }
+
+    // key 生成：SQL 文本去多余空白后取前 200 字符（与后端无强约束，仅约定口径一致即可）
+    function govKeyOf(sql) {
+        return String(sql || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    }
+
+    function govStatusLabel(status) {
+        if (status === 'PENDING') { return '待处理'; }
+        if (status === 'OPTIMIZED') { return '已优化'; }
+        if (status === 'IGNORED') { return '已忽略'; }
+        return '未标记';
+    }
+
+    // key -> status 的内存映射，list 一次拉取后批量比对
+    var govState = {};
+
+    function loadGovernance() {
+        doPoster('/slow-sql/governance/list', {}, function (response) {
+            if (!response.success) {
+                return;
+            }
+            govState = {};
+            const items = (response.data && response.data.items) || [];
+            items.forEach(function (it) {
+                if (it && it.key) { govState[it.key] = it.status || ''; }
+            });
+            syncGovSelects();
+            applyGovFilter();
+        });
+    }
+
+    function syncGovSelects() {
+        Array.prototype.forEach.call(document.querySelectorAll('select[data-gov-key]'), function (sel) {
+            sel.value = govState[sel.getAttribute('data-gov-key')] || '';
+        });
+    }
+
+    function markGovernance(key, status) {
+        if (!key) {
+            bootGrowl('该行 SQL 为空，无法标记治理状态', 'warning');
+            return;
+        }
+        doPoster('/slow-sql/governance/mark', {key: key, status: status, note: ''}, function (response) {
+            if (!response.success) {
+                bootGrowl(response.message || '治理标记失败', 'danger');
+                syncGovSelects();
+                return;
+            }
+            govState[key] = status;
+            syncGovSelects();
+            applyGovFilter();
+            bootGrowl('已标记为「' + govStatusLabel(status) + '」', 'success');
+        });
+    }
+
+    // 前端内存过滤：按当前下拉值切换已渲染行的 display
+    function applyGovFilter() {
+        const filter = document.getElementById('govFilter').value;
+        Array.prototype.forEach.call(document.querySelectorAll('#rptTableBody tr'), function (tr) {
+            const key = tr.getAttribute('data-gov-key') || '';
+            const status = govState[key] || '';
+            const show = filter === 'ALL'
+                || (filter === 'UNMARKED' ? !status : status === filter);
+            tr.style.display = show ? '' : 'none';
         });
     }
 

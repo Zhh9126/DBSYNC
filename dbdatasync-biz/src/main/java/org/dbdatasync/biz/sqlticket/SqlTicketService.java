@@ -1,6 +1,7 @@
 package org.dbdatasync.biz.sqlticket;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import org.dbdatasync.biz.dblink.DbLinkConnectionSource;
 import org.slf4j.Logger;
@@ -58,6 +59,8 @@ public class SqlTicketService {
             Pattern.compile("(?is)^\\s*DELETE\\s+FROM\\s+(" + IDENT_PATTERN + ")\\s+(.+)$");
     private static final Pattern ASSIGN_PATTERN =
             Pattern.compile("(?is)^\\s*(" + IDENT_PATTERN + ")\\s*=\\s*.+$");
+    private static final Pattern ROLLBACK_NUMBER_PATTERN =
+            Pattern.compile("-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?");
 
     private final DbLinkConnectionSource connectionSource;
     private final SqlTicketStore store;
@@ -796,6 +799,185 @@ public class SqlTicketService {
         } catch (Exception e) {
             throw new IllegalStateException("快照文件读取失败：" + e.getMessage(), e);
         }
+    }
+
+    /**
+     * 按快照一键回滚执行（Wave47-A，对标 NineData 自动化回滚闭环）：读取工单执行前快照，
+     * 对每条语句按原始类型在内存中生成回滚 SQL 后立即到工单目标连接上逐条执行——
+     * UPDATE 按快照行反向 UPDATE（columns 首列视为近似主键，WHERE 用首列值匹配）；
+     * DELETE 按快照行 INSERT 回插；无行数据的语句跳过。需 canOperate 且 confirmed 双重防护；
+     * 单条执行失败记录后继续；连接打开失败返回 executed=false。不落盘、不改工单状态，
+     * 返回中带 operator/rolledBackAt 供审计中心后续接入。
+     */
+    public JSONObject rollbackBySnapshot(String ticketId, String operator, boolean canOperate, boolean confirmed) {
+        requireOperate(canOperate);
+        if (!confirmed) {
+            throw new IllegalArgumentException("需确认后才可执行回滚");
+        }
+        String current = normalizeOperator(operator);
+        JSONObject snapshot = getSnapshot(ticketId);
+        String connectorId;
+        synchronized (lock) {
+            SqlTicket ticket = find(store.load(), ticketId);
+            connectorId = ticket.getConnectorId();
+        }
+        JSONObject result = new JSONObject();
+        result.put("ticketId", ticketId);
+        result.put("operator", current);
+        result.put("rolledBackAt", now());
+        Connection connection = null;
+        try {
+            connection = connectionSource.open(connectorId);
+        } catch (Exception e) {
+            result.put("executed", false);
+            result.put("error", "回滚连接打开失败：" + safe(e.getMessage()));
+            return result;
+        }
+        List<JSONObject> stats = new ArrayList<JSONObject>();
+        int totalSql = 0;
+        int totalOk = 0;
+        int totalFail = 0;
+        int totalSkipped = 0;
+        try {
+            JSONArray statements = snapshot.getJSONArray("statements");
+            if (statements == null) {
+                statements = new JSONArray();
+            }
+            for (int i = 0; i < statements.size(); i++) {
+                JSONObject item = statements.getJSONObject(i);
+                JSONObject stat = new JSONObject();
+                stat.put("index", item.containsKey("index") ? item.getIntValue("index") : i + 1);
+                stat.put("table", item.getString("table"));
+                stat.put("type", statementType(item.getString("statement")));
+                List<String> sqls = buildRollbackSqls(item);
+                if (sqls == null) {
+                    stat.put("skipped", true);
+                    stat.put("note", "快照无行数据，未生成回滚 SQL（" + safe(item.getString("note")) + "）");
+                    totalSkipped++;
+                    stats.add(stat);
+                    continue;
+                }
+                int ok = 0;
+                int fail = 0;
+                String firstError = null;
+                for (String sql : sqls) {
+                    totalSql++;
+                    try {
+                        executeRollbackSql(connection, sql);
+                        ok++;
+                        totalOk++;
+                    } catch (Exception e) {
+                        fail++;
+                        totalFail++;
+                        if (firstError == null) {
+                            firstError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                        }
+                    }
+                }
+                stat.put("sqlCount", sqls.size());
+                stat.put("ok", ok);
+                stat.put("fail", fail);
+                stat.put("note", "按快照 " + sqls.size() + " 行生成回滚 SQL 并已执行（首列 "
+                        + safe(firstColumn(item)) + " 为近似主键）");
+                if (firstError != null) {
+                    stat.put("firstError", firstError);
+                }
+                stats.add(stat);
+            }
+        } finally {
+            closeQuietly(connection);
+        }
+        result.put("executed", true);
+        result.put("statements", stats);
+        result.put("totalSql", totalSql);
+        result.put("totalOk", totalOk);
+        result.put("totalFail", totalFail);
+        result.put("totalSkipped", totalSkipped);
+        return result;
+    }
+
+    private static String firstColumn(JSONObject item) {
+        JSONArray columns = item.getJSONArray("columns");
+        return columns == null || columns.isEmpty() ? null : String.valueOf(columns.get(0));
+    }
+
+    /**
+     * 按快照语句生成回滚 SQL（只在内存生成，不落盘）：UPDATE → 每行
+     * UPDATE 表 SET 全列=快照值 WHERE 首列=快照首列值（首列近似主键）；
+     * DELETE → 每行 INSERT INTO 表 (全列) VALUES (快照值)；无 rows/columns 返回 null（跳过）。
+     */
+    private static List<String> buildRollbackSqls(JSONObject item) {
+        String table = item.getString("table");
+        JSONArray columns = item.getJSONArray("columns");
+        JSONArray rows = item.getJSONArray("rows");
+        if (table == null || table.trim().isEmpty() || columns == null || columns.isEmpty()
+                || rows == null || rows.isEmpty()) {
+            return null;
+        }
+        String type = statementType(item.getString("statement"));
+        List<String> sqls = new ArrayList<String>();
+        if ("UPDATE".equals(type)) {
+            String pk = String.valueOf(columns.get(0));
+            for (int r = 0; r < rows.size(); r++) {
+                JSONArray row = rows.getJSONArray(r);
+                StringBuilder sql = new StringBuilder("UPDATE ").append(table).append(" SET ");
+                for (int c = 0; c < columns.size() && c < row.size(); c++) {
+                    if (c > 0) {
+                        sql.append(", ");
+                    }
+                    sql.append(columns.get(c)).append(" = ").append(rollbackValue(row.get(c)));
+                }
+                sql.append(" WHERE ").append(pk).append(" = ").append(rollbackValue(row.get(0)));
+                sqls.add(sql.toString());
+            }
+        } else if ("DELETE".equals(type)) {
+            for (int r = 0; r < rows.size(); r++) {
+                JSONArray row = rows.getJSONArray(r);
+                StringBuilder cols = new StringBuilder();
+                StringBuilder vals = new StringBuilder();
+                for (int c = 0; c < columns.size() && c < row.size(); c++) {
+                    if (c > 0) {
+                        cols.append(", ");
+                        vals.append(", ");
+                    }
+                    cols.append(columns.get(c));
+                    vals.append(rollbackValue(row.get(c)));
+                }
+                sqls.add("INSERT INTO " + table + " (" + cols + ") VALUES (" + vals + ")");
+            }
+        } else {
+            return null;
+        }
+        return sqls;
+    }
+
+    private static void executeRollbackSql(Connection connection, String sql) throws Exception {
+        Statement statement = null;
+        try {
+            statement = connection.createStatement();
+            statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
+            statement.executeUpdate(sql);
+        } finally {
+            closeQuietly(statement);
+        }
+    }
+
+    /**
+     * 快照值转 SQL 字面量（风格与 CompareFixService 一致）：null→NULL；布尔/数字内容的
+     * 字符串裸值；其余字符串加单引号并把内部单引号转成 ''。快照值统一存字符串，按内容近似判断类型。
+     */
+    private static String rollbackValue(Object value) {
+        if (value == null) {
+            return "NULL";
+        }
+        String s = String.valueOf(value);
+        if ("true".equalsIgnoreCase(s) || "false".equalsIgnoreCase(s)) {
+            return s;
+        }
+        if (ROLLBACK_NUMBER_PATTERN.matcher(s).matches()) {
+            return s;
+        }
+        return "'" + s.replace("'", "''") + "'";
     }
 
     private static String[] parseSnapshotTarget(String statement, String type) {

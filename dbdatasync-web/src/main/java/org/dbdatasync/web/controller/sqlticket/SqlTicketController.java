@@ -176,6 +176,22 @@ public class SqlTicketController extends BaseController {
         }
     }
 
+    /**
+     * 快照一键回滚执行（Wave47-A）：按执行前快照生成并真实执行回滚 SQL，
+     * 需 canOperate 且前端 confirmed=true 双重确认。
+     */
+    @PostMapping("/rollback-execute")
+    @ResponseBody
+    public RestResult rollbackExecute(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(sqlTicketService.rollbackBySnapshot(params.get("id"), currentOperator(),
+                    canOperate(), "true".equals(params.get("confirmed"))));
+        } catch (Exception e) {
+            return fail(e);
+        }
+    }
+
     private RestResult fail(Exception e) {
         if (e instanceof SecurityException) {
             return RestResult.restFail(e.getMessage(), 403);

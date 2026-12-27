@@ -65,7 +65,10 @@ public class RbacPolicy {
             "/schema-compare/compare",
             "/sql-ticket/rollback-preview",
             "/catalog/export",
-            "/sql-ticket/snapshot");
+            "/sql-ticket/snapshot",
+            "/llm-config/get",
+            "/slow-sql/governance/list",
+            "/slow-sql/governance/status");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

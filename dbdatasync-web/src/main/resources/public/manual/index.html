@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave46（2026-12-27）。
+    文档基线：Wave47（2026-12-27）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -52,7 +52,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave36</b> ｜ 更新日期 <b>2026-12-27</b> ｜ Wave35 管道编排产品化（DAG 画布、定时调度、运行历史）与前端设计系统重建 ｜ Wave36 新增 7 个转换算子 ｜ Wave37 新增资产目录与转换模板、管道编排导入导出 ｜ Wave38 新增操作审计、模板应用匹配、ETL 节点超时与单点重跑 ｜ Wave39 新增登录审计埋点、模板应用确认写入、SQL 优化建议 ｜ Wave40 新增配置/连接器审计、慢 SQL 优化联动、ETL 通知节点 ｜ Wave41 新增管道通知中心、模板真实写入激活、SQL 工单批量执行 ｜ Wave42 新增通知邮件渠道链、资产血缘视图、SQL 执行计划分析 ｜ Wave43 新增血缘图形化画布、索引建议、管道失败自动通知 ｜ Wave44 新增对比周期调度、SQL 方言转换、差异修复 SQL 生成 ｜ Wave45 新增结构对比、工单回滚预览、资产导出 ｜ Wave46 新增 LLM 接入层（AI 能力可选真模型）、工单执行快照 ｜ 含 14 库型真机逐步实操（第 19 章）与 SQLite 元库迁移（19.11）｜ 本手册内置离线查看，无需联网</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave36</b> ｜ 更新日期 <b>2026-12-27</b> ｜ Wave35 管道编排产品化（DAG 画布、定时调度、运行历史）与前端设计系统重建 ｜ Wave36 新增 7 个转换算子 ｜ Wave37 新增资产目录与转换模板、管道编排导入导出 ｜ Wave38 新增操作审计、模板应用匹配、ETL 节点超时与单点重跑 ｜ Wave39 新增登录审计埋点、模板应用确认写入、SQL 优化建议 ｜ Wave40 新增配置/连接器审计、慢 SQL 优化联动、ETL 通知节点 ｜ Wave41 新增管道通知中心、模板真实写入激活、SQL 工单批量执行 ｜ Wave42 新增通知邮件渠道链、资产血缘视图、SQL 执行计划分析 ｜ Wave43 新增血缘图形化画布、索引建议、管道失败自动通知 ｜ Wave44 新增对比周期调度、SQL 方言转换、差异修复 SQL 生成 ｜ Wave45 新增结构对比、工单回滚预览、资产导出 ｜ Wave46 新增 LLM 接入层（AI 能力可选真模型）、工单执行快照 ｜ Wave47 新增快照回滚执行、AI 配置管理、慢 SQL 治理闭环 ｜ 含 14 库型真机逐步实操（第 19 章）与 SQLite 元库迁移（19.11）｜ 本手册内置离线查看，无需联网</div>
     </div>
 
     <div class="manual-wrap">
@@ -157,7 +157,7 @@
                     <tr><td>数据对比</td><td>对比任务</td><td>一致性对比、差异明细、修复 SQL、批量订正</td></tr>
                     <tr><td>差异修复</td><td>对比差异生成目标端修复 SQL（预览导出不直接执行）：数据不一致→UPDATE（差异列=目标值 + 主键 WHERE）、目标缺失→INSERT、目标多余→DELETE；值转义（null/数字/布尔/字符串单引号）、一键复制全部</td><td><code>/compare-fix</code></td></tr>
                     <tr><td>结构对比</td><td>源/目标两端表与列结构差异（对标同构结构对比）：表级 MISSING_IN_TARGET/MISSING_IN_SOURCE 与列级缺列/类型差异，输出 DDL 建议预览（CREATE/DROP 谨慎/ADD COLUMN/MODIFY COLUMN），单端拉取异常容错</td><td><code>/schema-compare</code></td></tr>
-                    <tr><td>工单回滚</td><td>SQL 工单回滚语句预览（对标自动化发布与回滚）：UPDATE 生成反向 UPDATE（:old_ 占位）+ 快照 SELECT，DELETE 生成 INSERT 模板，其它语句跳过说明；静态分析不执行，需人工填充快照值；快照落地：工单执行前自动对 UPDATE/DELETE 语句执行快照 SELECT 并落盘 data/sql-snapshots/&lt;工单ID&gt;.json（500 行上限/语句超时 30s，快照失败不影响执行），详情页"执行快照"可查看</td><td><code>/sql-ticket</code></td></tr>
+                    <tr><td>工单回滚</td><td>SQL 工单回滚语句预览（对标自动化发布与回滚）：UPDATE 生成反向 UPDATE（:old_ 占位）+ 快照 SELECT，DELETE 生成 INSERT 模板，其它语句跳过说明；静态分析不执行，需人工填充快照值；快照落地：工单执行前自动对 UPDATE/DELETE 语句执行快照 SELECT 并落盘 data/sql-snapshots/&lt;工单ID&gt;.json（500 行上限/语句超时 30s，快照失败不影响执行），详情页"执行快照"可查看；快照一键回滚执行（/sql-ticket/rollback-execute，双重确认+只读角色拦截）：UPDATE 按快照行还原全列、DELETE 还原 INSERT，逐条执行统计 ok/fail，近似主键说明</td><td><code>/sql-ticket</code></td></tr>
                     <tr><td>迁移评估</td><td>SQL 终端 / SQL 工单 / 管道编排 / 兼容扫描 / 慢速查询 / 逻辑迁移 / 切流编排 / 内容外置 / 直连查询</td><td>只读查询与迁移前后的辅助工具（见第 9 章、第 20 章）</td></tr>
                     <tr><td>监控告警</td><td>性能监控 / 链路健康 / 结构变更 / 告警通知</td><td>速率与资源指标、实时链路健康与死信、批写性能剖析、表级 DDL 登记与人工确认、通知渠道</td></tr>
                     <tr><td>系统管理</td><td>插件管理 / 配置管理 / 用户管理 / 系统配置 / 操作手册</td><td>扩展插件、全局配置、账号与系统参数、本手册</td></tr>
@@ -364,6 +364,7 @@
                     <tr><td>SQL 优化</td><td>规则引擎审查 SQL（SELECT *、无 WHERE 更新删除、LIKE 前置通配、NOT IN 子查询、INSERT 无列清单、大偏移分页等 11 类），输出分级建议（CRITICAL/WARN/INFO）与改写提示；执行计划分析（/sql-optimize/explain）：选择数据源对 SELECT 真实 EXPLAIN（30 秒超时），解析行列与指标（filesort/temporary/全表扫描 WARN、大扫描行数 INFO，Oracle 容错）；慢 SQL 页每行“建议”按钮一键跳转分析（sessionStorage 预填）；菜单【迁移评估 → SQL 优化】</td><td><code>/sql-optimize</code></td></tr>
                     <tr><td>SQL 转换</td><td>同构异构方言智能转换（规则引擎，MySQL/PostgreSQL/Oracle/DM）：分页（LIMIT→FETCH）、函数映射（IFNULL/NOW/CURDATE/LENGTH）、反引号→双引号，字面量保护防误改，AUTO_INCREMENT 等人工确认提示；改动计数清单与结果一键复制</td><td><code>/sql-convert</code></td></tr>
                     <tr><td>智能诊断</td><td>ChatDBA 本地规则版：自然语言提问 → 关键词意图匹配 → 聚合平台既有服务（同步/对比/ETL/慢查询/链路健康）→ 结构化答案；依赖异常降级“数据暂不可用”不外抛</td><td><code>/chatdba</code></td></tr>
+                    <tr><td>AI 配置</td><td>大模型网关配置管理（菜单【系统管理 → AI 配置】）：运行时编辑 enabled/API 地址/密钥（脱敏显示）/模型/超时（data/llm-config.json，动态优先静态兜底），测试连接（延迟与错误信息）；未启用时 AI 功能自动使用本地规则引擎</td><td><code>/llm-config</code></td></tr>
                     <tr><td>语句生成</td><td>自然语言生成 SELECT 模板（Text-to-SQL 本地规则版）：中文词法模板法识别表/列/条件/排序/条数拼装语句，占位与不确定项 notes 逐条说明，置信度分级（0.9/0.7/0.5/0.3）；不查元数据；LLM 接入层配置后优先真模型生成（engine=llm，confidence 0.8），失败/未配置降级规则版（engine=rule）</td><td><code>/text2sql</code></td></tr>
                     <tr><td>兼容扫描</td><td>扫描源端 SQL / PL-SQL 的兼容性，给出风险分级与改写草稿；识别存储过程、函数、触发器、包、自定义类型；DDL 类型映射与分区子句识别</td><td><code>/sql-scan/scan</code></td></tr>
                     <tr><td>慢速查询</td><td>查看 avg / max / p95 / TopN 慢 SQL，运行时调整阈值、容量与采样率；慢 SQL 记录追加式落盘，重启后回放最近 N 条</td><td><code>/slow-sql/report</code>、<code>/slow-sql/config</code></td></tr>
@@ -740,7 +741,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave46</b>（2026-12-27）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave47</b>（2026-12-27）</td></tr>
                     <tr><td>手册更新日期</td><td>2026-12-27</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -779,6 +780,7 @@
                 <tr><td>Wave44-续</td><td>2026-12-27</td><td>对标 NineData AI 能力（本地规则版，无外部 LLM）：① 智能诊断 /chatdba（ChatDBA）：自然语言意图匹配聚合平台数据（同步/对比/ETL/慢查询/链路健康）返回结构化答案，依赖异常降级；② 语句生成 /text2sql（Text-to-SQL）：中文词法模板识别表/列/条件/排序生成 SELECT，notes 占位说明与置信度分级；菜单 35 项；两功能测试 12 例全绿</td></tr>
                 <tr><td>Wave45</td><td>2026-12-27</td><td>对标 NineData 剩余差距三项：① 结构对比 /schema-compare（同构结构对比）：源/目标表清单分页拉取（searchTables 复用），表级/列级差异比对输出 DDL 建议预览（CREATE/DROP 谨慎/ADD/MODIFY + 方言 note），单端异常容错；② SQL 工单回滚预览 /sql-ticket/rollback-preview（自动化发布与回滚）：UPDATE→反向 UPDATE（:old_ 占位）+ 快照 SELECT、DELETE→INSERT 模板，引号/注释感知的语句拆分，静态分析不执行；③ 数据资产导出 /catalog/export（资产清单导出）：tasks/sources/all 三档 CSV（BOM 头、状态文本映射、CSV 转义），POST 文件下载（UTF-8 文件名 RFC5987）；④ 菜单 36 项；单测 20 例（结构对比 8 + 回滚 6 + 导出 6）全绿</td></tr>
                 <tr><td>Wave46</td><td>2026-12-27</td><td>① LLM 接入层 biz/llm/LlmGatewayService（对标 NineData 基于大模型的 AI 能力）：OpenAI 兼容 chat/completions 网关（HttpURLConnection + Bearer + 15s 超时），配置 dbdatasync.llm.enabled/apiUrl/apiKey/model/timeoutMillis；智能诊断与语句生成前置 LLM 调用（engine=llm），失败/未配置自动降级规则版（engine=rule），实测未配置时返回 engine:rule 意图识别正常；② SQL 工单执行快照落地：执行前对 UPDATE/DELETE 自动执行快照 SELECT 落盘 data/sql-snapshots/&lt;工单ID&gt;.json（引号感知拆分复用回滚解析、500 行上限、30s 超时、路径白名单防注入、失败不影响执行），/sql-ticket/snapshot 查询 + 详情页"执行快照"渲染（列/行表格前 10 行）；③ 单测新增 13 例（LLM 8 + 快照 5）全绿、Wave44/45 回归 18 例通过</td></tr>
+                <tr><td>Wave47</td><td>2026-12-27</td><td>对标 NineData 闭环能力：① 快照一键回滚执行 /sql-ticket/rollback-execute（自动化回滚闭环）：canOperate + confirmed 双重防护，UPDATE 按快照还原全列（首列近似主键）、DELETE 还原 INSERT，逐条执行统计（ok/fail/skipped/firstError），连接失败优雅返回；② AI 配置管理 /llm-config（菜单 37 项）：LlmConfigService 运行时动态配置（动态优先静态兜底、密钥前4后4脱敏、损坏容错）+ 测试连接（延迟/错误），管理员免改配置文件即可启用真模型；③ 慢 SQL 治理闭环 /slow-sql 治理标记（对标慢 SQL 治理甄别闭环）：待处理/已优化/已忽略状态存储（2000 条 LRU）+ 页头过滤 + 列表批量回显，与"建议"按钮形成发现→分析→治理链路；④ 单测新增 19 例（回滚 7 + 配置 6 + 治理 6）全绿</td></tr>
                 </table>
                 <h3>维护约定（强制）</h3>
                 <ol>

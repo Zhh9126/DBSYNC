@@ -1081,3 +1081,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 接入层**：LlmGatewayService（OpenAI 兼容网关，配置 dbdatasync.llm.*）；智能诊断/语句生成可选真模型（engine=llm），失败/未配置自动降级规则版（实测 engine:rule）。
 - **工单执行快照落地**：执行前对 UPDATE/DELETE 自动快照落盘（data/sql-snapshots/，500 行上限、失败不影响执行）；/sql-ticket/snapshot 查询 + 详情页查看。
 - 测试 13 例新增 + 18 例回归全绿。
+
+
+---
+
+## 63. Wave47：快照回滚执行、AI 配置管理、慢 SQL 治理（2026-12-27，对标 NineData 闭环）
+
+- **快照一键回滚执行**：双重确认+权限防护，UPDATE 按快照还原全列/DELETE 还原 INSERT，逐条统计；与执行快照+回滚预览形成完整回滚闭环。
+- **AI 配置管理 `/llm-config`（菜单 37 项）**：运行时动态配置（动态优先静态、密钥脱敏、测试连接），免改配置文件启用真模型。
+- **慢 SQL 治理闭环**：待处理/已优化/已忽略状态跟踪（LRU 存储）+ 过滤，与 SQL 优化联动形成治理链路。
+- 测试 19 例全绿。

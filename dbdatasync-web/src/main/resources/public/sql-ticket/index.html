@@ -189,6 +189,7 @@
         }
         html += '<button type="button" class="btn btn-default btn-sm" onclick="stRollbackPreview(\'' + safeId(t.id) + '\')">回滚预览</button>';
         html += '<button type="button" class="btn btn-default btn-sm" onclick="stViewSnapshot(\'' + safeId(t.id) + '\')">执行快照</button>';
+        html += '<button type="button" class="btn btn-danger btn-sm" onclick="stRollbackExecute(\'' + safeId(t.id) + '\')">回滚执行</button>';
         html += '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketCloseDetail()">关闭</button></div>';
         box.innerHTML = html;
         box.classList.remove('hidden');
@@ -469,6 +470,63 @@
         var box = byId('stSnapshotBox');
         if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
     };
+
+    window.stRollbackExecute = function (id) {
+        if (!id) { return; }
+        if (!window.confirm('将按快照真实回滚（主键近似匹配），继续？')) { return; }
+        if (!window.confirm('再次确认：回滚将修改目标端数据')) { return; }
+        clearError();
+        doPoster('/sql-ticket/rollback-execute', { id: id, confirmed: 'true' }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '回滚执行失败'); return; }
+            var data = response.data || {};
+            if (!data.executed) {
+                bootGrowl('回滚执行失败：' + (data.error || '未知原因'), 'warning');
+                renderRollbackResult(data);
+                return;
+            }
+            growl('回滚执行完成：成功 ' + (data.totalOk || 0) + ' 条，失败 ' + (data.totalFail || 0) + ' 条',
+                (data.totalFail || 0) > 0 ? 'warning' : 'success');
+            renderRollbackResult(data);
+        });
+    };
+
+    function renderRollbackResult(data) {
+        var box = byId('stSnapshotBox');
+        if (!box) { return; }
+        var items = data.statements || [];
+        var html = '<div class="ticket-detail-head"><div>'
+            + '<p class="ticket-detail-title">回滚执行结果 · ' + esc(data.ticketId || '-') + '</p>'
+            + '<div class="ticket-detail-id">执行人 ' + esc(data.operator || '-')
+            + ' · ' + esc(data.rolledBackAt || '-') + '</div>'
+            + '</div><span class="badge ' + (data.executed ? 'badge-success' : 'badge-warning') + '">'
+            + (data.executed ? '已执行' : '未执行') + '</span></div>';
+        if (data.error) {
+            html += '<span class="badge badge-warning" style="white-space:normal;">' + esc(data.error) + '</span>';
+        } else {
+            html += '<p class="ticket-review-note">按执行前快照共执行 ' + esc(data.totalSql || 0) + ' 条回滚 SQL：'
+                + '成功 ' + esc(data.totalOk || 0) + '，失败 ' + esc(data.totalFail || 0) + '，跳过 '
+                + esc(data.totalSkipped || 0) + '（UPDATE 按快照行以首列近似主键还原，DELETE 按快照行回插）。</p>';
+        }
+        items.forEach(function (it) {
+            var badge = it.skipped ? '<span class="badge badge-outline">跳过</span>'
+                : ((it.fail || 0) > 0 ? '<span class="badge badge-error">失败 ' + esc(it.fail || 0) + '</span>'
+                : '<span class="badge badge-success">成功 ' + esc(it.ok || 0) + '</span>');
+            html += '<div class="ticket-audit-box" style="margin-top:8px;">'
+                + '<div class="ticket-detail-id">#' + esc(it.index || '-') + ' · ' + esc(it.type || '-')
+                + ' · 表 ' + esc(it.table || '-') + ' · ' + esc(it.sqlCount || 0) + ' 条 ' + badge + '</div>';
+            if (it.firstError) {
+                html += '<span class="badge badge-warning" style="white-space:normal;">' + esc(it.firstError) + '</span>';
+            }
+            if (it.note) {
+                html += '<span class="badge badge-info" style="white-space:normal;">' + esc(it.note) + '</span>';
+            }
+            html += '</div>';
+        });
+        html += '<div class="ticket-detail-actions"><button type="button" class="btn btn-default btn-sm" onclick="stSnapshotClose()">关闭</button></div>';
+        box.innerHTML = html;
+        box.classList.remove('hidden');
+    };
+
 
     var keywordInput = byId('ticketKeyword');
     if (keywordInput) {

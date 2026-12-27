@@ -413,3 +413,10 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - LlmGatewayService（OpenAI 兼容）+ ChatDBA/Text2SQL engine 标记与自动降级；工单执行快照落盘与查询。
 - 测试 13+18 例全绿；未配置 LLM 实测降级正常。
 - 下一步（Wave47）：LLM 网关真实凭据接入与效果验证、对比抽样模式、SSO/LDAP、快照一键回滚执行。
+
+
+## 26. Wave47 交付（2026-12-27 22:25，对标 NineData）：回滚闭环、AI 配置、慢 SQL 治理
+
+- 快照一键回滚执行（双重防护+逐条统计）；AI 配置运行时管理（动态优先+脱敏+测试连接）；慢 SQL 治理状态闭环。
+- 测试 19 例全绿；/llm-config、/slow-sql 治理、/sql-ticket/rollback-execute 全部 200。
+- 下一步（Wave48）：LLM 真实网关凭据接入实测、对比抽样模式、SSO/LDAP、回滚执行审计接入。

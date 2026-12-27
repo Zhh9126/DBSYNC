@@ -1,0 +1,117 @@
+package org.dbdatasync.web.controller.llm;
+
+import com.alibaba.fastjson2.JSONObject;
+import org.dbdatasync.biz.llm.LlmConfigService;
+import org.dbdatasync.biz.llm.LlmGatewayService;
+import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.web.config.RbacPolicy;
+import org.dbdatasync.web.controller.BaseController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+import java.util.Map;
+
+/** LLM 配置管理（Wave47-B）：页面编辑动态配置 + 网关连接测试。 */
+@Controller
+@RequestMapping("/llm-config")
+public class LlmConfigController extends BaseController {
+
+    private static final int MAX_ERROR = 200;
+
+    private final Logger logger = LoggerFactory.getLogger(getClass());
+
+    @Resource
+    private LlmConfigService llmConfigService;
+
+    @Resource
+    private LlmGatewayService llmGatewayService;
+
+    @GetMapping({ "", "/index" })
+    public String index(ModelMap model) {
+        return "llmconfig/index";
+    }
+
+    @PostMapping("/get") @ResponseBody
+    public RestResult get() {
+        return run(() -> llmConfigService.get());
+    }
+
+    @PostMapping("/save") @ResponseBody
+    public RestResult save(HttpServletRequest request) {
+        Map<String, String> params = getParams(request);
+        return run(() -> llmConfigService.save(params, canOperate()));
+    }
+
+    /** 连接测试：按当前生效配置发起一次真实 chat 调用，返回 {ok, latencyMillis, error}。 */
+    @PostMapping("/test") @ResponseBody
+    public RestResult test() {
+        return run(() -> {
+            JSONObject out = new JSONObject();
+            long start = System.currentTimeMillis();
+            try {
+                llmGatewayService.chat("你是连通性测试", "ping");
+                out.put("ok", true);
+                out.put("error", "");
+            } catch (Exception e) {
+                out.put("ok", false);
+                out.put("error", brief(e));
+            } finally {
+                out.put("latencyMillis", System.currentTimeMillis() - start);
+            }
+            return out;
+        });
+    }
+
+    private String brief(Exception e) {
+        String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return msg.length() > MAX_ERROR ? msg.substring(0, MAX_ERROR) : msg;
+    }
+
+    private interface Action { Object exec(); }
+
+    private RestResult run(Action a) {
+        try {
+            return RestResult.restSuccess(a.exec());
+        } catch (SecurityException e) {
+            return RestResult.restFail(e.getMessage(), 403);
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("llm config error", e);
+            return RestResult.restFail(e.getMessage() == null ? "LLM 配置操作失败" : e.getMessage());
+        }
+    }
+
+    private boolean canOperate() {
+        return !RbacPolicy.ROLE_VIEWER.equals(role());
+    }
+
+    private String role() {
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        if (a == null) {
+            return RbacPolicy.ROLE_VIEWER;
+        }
+        boolean viewer = false;
+        for (GrantedAuthority g : a.getAuthorities()) {
+            String r = RbacPolicy.normalizeRole(g.getAuthority());
+            if (RbacPolicy.ROLE_ADMIN.equals(r)) {
+                return RbacPolicy.ROLE_ADMIN;
+            }
+            if (RbacPolicy.ROLE_VIEWER.equals(r)) {
+                viewer = true;
+            }
+        }
+        return viewer ? RbacPolicy.ROLE_VIEWER : RbacPolicy.ROLE_OPERATOR;
+    }
+}
