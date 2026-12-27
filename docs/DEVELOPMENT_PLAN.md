@@ -445,3 +445,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 数据归档执行历史：ArchiveHistoryService 记录每次归档执行（trigger=MANUAL/SCHEDULED、operator/at/days/archived/kept/targets）落盘 data/archive-history.json（保留最近 100 条、原子写、损坏容错），/data-archive/run 成功与 ArchiveScheduler 定时触发均写入；新增 /data-archive/history 只读接口（最新在前，加入 RBAC 白名单），页面新增“执行历史”表格。
 - 测试 10 例全绿（审计导出 5 + 归档历史 5），审计/归档/回滚回归 47 例全绿；部署后 /audit-log/export 文件下载与 /data-archive/history 验证 200。
 - 下一步（Wave51）：LLM 网关本地 mock 端到端实测（Bearer/响应解析/超时降级）、SSO/LDAP 企业集成、审计导出时间范围校验与分页、数据追踪（行级变更轨迹）。
+
+
+## 30. Wave51 交付（2026-12-28 01:45，对标 NineData）：LLM 网关端到端实测、审计导出分页校验
+
+- LLM 网关端到端实测：新增 Wave51LlmGatewayE2ETest 6 例（JDK HttpServer 本地 mock OpenAI 兼容端点，真实 HttpURLConnection 线路：Bearer 鉴权头、model/messages/temperature=0.2、响应解析、HTTP 401、非法响应、读超时 IOException、动态配置优先/关闭）；部署后本地 python mock 实测 /llm-config/save → /llm-config/test ok=true 22ms → /chat-dba/ask engine=llm → /text2-sql/generate engine=llm（confidence 0.8）；错误密钥（HTTP 401）与 slow-model 超时（Read timed out 3008ms）时 test ok=false 且 AI 功能自动降级 engine=rule 并附降级说明；实测后恢复 enabled=false 并清理 mock。
+- 审计导出参数校验与分页：/audit-log/export 校验 beginTime/endTime 为 yyyy-MM-dd HH:mm:ss 且开始≤结束、page≥1、pageSize 1-500（非法 400 JSON），支持 page/pageSize 分页并在响应头返回 X-Export-Total/Page/Page-Size/Rows；AuditQueryService 拆出 collect 供 query 与导出分页共用（query 行为不变、exportCsv 旧签名兼容）。
+- 测试 13 例全绿（LLM 端到端 6 + 审计导出分页 7），LLM/审计回归 30 例全绿；部署后 /audit-log/export 实测 400 校验与分页响应头正确（Total=24、pageSize=2 返回 2 行）。
+- 下一步（Wave52）：SSO/LDAP 企业集成、数据追踪（行级变更轨迹）、LLM 多模型/流式响应、审计导出异步大文件任务。

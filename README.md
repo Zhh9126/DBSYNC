@@ -1119,3 +1119,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **操作审计 CSV 导出 `/audit-log/export`**：遵循当前筛选条件（操作者/来源/时间窗），上限 500 条、时间降序，UTF-8 BOM 头、来源与状态中文标签、字段转义，POST 文件下载（RFC5987 中文文件名）；页面新增“导出 CSV”按钮。
 - **数据归档执行历史 `/data-archive/history`**：`ArchiveHistoryService` 记录手动（MANUAL）与定时（SCHEDULED）归档执行（操作者/时间/归档天数/归档条数/保留条数/各目标摘要），data/archive-history.json 保留最近 100 条；页面新增“执行历史”表格，`/data-archive/history` 为只读白名单端点。
 - 测试 10 例全绿（审计导出 5 + 归档历史 5），审计/归档/回滚回归 47 例全绿；菜单保持 38 项。
+
+
+---
+
+## 67. Wave51：LLM 网关端到端实测、审计导出分页与时间窗校验（2026-12-28，对标 NineData）
+
+- **LLM 网关端到端实测**：新增 `Wave51LlmGatewayE2ETest`（JDK HttpServer 本地 mock OpenAI 兼容端点，真实 HTTP 线路验证 Bearer 鉴权头、请求体 model/messages/temperature、响应解析、HTTP 401、非法响应、读超时 IOException、动态配置优先）；部署后用本地 python mock 对运行服务实测 `/llm-config/test` 成功（22ms）、`/chat-dba/ask` 与 `/text2-sql/generate` 返回 `engine=llm`；错误密钥与超时场景自动降级 `engine=rule`。
+- **审计导出分页与校验 `/audit-log/export`**：beginTime/endTime 须为 yyyy-MM-dd HH:mm:ss 且开始≤结束，page≥1，pageSize 1-500（非法 400）；支持 page/pageSize 分页并在响应头返回 `X-Export-Total / X-Export-Page / X-Export-Page-Size / X-Export-Rows`。
+- 测试 13 例全绿（LLM 端到端 6 + 审计导出分页 7），LLM/审计回归 30 例全绿；菜单保持 38 项。

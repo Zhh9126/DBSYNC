@@ -66,11 +66,20 @@ public class AuditQueryService {
      */
     public List<JSONObject> query(Map<String, String> params) {
         Map<String, String> p = params == null ? Collections.<String, String>emptyMap() : params;
+        List<JSONObject> out = collect(p);
+        int limit = parseLimit(p.get("limit"));
+        if (out.size() > limit) {
+            return new ArrayList<>(out.subList(0, limit));
+        }
+        return out;
+    }
+
+    /** 合并 + 过滤（operator 模糊 / 时间窗闭区间 / 来源）+ 按 time 降序（无条数上限，供 query 截断与导出分页共用）。 */
+    private List<JSONObject> collect(Map<String, String> p) {
         String operator = trimToNull(p.get("operator"));
         String beginTime = trimToNull(p.get("beginTime"));
         String endTime = trimToNull(p.get("endTime"));
         String source = trimToNull(p.get("source"));
-        int limit = parseLimit(p.get("limit"));
 
         List<JSONObject> merged = new ArrayList<>();
         if (source == null || source.isEmpty() || SOURCE_ETL.equalsIgnoreCase(source)) {
@@ -107,9 +116,6 @@ public class AuditQueryService {
                 return safe(b.getString("time")).compareTo(safe(a.getString("time")));
             }
         });
-        if (out.size() > limit) {
-            return new ArrayList<>(out.subList(0, limit));
-        }
         return out;
     }
 
@@ -348,16 +354,46 @@ public class AuditQueryService {
 
     /**
      * 审计记录 CSV 导出（Wave50-A）：过滤条件与 {@link #query} 一致
-     * （operator/source/beginTime/endTime），导出上限 500 条、时间降序；
+     * （operator/source/beginTime/endTime），默认导出前 500 条、时间降序；
      * UTF-8 BOM 头便于 Excel 直接打开，来源/状态转中文标签，字段含逗号/引号/换行时双引号包裹并双写引号。
      */
     public String exportCsv(Map<String, String> params) {
-        Map<String, String> p = new HashMap<String, String>();
-        if (params != null) {
-            p.putAll(params);
+        return exportPage(params).getString("csv");
+    }
+
+    /**
+     * 审计记录导出分页（Wave51-B）：在 exportCsv 基础上增加时间窗格式严格校验
+     * （yyyy-MM-dd HH:mm:ss 且 beginTime ≤ endTime）与 page/pageSize 分页
+     * （page ≥1 默认 1；pageSize 1-500 默认 500）。非法参数抛 IllegalArgumentException。
+     *
+     * @return {csv, total, page, pageSize, rows}（total 为过滤后总条数，rows 为当前页数据行数）
+     */
+    public JSONObject exportPage(Map<String, String> params) {
+        Map<String, String> p = params == null
+                ? new HashMap<String, String>() : new HashMap<String, String>(params);
+        validateExportWindow(p.get("beginTime"), p.get("endTime"));
+        int page = parsePositiveInt(p.get("page"), 1, "page");
+        int pageSize = parsePositiveInt(p.get("pageSize"), MAX_LIMIT, "pageSize");
+        if (pageSize > MAX_LIMIT) {
+            throw new IllegalArgumentException("pageSize 须在 1-" + MAX_LIMIT + " 之间");
         }
-        p.put("limit", String.valueOf(MAX_LIMIT));
-        List<JSONObject> rows = query(p);
+        List<JSONObject> all = collect(p);
+        int total = all.size();
+        long fromLong = (long) (page - 1) * pageSize;
+        int from = (int) Math.min((long) total, fromLong);
+        int to = (int) Math.min((long) total, fromLong + pageSize);
+        List<JSONObject> rows = from >= to
+                ? new ArrayList<JSONObject>() : new ArrayList<JSONObject>(all.subList(from, to));
+        JSONObject out = new JSONObject();
+        out.put("csv", buildCsv(rows));
+        out.put("total", total);
+        out.put("page", page);
+        out.put("pageSize", pageSize);
+        out.put("rows", rows.size());
+        return out;
+    }
+
+    private String buildCsv(List<JSONObject> rows) {
         StringBuilder sb = new StringBuilder();
         sb.append('\uFEFF');
         sb.append("时间,来源,操作者,动作,对象,状态,详情\r\n");
@@ -372,6 +408,52 @@ public class AuditQueryService {
                     .append("\r\n");
         }
         return sb.toString();
+    }
+
+    /** 导出时间窗校验：非空须为 yyyy-MM-dd HH:mm:ss 且为真实日期，begin ≤ end。 */
+    private static void validateExportWindow(String beginRaw, String endRaw) {
+        String b = trimToNull(beginRaw);
+        String e = trimToNull(endRaw);
+        if (b != null) {
+            validateTime(b, "开始时间");
+        }
+        if (e != null) {
+            validateTime(e, "结束时间");
+        }
+        if (b != null && e != null && b.compareTo(e) > 0) {
+            throw new IllegalArgumentException("开始时间不能晚于结束时间");
+        }
+    }
+
+    private static void validateTime(String value, String label) {
+        if (!value.matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")) {
+            throw new IllegalArgumentException(label + "格式须为 yyyy-MM-dd HH:mm:ss：" + value);
+        }
+        try {
+            java.text.SimpleDateFormat fmt =
+                    new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.CHINA);
+            fmt.setLenient(false);
+            fmt.parse(value);
+        } catch (Exception e) {
+            throw new IllegalArgumentException(label + "格式须为 yyyy-MM-dd HH:mm:ss：" + value);
+        }
+    }
+
+    private static int parsePositiveInt(String raw, int fallback, String label) {
+        String v = trimToNull(raw);
+        if (v == null) {
+            return fallback;
+        }
+        int n;
+        try {
+            n = Integer.parseInt(v);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(label + " 须为 ≥1 的整数");
+        }
+        if (n < 1) {
+            throw new IllegalArgumentException(label + " 须为 ≥1 的整数");
+        }
+        return n;
     }
 
     private static String sourceText(String source) {
