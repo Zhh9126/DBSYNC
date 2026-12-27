@@ -406,3 +406,10 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 
 - 结构对比（DDL 差异预览）、工单回滚语句模板、资产 CSV 导出；菜单 36 项；测试 20 例全绿。
 - 下一步（Wave46）：真 LLM 接入（ChatDBA/Text2SQL 升级）、对比抽样模式、SSO/LDAP 集成、工单执行前自动快照落地。
+
+
+## 25. Wave46 交付（2026-12-27 22:10，对标 NineData）：LLM 接入层、执行快照
+
+- LlmGatewayService（OpenAI 兼容）+ ChatDBA/Text2SQL engine 标记与自动降级；工单执行快照落盘与查询。
+- 测试 13+18 例全绿；未配置 LLM 实测降级正常。
+- 下一步（Wave47）：LLM 网关真实凭据接入与效果验证、对比抽样模式、SSO/LDAP、快照一键回滚执行。

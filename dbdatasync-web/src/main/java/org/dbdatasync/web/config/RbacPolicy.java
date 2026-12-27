@@ -64,7 +64,8 @@ public class RbacPolicy {
             "/text2-sql/generate",
             "/schema-compare/compare",
             "/sql-ticket/rollback-preview",
-            "/catalog/export");
+            "/catalog/export",
+            "/sql-ticket/snapshot");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

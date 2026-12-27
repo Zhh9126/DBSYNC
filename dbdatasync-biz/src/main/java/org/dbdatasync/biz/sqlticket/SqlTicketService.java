@@ -1,13 +1,23 @@
 package org.dbdatasync.biz.sqlticket;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import org.dbdatasync.biz.dblink.DbLinkConnectionSource;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.Statement;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -37,6 +47,8 @@ public class SqlTicketService {
     private static final int MAX_COMMENT_LENGTH = 500;
     private static final int QUERY_TIMEOUT_SECONDS = 60;
     private static final int QUERY_COUNT_LIMIT = 1000;
+    private static final int SNAPSHOT_TIMEOUT_SECONDS = 30;
+    private static final int SNAPSHOT_ROW_LIMIT = 500;
 
     private static final String IDENT_PATTERN =
             "(?:`[^`]+`|\\[[^\\]]+\\]|\"[^\"]+\"|[A-Za-z_][\\w$]*)(?:\\s*\\.\\s*(?:`[^`]+`|\\[[^\\]]+\\]|\"[^\"]+\"|[A-Za-z_][\\w$]*))?";
@@ -49,14 +61,24 @@ public class SqlTicketService {
 
     private final DbLinkConnectionSource connectionSource;
     private final SqlTicketStore store;
+    private final Path snapshotDir;
     private final SqlAuditService auditService = new SqlAuditService();
     private final Object lock = new Object();
+    private static final Logger logger = LoggerFactory.getLogger(SqlTicketService.class);
 
     @Autowired
     public SqlTicketService(DbLinkConnectionSource connectionSource,
-                            @Value("${dbdatasync.sqlTicket.storePath:data/sql-tickets.json}") String storePath) {
+                            @Value("${dbdatasync.sqlTicket.storePath:data/sql-tickets.json}") String storePath,
+                            @Value("${dbdatasync.sqlTicket.snapshotPath:data/sql-snapshots}") String snapshotPath) {
         this.connectionSource = connectionSource;
         this.store = new SqlTicketStore(storePath);
+        String p = snapshotPath == null || snapshotPath.trim().isEmpty()
+                ? "data/sql-snapshots" : snapshotPath.trim();
+        this.snapshotDir = Paths.get(p).toAbsolutePath().normalize();
+    }
+
+    public SqlTicketService(DbLinkConnectionSource connectionSource, String storePath) {
+        this(connectionSource, storePath, "data/sql-snapshots");
     }
 
     public SqlAuditReport audit(String sql) {
@@ -203,7 +225,7 @@ public class SqlTicketService {
                 message = "执行前复审未通过（阻断项 " + report.getBlockCount() + " 个），未执行 SQL";
             } else {
                 try {
-                    message = executeOnTarget(ticket.getConnectorId(), ticket.getSqlText());
+                    message = executeOnTarget(ticket.getId(), ticket.getConnectorId(), ticket.getSqlText());
                     ticket.setStatus(STATUS_EXECUTED);
                     ticket.setExecuteSuccess(true);
                 } catch (Exception e) {
@@ -683,12 +705,13 @@ public class SqlTicketService {
         }
     }
 
-    private String executeOnTarget(String connectorId, String sql) throws Exception {
+    private String executeOnTarget(String ticketId, String connectorId, String sql) throws Exception {
         Connection connection = null;
         Statement statement = null;
         ResultSet resultSet = null;
         try {
             connection = connectionSource.open(connectorId);
+            snapshotBeforeExecute(ticketId, sql, connection);
             statement = connection.createStatement();
             statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
             boolean hasResultSet = statement.execute(sql);
@@ -706,6 +729,151 @@ public class SqlTicketService {
             closeQuietly(resultSet);
             closeQuietly(statement);
             closeQuietly(connection);
+        }
+    }
+
+    /**
+     * 执行前快照（Wave46-B）：对工单中的 UPDATE / DELETE 语句在真正执行前用同一连接执行
+     * SELECT * FROM &lt;表&gt; WHERE &lt;原 WHERE&gt;，把命中行落盘到 data/sql-snapshots/&lt;ticketId&gt;.json
+     * （每语句最多 500 行），供事后回滚参考。全程吞异常：快照失败仅记 warn 日志与 note，
+     * 不影响工单执行；纯查询工单不产生快照文件。
+     */
+    private JSONObject snapshotBeforeExecute(String ticketId, String sql, Connection connection) {
+        JSONObject result = new JSONObject();
+        result.put("ticketId", ticketId);
+        result.put("snapshotAt", now());
+        List<JSONObject> statements = new ArrayList<JSONObject>();
+        try {
+            List<String> parts = splitStatements(sql);
+            for (int i = 0; i < parts.size(); i++) {
+                String statement = parts.get(i);
+                String type = statementType(statement);
+                if (!"UPDATE".equals(type) && !"DELETE".equals(type)) {
+                    continue;
+                }
+                JSONObject item = new JSONObject();
+                item.put("index", i + 1);
+                item.put("statement", statement);
+                try {
+                    String[] target = parseSnapshotTarget(statement, type);
+                    if (target == null) {
+                        item.put("note", "无法解析表名或 WHERE 条件，该语句未生成快照");
+                    } else {
+                        item.put("table", target[0]);
+                        snapshotQuery(connection, item, target[0], target[1]);
+                    }
+                } catch (Exception e) {
+                    item.put("note", "快照查询失败已跳过（" + safe(e.getMessage()) + "）");
+                }
+                statements.add(item);
+            }
+            result.put("statements", statements);
+            if (!statements.isEmpty()) {
+                writeSnapshotFile(ticketId, result);
+            }
+        } catch (Exception e) {
+            logger.warn("sql ticket snapshot failed, ticketId={}, error={}", ticketId, String.valueOf(e.getMessage()));
+            result.put("note", "快照生成失败（" + safe(e.getMessage()) + "），不影响工单执行");
+            if (!statements.isEmpty()) {
+                result.put("statements", statements);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 读取工单执行前快照（Wave46-B）：文件不存在或 id 非法时抛 IllegalArgumentException。
+     */
+    public JSONObject getSnapshot(String ticketId) {
+        Path file = snapshotFile(ticketId);
+        if (!Files.exists(file)) {
+            throw new IllegalArgumentException("快照不存在：" + safe(ticketId));
+        }
+        try {
+            String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8).trim();
+            JSONObject snapshot = JSON.parseObject(text);
+            return snapshot == null ? new JSONObject() : snapshot;
+        } catch (Exception e) {
+            throw new IllegalStateException("快照文件读取失败：" + e.getMessage(), e);
+        }
+    }
+
+    private static String[] parseSnapshotTarget(String statement, String type) {
+        Matcher matcher = ("UPDATE".equals(type) ? UPDATE_PATTERN : DELETE_PATTERN)
+                .matcher(stripLeadingComments(statement));
+        if (!matcher.find()) {
+            return null;
+        }
+        String table = cleanIdentifier(matcher.group(1));
+        String rest = matcher.group(2);
+        int whereIndex = findTopLevelKeyword(rest, "WHERE");
+        if (whereIndex < 0) {
+            return null;
+        }
+        String whereClause = rest.substring(whereIndex + 5).trim();
+        if (table.isEmpty() || whereClause.isEmpty()) {
+            return null;
+        }
+        return new String[]{table, whereClause};
+    }
+
+    private static void snapshotQuery(Connection connection, JSONObject item, String table, String whereClause)
+            throws Exception {
+        Statement statement = null;
+        ResultSet resultSet = null;
+        try {
+            statement = connection.createStatement();
+            statement.setQueryTimeout(SNAPSHOT_TIMEOUT_SECONDS);
+            resultSet = statement.executeQuery("SELECT * FROM " + table + " WHERE " + whereClause);
+            ResultSetMetaData metaData = resultSet.getMetaData();
+            int columnCount = metaData.getColumnCount();
+            List<String> columns = new ArrayList<String>();
+            for (int i = 1; i <= columnCount; i++) {
+                columns.add(metaData.getColumnLabel(i));
+            }
+            List<List<String>> rows = new ArrayList<List<String>>();
+            int count = 0;
+            while (resultSet.next() && count < SNAPSHOT_ROW_LIMIT) {
+                count++;
+                List<String> row = new ArrayList<String>();
+                for (int i = 1; i <= columnCount; i++) {
+                    Object value = resultSet.getObject(i);
+                    row.add(value == null ? null : String.valueOf(value));
+                }
+                rows.add(row);
+            }
+            item.put("rowCount", count);
+            item.put("columns", columns);
+            item.put("rows", rows);
+            item.put("note", count >= SNAPSHOT_ROW_LIMIT
+                    ? "快照已保存（达到上限 " + SNAPSHOT_ROW_LIMIT + " 行，超出部分未记录），供回滚参考"
+                    : "快照已保存，供回滚参考");
+        } finally {
+            closeQuietly(resultSet);
+            closeQuietly(statement);
+        }
+    }
+
+    private Path snapshotFile(String ticketId) {
+        String id = trimToNull(ticketId);
+        if (id == null || !id.matches("[A-Za-z0-9_-]+")) {
+            throw new IllegalArgumentException("快照不存在：" + safe(ticketId));
+        }
+        return snapshotDir.resolve(id + ".json");
+    }
+
+    private void writeSnapshotFile(String ticketId, JSONObject snapshot) throws Exception {
+        Path file = snapshotFile(ticketId);
+        Path parent = file.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Path tmp = file.resolveSibling(file.getFileName().toString() + ".tmp");
+        Files.write(tmp, JSON.toJSONString(snapshot).getBytes(StandardCharsets.UTF_8));
+        try {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

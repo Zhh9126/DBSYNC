@@ -72,6 +72,7 @@
             <div class="card-body" style="padding-top:0 !important;">
                 <div id="ticketDetail" class="ticket-detail hidden"></div>
                 <div id="stRollbackBox" class="ticket-detail hidden"></div>
+                <div id="stSnapshotBox" class="ticket-detail hidden"></div>
                 <div class="ticket-table-wrap">
                     <table class="table">
                         <thead>
@@ -151,7 +152,7 @@
         var box = byId('ticketDetail');
         if (!box) { return; }
         currentTicket = t || null;
-        if (!t) { box.classList.add('hidden'); box.innerHTML = ''; stRollbackClose(); return; }
+        if (!t) { box.classList.add('hidden'); box.innerHTML = ''; stRollbackClose(); stSnapshotClose(); return; }
         var html = '<div class="ticket-detail-head"><div>'
             + '<p class="ticket-detail-title">' + esc(t.title) + '</p>'
             + '<div class="ticket-detail-id">' + esc(t.id) + ' · 提交人 ' + esc(t.submitter || '-') + ' · ' + esc(t.createdAt || '') + '</div>'
@@ -187,6 +188,7 @@
             html += '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketCancel()">取消工单</button>';
         }
         html += '<button type="button" class="btn btn-default btn-sm" onclick="stRollbackPreview(\'' + safeId(t.id) + '\')">回滚预览</button>';
+        html += '<button type="button" class="btn btn-default btn-sm" onclick="stViewSnapshot(\'' + safeId(t.id) + '\')">执行快照</button>';
         html += '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketCloseDetail()">关闭</button></div>';
         box.innerHTML = html;
         box.classList.remove('hidden');
@@ -400,6 +402,71 @@
 
     window.stRollbackClose = function () {
         var box = byId('stRollbackBox');
+        if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
+    };
+
+    window.stViewSnapshot = function (id) {
+        if (!id) { return; }
+        clearError();
+        doPoster('/sql-ticket/snapshot', { id: id }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '读取执行快照失败'); return; }
+            renderSnapshot(response.data || {});
+        });
+    };
+
+    function renderSnapshot(data) {
+        var box = byId('stSnapshotBox');
+        if (!box) { return; }
+        var items = data.statements || [];
+        var html = '<div class="ticket-detail-head"><div>'
+            + '<p class="ticket-detail-title">执行快照 · ' + esc(data.ticketId || '-') + '</p>'
+            + '<div class="ticket-detail-id">快照时间 ' + esc(data.snapshotAt || '-') + '</div>'
+            + '</div><span class="badge badge-info">执行前自动快照</span></div>'
+            + '<p class="ticket-review-note">执行前自动快照（500 行上限），供回滚参考：工单执行前对 UPDATE / DELETE '
+            + '的 WHERE 命中行自动执行 SELECT 落盘，回滚时按快照列与值还原数据。</p>';
+        if (data.note) {
+            html += '<span class="badge badge-warning" style="white-space:normal;">' + esc(data.note) + '</span>';
+        }
+        if (!items.length) {
+            html += '<p class="ticket-review-note">该快照未包含语句数据。</p>';
+        }
+        items.forEach(function (it) {
+            html += '<div class="ticket-audit-box" style="margin-top:8px;">'
+                + '<div class="ticket-detail-id">#' + esc(it.index || '-') + ' · 表 ' + esc(it.table || '-')
+                + ' <span class="badge badge-info">' + esc(it.rowCount || 0) + ' 行</span></div>'
+                + '<pre class="ticket-sql">' + esc(it.statement || '') + '</pre>';
+            if (it.columns && it.columns.length) {
+                html += '<table class="table" style="margin-top:4px;"><thead><tr>';
+                it.columns.forEach(function (c) { html += '<th>' + esc(c) + '</th>'; });
+                html += '</tr></thead><tbody>';
+                var rows = it.rows || [];
+                rows.slice(0, 10).forEach(function (row) {
+                    html += '<tr>';
+                    (row || []).forEach(function (v) {
+                        html += '<td>' + (v === null || v === undefined ? 'NULL' : esc(String(v))) + '</td>';
+                    });
+                    html += '</tr>';
+                });
+                if (!rows.length) {
+                    html += '<tr><td class="ticket-review-note" colspan="' + it.columns.length + '">快照未命中行</td></tr>';
+                }
+                html += '</tbody></table>';
+                if (rows.length > 10) {
+                    html += '<div class="ticket-detail-id">仅展示前 10 行，快照共 ' + rows.length + ' 行</div>';
+                }
+            }
+            if (it.note) {
+                html += '<span class="badge badge-info" style="white-space:normal;">' + esc(it.note) + '</span>';
+            }
+            html += '</div>';
+        });
+        html += '<div class="ticket-detail-actions"><button type="button" class="btn btn-default btn-sm" onclick="stSnapshotClose()">关闭</button></div>';
+        box.innerHTML = html;
+        box.classList.remove('hidden');
+    }
+
+    window.stSnapshotClose = function () {
+        var box = byId('stSnapshotBox');
         if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
     };
 

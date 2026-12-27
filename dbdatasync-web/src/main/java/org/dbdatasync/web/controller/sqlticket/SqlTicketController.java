@@ -162,6 +162,20 @@ public class SqlTicketController extends BaseController {
         }
     }
 
+    /**
+     * 执行前快照查询（Wave46-B）：读取工单执行前落盘的快照文件（只读接口，viewer 也可查看）。
+     */
+    @PostMapping("/snapshot")
+    @ResponseBody
+    public RestResult snapshot(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(sqlTicketService.getSnapshot(params.get("id")));
+        } catch (Exception e) {
+            return fail(e);
+        }
+    }
+
     private RestResult fail(Exception e) {
         if (e instanceof SecurityException) {
             return RestResult.restFail(e.getMessage(), 403);

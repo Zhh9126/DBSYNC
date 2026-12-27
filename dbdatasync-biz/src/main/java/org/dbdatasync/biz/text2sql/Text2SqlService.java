@@ -2,6 +2,10 @@ package org.dbdatasync.biz.text2sql;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import org.dbdatasync.biz.llm.LlmGatewayService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -10,9 +14,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 自然语言生成 SELECT 语句模板（Wave44-B，对标 NineData 自然语言转 SQL 的本地规则版）。
+ * 自然语言生成 SELECT 语句模板（Wave44-B，对标 NineData 自然语言转 SQL；Wave46-A 接入可选 LLM）。
  *
- * <p>中文词法模板法：正则识别表名 / 列 / 条件 / 排序 / 条数后拼装 SELECT 模板，不查询数据库
+ * <p>可选 LLM 路径：网关已配置且 available() 时优先请求模型生成（engine=llm、置信度 0.8），
+ * 未配置 / 调用失败降级为中文词法模板法（engine=rule，降级原因记入 notes 首条）。
+ * 规则路径正则识别表名 / 列 / 条件 / 排序 / 条数后拼装 SELECT 模板，不查询数据库
  * 元数据、不接外部模型、无状态无存储。识别不到的表名以 {@code <table>} 占位、列缺省 SELECT *，
  * 每处占位 / 不确定项在 notes 中逐条说明；置信度按（完整 0.9、缺列 0.7、缺条件 0.5、缺表 0.3）
  * 取最低者组合。已知局限：中文列名保留原词占位不翻译为英文标识符，条件运算符仅支持
@@ -22,6 +28,8 @@ import java.util.regex.Pattern;
 public class Text2SqlService {
 
     private static final String TABLE_PLACEHOLDER = "<table>";
+
+    private static final String LLM_SYSTEM_PROMPT = "把中文描述转成 SELECT 语句，只返回 SQL";
 
     private static final Pattern TABLE_FROM = Pattern.compile(
             "从\\s*([a-zA-Z_]\\w*)\\s*(?:表)?(?:中|里)?(?:查询|查找|搜索|获取|统计|取出|选出)?");
@@ -41,11 +49,36 @@ public class Text2SqlService {
     private static final String[] TOKEN_SUFFIX = {"中", "里"};
     private static final String EDGE_PUNCT = "，。,.；;、！!？?";
 
+    private final Logger logger = LoggerFactory.getLogger(getClass());
+
+    private LlmGatewayService llmGateway;
+
+    /** LLM 网关可选注入：未配置 bean 或 available()=false 时走本地规则路径。 */
+    @Autowired(required = false)
+    public void setLlmGateway(LlmGatewayService llmGateway) {
+        this.llmGateway = llmGateway;
+    }
+
     public JSONObject generate(String description) {
         if (description == null || description.trim().isEmpty()) {
             throw new IllegalArgumentException("请输入描述");
         }
         String text = description.trim();
+
+        String fallbackNote = null;
+        if (llmGateway != null && llmGateway.available()) {
+            try {
+                JSONObject result = new JSONObject();
+                result.put("engine", "llm");
+                result.put("sql", llmGateway.chat(LLM_SYSTEM_PROMPT, text));
+                result.put("notes", new JSONArray());
+                result.put("confidence", 0.8);
+                return result;
+            } catch (Exception e) {
+                fallbackNote = "LLM 调用失败已降级：" + brief(e);
+                logger.warn("text2sql llm fallback to rule: {}", brief(e));
+            }
+        }
 
         String table = findTable(text);
         List<String> columns = findColumns(text, table);
@@ -79,6 +112,10 @@ public class Text2SqlService {
         notes.add(missing.isEmpty() ? "置信度 " + confidence + "：表名、列、条件均完整识别"
                 : "置信度 " + confidence + "：" + String.join("、", missing));
 
+        if (fallbackNote != null) {
+            notes.add(0, fallbackNote);
+        }
+
         JSONObject result = new JSONObject();
         result.put("sql", buildSql(table, columns, conditions, orderBy, limit));
         result.put("confidence", confidence);
@@ -96,6 +133,7 @@ public class Text2SqlService {
             result.put("limit", limit);
         }
         result.put("notes", notes);
+        result.put("engine", "rule");
         return result;
     }
 
@@ -292,5 +330,13 @@ public class Text2SqlService {
             value = value.substring(0, value.length() - 1);
         }
         return value;
+    }
+
+    private String brief(Exception e) {
+        String msg = e.getMessage();
+        if (msg == null || msg.trim().isEmpty()) {
+            msg = e.getClass().getSimpleName();
+        }
+        return msg.length() > 80 ? msg.substring(0, 80) : msg;
     }
 }

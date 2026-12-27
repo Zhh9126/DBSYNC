@@ -1072,3 +1072,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **工单回滚预览**：UPDATE→反向 UPDATE（:old_ 占位）+快照 SELECT、DELETE→INSERT 模板；静态分析不执行。
 - **资产导出 `/catalog/export`**：CSV 文件下载（BOM/状态映射/转义，实测真实任务清单导出）。
 - 测试 20 例全绿；三端点部署后全部 200。
+
+
+---
+
+## 62. Wave46：LLM 接入层、工单执行快照（2026-12-27，对标 NineData AI/回滚）
+
+- **LLM 接入层**：LlmGatewayService（OpenAI 兼容网关，配置 dbdatasync.llm.*）；智能诊断/语句生成可选真模型（engine=llm），失败/未配置自动降级规则版（实测 engine:rule）。
+- **工单执行快照落地**：执行前对 UPDATE/DELETE 自动快照落盘（data/sql-snapshots/，500 行上限、失败不影响执行）；/sql-ticket/snapshot 查询 + 详情页查看。
+- 测试 13 例新增 + 18 例回归全绿。
