@@ -87,6 +87,11 @@ public class ValidateSyncTask extends ConfigModel {
     private int sampleStep = 10;
 
     /**
+     * 抽样比例(百分比 0-100, 对标 NineData 按需抽样对比): >0 时行级抽样, 每 ratioStep 行比对 1 行(ratioStep=max(1, round(100/ratio))); 0=全量逐行(默认)
+     */
+    private int sampleRatio = 0;
+
+    /**
      * 分片数: full 模式下单列主键且 fullSplitCount>1 时按主键值域分片并发校验(对标 Wave4 全量分片读); 默认 0=串行
      */
     private String fullSplitCount = "0";
@@ -252,6 +257,8 @@ public class ValidateSyncTask extends ConfigModel {
     public void setCompareMode(String compareMode) { this.compareMode = compareMode; }
     public int getSampleStep() { return sampleStep; }
     public void setSampleStep(int sampleStep) { this.sampleStep = sampleStep; }
+    public int getSampleRatio() { return sampleRatio; }
+    public void setSampleRatio(int sampleRatio) { this.sampleRatio = sampleRatio; }
     public String getFullSplitCount() { return fullSplitCount; }
     public void setFullSplitCount(String fullSplitCount) { this.fullSplitCount = fullSplitCount; }
 

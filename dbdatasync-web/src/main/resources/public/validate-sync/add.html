@@ -149,6 +149,15 @@
                             <span class="text-xs text-gray-500">0 或 1 = 串行</span>
                         </div>
                     </div>
+                    <div class="form-item" id="sampleRatioItem">
+                        <label class="form-label">抽样比例
+                            <i class="fa fa-question-circle" title="行级抽样百分比(0-100, 对标 NineData 按需抽样对比): 0=全量逐行(默认); >0 时每 N 行比对 1 行(N=100/比例四舍五入), 大表快速抽检; 配置后分片并发不生效"></i>
+                        </label>
+                        <div class="form-control-area">
+                            <input type="number" class="form-control" name="sampleRatio" value="0" min="0" max="100"/>
+                            <span class="text-xs text-gray-500">0 = 全量; 20 = 每约 5 行比对 1 行</span>
+                        </div>
+                    </div>
                 </div>
                 <div class="grid grid-cols-2 mt-5">
                     <div class="form-item">

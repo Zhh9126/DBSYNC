@@ -420,3 +420,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 快照一键回滚执行（双重防护+逐条统计）；AI 配置运行时管理（动态优先+脱敏+测试连接）；慢 SQL 治理状态闭环。
 - 测试 19 例全绿；/llm-config、/slow-sql 治理、/sql-ticket/rollback-execute 全部 200。
 - 下一步（Wave48）：LLM 真实网关凭据接入实测、对比抽样模式、SSO/LDAP、回滚执行审计接入。
+
+
+## 27. Wave48 交付（2026-12-27 22:55，对标 NineData）：对比抽样、数据归档、ChatDBA 多轮
+
+- 对比抽样比例：ValidateSyncTask.sampleRatio（0-100，0=全量默认）+ add/edit 页字段与参数校验 + ValidateSyncExecutor 行级取模抽样（ratioStep=max(1,round(100/比例))，非命中行仅计数跳过，输出抽样跳过说明；抽样>0 时禁用分片并发）。
+- 数据归档 /data-archive（菜单 38 项）：DataArchiveService 四目标（etl-runs/operation-logs/etl-notices/slow-sql-governance）按时间字段归档至 data/archive/<key>-时间戳.json（原子写、非法时间保留），/data-archive/run|list|clean（list 入 RBAC 只读白名单，run/clean 需非只读角色），页面支持归档天数/保留天数、执行结果与归档文件列表。
+- 智能诊断多轮会话：/chat-dba/ask 新增 history（最多取最近 12 条），短问句指代消解（resolved/resolvedQuestion），LLM 路径历史拼入 prompt，页面“已关联上文”徽标与“清空会话”。
+- 测试 14 例全绿（抽样 4 + 归档 5 + 多轮 5），parser 回归 58 例全绿；部署后 /data-archive、/data-archive/list、/chat-dba/ask 验证 200。
+- 下一步（Wave49）：LLM 真实网关凭据接入实测、SSO/LDAP 企业集成、数据归档定时化（cron 周期归档）、回滚执行审计接入。

@@ -1,0 +1,124 @@
+package org.dbdatasync.web.controller.archive;
+
+import org.dbdatasync.biz.archive.DataArchiveService;
+import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.web.config.RbacPolicy;
+import org.dbdatasync.web.controller.BaseController;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.ModelMap;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseBody;
+
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+import java.util.Map;
+
+/**
+ * 数据归档（Wave48-B，对标 NineData 数据归档：运行数据按天数归档与清理）。
+ *
+ * <p>{@code GET /data-archive} 功能页面；
+ * {@code POST /data-archive/run} 按 days 归档运行数据；
+ * {@code POST /data-archive/list} 归档文件列表（mtime 降序）；
+ * {@code POST /data-archive/clean} 按 keepDays 清理过期归档文件。
+ * 写操作要求非只读角色（canOperate）。</p>
+ *
+ * @author DBDataSync
+ * @version 2.1.4
+ * @date 2026-12-27
+ */
+@Controller
+@RequestMapping("/data-archive")
+public class DataArchiveController extends BaseController {
+
+    private final Logger logger = LoggerFactory.getLogger(getClass());
+
+    @Resource
+    private DataArchiveService dataArchiveService;
+
+    /** 功能页面 */
+    @GetMapping({ "", "/index" })
+    public String index(ModelMap model) {
+        return "dataarchive/index";
+    }
+
+    /** 执行归档（days：默认 30，1-3650） */
+    @PostMapping("/run")
+    @ResponseBody
+    public RestResult run(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(dataArchiveService.archive(getParams(request), canOperate()));
+        } catch (SecurityException e) {
+            return RestResult.restFail(e.getMessage(), 403);
+        } catch (IllegalArgumentException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("data archive run failed", e);
+            return RestResult.restFail("数据归档执行失败：" + e.getMessage());
+        }
+    }
+
+    /** 归档文件列表（按文件 mtime 降序） */
+    @PostMapping("/list")
+    @ResponseBody
+    public RestResult list() {
+        try {
+            return RestResult.restSuccess(dataArchiveService.listArchives());
+        } catch (Exception e) {
+            logger.error("data archive list failed", e);
+            return RestResult.restFail("归档文件列表查询失败：" + e.getMessage());
+        }
+    }
+
+    /** 清理归档（days：保留天数，默认 90，≥1） */
+    @PostMapping("/clean")
+    @ResponseBody
+    public RestResult clean(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            String raw = params.get("days");
+            int days = DataArchiveService.DEFAULT_KEEP_DAYS;
+            if (raw != null && !raw.trim().isEmpty()) {
+                days = Integer.parseInt(raw.trim());
+            }
+            return RestResult.restSuccess(dataArchiveService.cleanArchives(days, canOperate()));
+        } catch (NumberFormatException e) {
+            return RestResult.restFail("保留天数格式非法", 400);
+        } catch (SecurityException e) {
+            return RestResult.restFail(e.getMessage(), 403);
+        } catch (IllegalArgumentException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("data archive clean failed", e);
+            return RestResult.restFail("归档清理失败：" + e.getMessage());
+        }
+    }
+
+    private boolean canOperate() {
+        return !RbacPolicy.ROLE_VIEWER.equals(role());
+    }
+
+    private String role() {
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        if (a == null) {
+            return RbacPolicy.ROLE_VIEWER;
+        }
+        boolean viewer = false;
+        for (GrantedAuthority g : a.getAuthorities()) {
+            String r = RbacPolicy.normalizeRole(g.getAuthority());
+            if (RbacPolicy.ROLE_ADMIN.equals(r)) {
+                return RbacPolicy.ROLE_ADMIN;
+            }
+            if (RbacPolicy.ROLE_VIEWER.equals(r)) {
+                viewer = true;
+            }
+        }
+        return viewer ? RbacPolicy.ROLE_VIEWER : RbacPolicy.ROLE_OPERATOR;
+    }
+}

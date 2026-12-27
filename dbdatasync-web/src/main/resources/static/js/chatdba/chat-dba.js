@@ -1,9 +1,14 @@
 /*
- * DBDataSync · 智能诊断问答（Wave44-A）
- * 自然语言提问 → /chat-dba/ask → 机器人气泡（answer + data 摘要），复用主框架 doPoster。
+ * DBDataSync · 智能诊断问答（Wave44-A；Wave48-C 多轮会话）
+ * 自然语言提问 → /chat-dba/ask（携带最近 6 轮历史）→ 机器人气泡（answer + data 摘要），
+ * 模块内保留会话数组 session 供后端指代消解；resolved=true 气泡加“已关联上文”徽标；
+ * 复用主框架 doPoster；window.cdClear 清空会话与消息区并重置欢迎语。
  */
 (function () {
     'use strict';
+
+    var session = [];
+    var WELCOME = '您好，可问我：平台同步任务状态 / SQL 优化建议（粘贴 SELECT） / 数据资产情况';
 
     function el(id) {
         return document.getElementById(id);
@@ -56,7 +61,7 @@
         }
         input.value = '';
         bubble('user', esc(question));
-        doPoster('/chat-dba/ask', { question: question }, function (res) {
+        doPoster('/chat-dba/ask', { question: question, history: JSON.stringify(session.slice(-12)) }, function (res) {
             if (res && res.success) {
                 var data = res.data || {};
                 var html = esc(data.answer || '暂无回答');
@@ -64,14 +69,28 @@
                 if (tip) {
                     html += '<br/><span style="font-size:11px; opacity:.7;">' + esc(tip) + '</span>';
                 }
+                if (data.resolved) {
+                    html += ' <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:8px; background:#e0e7ff; color:#4338ca; font-size:10px; vertical-align:1px;">已关联上文</span>';
+                }
                 bubble('bot', html);
+                session.push({ role: 'user', content: question });
+                session.push({ role: 'assistant', content: data.answer || '' });
             } else {
                 bubble('bot', esc((res && res.message) || '查询失败，请稍后重试'));
             }
         });
     };
 
+    window.cdClear = function () {
+        session = [];
+        var box = el('cdMessages');
+        if (box) {
+            box.innerHTML = '';
+        }
+        bubble('bot', WELCOME);
+    };
+
     $(function () {
-        bubble('bot', '您好，可问我：平台同步任务状态 / SQL 优化建议（粘贴 SELECT） / 数据资产情况');
+        bubble('bot', WELCOME);
     });
 })();

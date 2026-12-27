@@ -384,7 +384,9 @@ public class ValidateSyncExecutor {
         boolean healthMode = COMPARE_MODE_HEALTH.equalsIgnoreCase(mode);
         boolean checksumMode = COMPARE_MODE_CHECKSUM.equalsIgnoreCase(mode);
         boolean sliceMode = !sampleMode && !healthMode && !checksumMode
-                && sliceable(pkCols == null ? 0 : pkCols.size(), task.getFullSplitCount());
+                && sliceable(pkCols == null ? 0 : pkCols.size(), task.getFullSplitCount())
+                // Wave48-A: 抽样比例>0 时走主循环行级抽样, 不分片(抽样与分片并发互斥)
+                && task.getSampleRatio() <= 0;
 
         // 快速体检：count + min/max，秒级粗检，无行级定位不订正
         if (healthMode) {
@@ -417,6 +419,11 @@ public class ValidateSyncExecutor {
         List<String> pkNames = columnNames(pkCols);
         // 对比模式: sample=抽样(按 sampleStep 跳页读, 大表快速健康检查), 抽样模式禁用自动订正
         int sampleStep = Math.max(1, task.getSampleStep());
+        // Wave48-A: 行级抽样比例(0-100, 0=全量): ratioStep>1 时每 ratioStep 行比对 1 行, 非命中行仅计数不比对
+        int sampleRatio = task.getSampleRatio();
+        int ratioStep = ratioStepOf(sampleRatio);
+        long rowSeq = 0L;
+        long ratioSkipped = 0L;
         if (sampleMode) {
             addItem(content, rowDataItem(sourceTable, targetTable,
                     "抽样对比模式(每 " + sampleStep + " 页取 1 页), 差异定位请改用全量模式", "", null,
@@ -440,6 +447,13 @@ public class ValidateSyncExecutor {
             Map<String, Map<String, Object>> tgtPage = fetchByKeys(target, targetTable, pkNames, commonCols, keys, target);
 
             for (Map<String, Object> srcRow : srcPage) {
+                // Wave48-A: 行级抽样——非命中行仅计数跳过(不比对不订正, 行号按读取顺序跨页累计)
+                if (ratioStep > 1 && !sampleRowHit(rowSeq, ratioStep)) {
+                    rowSeq++;
+                    ratioSkipped++;
+                    continue;
+                }
+                rowSeq++;
                 String key = buildKey(srcRow, pkNames);
                 Map<String, Object> tgtRow = tgtPage.get(key);
                 if (tgtRow == null) {
@@ -471,6 +485,13 @@ public class ValidateSyncExecutor {
                 break;
             }
         }
+        // Wave48-A: 抽样统计——被跳过行仍计入 sourceTotal(countRows 全量计数), 差异明细标注抽样跳过行数
+        if (ratioStep > 1) {
+            addItem(content, rowDataItem(sourceTable, targetTable,
+                    "抽样比例 " + sampleRatio + "%: 每 " + ratioStep + " 行比对 1 行, 抽样跳过 " + ratioSkipped
+                            + " 行(差异定位请将抽样比例设为 0)",
+                    "", null, Collections.emptyList()));
+        }
         return new long[]{sourceTotal, targetTotal, diff, fixed};
     }
 
@@ -487,6 +508,26 @@ public class ValidateSyncExecutor {
             return mode.toLowerCase(Locale.ROOT);
         }
         return "full";
+    }
+
+    /**
+     * Wave48-A: 抽样比例换算行级步长: 0=全量(1), 100=逐行(1), 其余 max(1, round(100/ratio))。public 供跨模块单元测试。
+     */
+    public static int ratioStepOf(int sampleRatio) {
+        if (sampleRatio <= 0 || sampleRatio >= 100) {
+            return 1;
+        }
+        return Math.max(1, (int) Math.round(100.0 / sampleRatio));
+    }
+
+    /**
+     * Wave48-A: 行号(0-based, 按读取顺序跨页累计)是否命中抽样: rowIndex % ratioStep == 0。public 供跨模块单元测试。
+     */
+    public static boolean sampleRowHit(long rowIndex, int ratioStep) {
+        if (ratioStep <= 1) {
+            return true;
+        }
+        return rowIndex % ratioStep == 0;
     }
 
     /**

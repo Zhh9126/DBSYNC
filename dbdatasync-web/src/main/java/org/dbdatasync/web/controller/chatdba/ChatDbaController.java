@@ -1,5 +1,8 @@
 package org.dbdatasync.web.controller.chatdba;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import org.dbdatasync.biz.chatdba.ChatDbaService;
 import org.dbdatasync.biz.vo.RestResult;
 import org.dbdatasync.web.controller.BaseController;
@@ -13,8 +16,12 @@ import org.springframework.web.bind.annotation.ResponseBody;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-/** 智能诊断问答（Wave44-A）：自然语言提问 → 结构化答案。 */
+/** 智能诊断问答（Wave44-A 单轮；Wave48-C 多轮会话）：自然语言提问 + 可选历史 → 结构化答案。 */
 @Controller
 @RequestMapping("/chat-dba")
 public class ChatDbaController extends BaseController {
@@ -32,11 +39,42 @@ public class ChatDbaController extends BaseController {
     @PostMapping("/ask") @ResponseBody
     public RestResult ask(HttpServletRequest request) {
         String question = request.getParameter("question");
+        List<Map<String, String>> history = parseHistory(request.getParameter("history"));
         try {
-            return RestResult.restSuccess(chatDbaService.ask(question));
+            return RestResult.restSuccess(chatDbaService.ask(question, history));
         } catch (IllegalArgumentException e) {
             logger.warn("chat-dba invalid question: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** history 解析（Wave48-C）：JSON 数组 [{role,content}]，解析失败或为空按 null 处理。 */
+    private List<Map<String, String>> parseHistory(String historyJson) {
+        if (historyJson == null || historyJson.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            JSONArray array = JSON.parseArray(historyJson);
+            List<Map<String, String>> history = new ArrayList<Map<String, String>>();
+            for (int i = 0; i < array.size(); i++) {
+                JSONObject turn = array.getJSONObject(i);
+                if (turn == null) {
+                    continue;
+                }
+                String role = turn.getString("role");
+                String content = turn.getString("content");
+                if (role == null || content == null) {
+                    continue;
+                }
+                Map<String, String> item = new HashMap<String, String>();
+                item.put("role", role);
+                item.put("content", content);
+                history.add(item);
+            }
+            return history.isEmpty() ? null : history;
+        } catch (Exception e) {
+            logger.debug("chat-dba history ignored: {}", e.getMessage());
+            return null;
         }
     }
 }

@@ -923,6 +923,15 @@ public class ValidateSyncServiceImpl implements ValidateSyncService {
                 task.setCompareMode("full");
             }
         }
+        // Wave48-A: 抽样比例(0-100, 0=全量默认; >0 时执行器按行号取模抽样, 对标 NineData 按需抽样对比)
+        String sampleRatio = params.get("sampleRatio");
+        if (StringUtil.isNotBlank(sampleRatio)) {
+            String ratio = sampleRatio.trim();
+            if (!ratio.matches("\\d+") || Integer.parseInt(ratio) > 100) {
+                throw new BizException("抽样比例必须为 0-100 的整数(0=全量)");
+            }
+            task.setSampleRatio(Integer.parseInt(ratio));
+        }
     }
 
     private void log(LogType log, ValidateSyncTask task, TableGroup tableGroup) {

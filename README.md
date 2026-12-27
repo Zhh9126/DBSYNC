@@ -1091,3 +1091,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **AI 配置管理 `/llm-config`（菜单 37 项）**：运行时动态配置（动态优先静态、密钥脱敏、测试连接），免改配置文件启用真模型。
 - **慢 SQL 治理闭环**：待处理/已优化/已忽略状态跟踪（LRU 存储）+ 过滤，与 SQL 优化联动形成治理链路。
 - 测试 19 例全绿。
+
+
+---
+
+## 64. Wave48：对比抽样、数据归档、ChatDBA 多轮会话（2026-12-27，对标 NineData）
+
+- **对比抽样比例 `/validate-sync`**：添加/编辑页新增 sampleRatio（0-100 整数，0=全量默认），执行器按行号取模步长抽样并输出“抽样跳过”说明，抽样>0 时自动禁用分片并发；非法值保存即校验拒绝。
+- **数据归档 `/data-archive`（菜单 38 项，侧栏【系统管理 → 数据归档】）**：etl-runs / operation-logs / etl-notices / slow-sql-governance 按时间字段归档至 data/archive/（原子写），`/data-archive/run|list|clean` 三接口（list 只读白名单，run/clean 需操作权限），页面含归档天数/保留天数、执行结果与归档文件列表。
+- **智能诊断多轮会话 `/chatdba`**：`/chat-dba/ask` 支持 history（仅取最近 12 条），短问句指代消解（resolved/resolvedQuestion 标记），LLM 路径历史拼入 prompt，页面新增“已关联上文”徽标与“清空会话”。
+- 测试 14 例全绿（抽样 4 + 归档 5 + 多轮 5），parser 回归 58 例全绿。

@@ -68,7 +68,8 @@ public class RbacPolicy {
             "/sql-ticket/snapshot",
             "/llm-config/get",
             "/slow-sql/governance/list",
-            "/slow-sql/governance/status");
+            "/slow-sql/governance/status",
+            "/data-archive/list");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

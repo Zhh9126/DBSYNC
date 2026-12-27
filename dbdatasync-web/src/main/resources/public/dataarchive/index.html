@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page data-archive-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">数据归档</h2>
+            <p class="ui-page-desc">运行数据按天数归档与清理（对标数据归档），防止主数据文件无限增长。</p>
+        </div>
+        <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="daLoadList()">
+                <i class="fa fa-refresh" aria-hidden="true"></i> 刷新
+            </button>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">归档操作 <span class="panel-sub">按天数归档运行数据 / 清理过期归档文件</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-2 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="daDays">归档天数（1-3650，默认 30）</label>
+                        <input id="daDays" class="form-input" type="number" value="30" min="1" max="3650"
+                               placeholder="30"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="daKeep">保留天数（默认 90）</label>
+                        <input id="daKeep" class="form-input" type="number" value="90" min="1"
+                               placeholder="90"/>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button type="button" class="btn btn-primary" onclick="daRun()">
+                        <i class="fa fa-archive" aria-hidden="true"></i> 执行归档
+                    </button>
+                    <button type="button" class="btn btn-danger" onclick="daClean()">
+                        <i class="fa fa-trash-o" aria-hidden="true"></i> 清理归档
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">执行结果 <span class="panel-sub">各目标归档数 / 保留数 / 说明</span></h3>
+            </div>
+            <div class="panel-body flush" id="daResult">
+                <div class="list-placeholder">尚未执行归档</div>
+            </div>
+        </section>
+
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">归档文件 <span class="panel-sub">按归档时间降序</span></h3>
+            </div>
+            <div class="panel-body flush" id="daList">
+                <div class="list-placeholder">正在加载归档文件…</div>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/dataarchive/data-archive.js}"></script>
+</html>
