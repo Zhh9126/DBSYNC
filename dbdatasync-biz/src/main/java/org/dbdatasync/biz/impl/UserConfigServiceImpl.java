@@ -147,6 +147,36 @@ public class UserConfigServiceImpl implements UserConfigService {
         return "删除用户成功!";
     }
 
+    /**
+     * Wave57-A：单点登录自动开通用户。角色仅允许 user / viewer（其它值一律按 viewer），绝不创建 admin；
+     * 随机密码（仅存哈希，明文不落盘不返回）；已存在则返回现有角色，不修改既有账号。
+     */
+    @Override
+    public synchronized String addSsoUser(String username, String roleCode) {
+        String name = username == null ? null : username.trim();
+        Assert.hasText(name, "The username is null.");
+        String role = UserRoleEnum.USER.getCode().equalsIgnoreCase(roleCode) ? UserRoleEnum.USER.getCode() : "viewer";
+        UserConfig userConfig = getUserConfig();
+        UserInfo existing = userConfig.getUserInfo(name);
+        if (null != existing) {
+            return StringUtil.isNotBlank(existing.getRoleCode()) ? existing.getRoleCode() : role;
+        }
+        // 随机密码（SSO 用户走 IdP/目录认证，本地随机口令不可猜测）
+        String randomPassword = java.util.UUID.randomUUID().toString();
+        userConfig.getUserInfoList().add(new UserInfo(name, name, SHA1Util.b64_sha1(randomPassword),
+                SecurePasswordEncoder.encode(randomPassword), role, StringUtil.EMPTY, StringUtil.EMPTY));
+        profileComponent.editConfigModel(userConfig);
+        if (logService != null) {
+            try {
+                logService.log(LogType.UserLog.INSERT,
+                        String.format("[SSO]自动开通[%s]账号成功，角色[%s]", name, role));
+            } catch (Exception ignore) {
+                // 日志失败不影响开通
+            }
+        }
+        return role;
+    }
+
     @Override
     public UserInfo getUserInfo(String currentUserName) {
         return getUserConfig().getUserInfo(currentUserName);

@@ -117,6 +117,28 @@
                                 </label>
                             </div>
                         </div>
+                        <div class="form-item">
+                            <label class="form-label">自动开通未开通账号（autoProvision）</label>
+                            <div class="form-control-area">
+                                <label class="form-switch">
+                                    <input type="checkbox" id="scAutoProvision"/>
+                                    <span class="switch-track">
+                                        <span class="switch-option switch-option-on">Yes</span>
+                                        <span class="switch-option switch-option-off">No</span>
+                                        <span class="switch-thumb"></span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">自动开通默认角色（defaultRole）</label>
+                            <div class="form-control-area">
+                                <select id="scDefaultRole" class="form-control">
+                                    <option value="viewer">viewer（只读）</option>
+                                    <option value="user">user（普通用户 / operator）</option>
+                                </select>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

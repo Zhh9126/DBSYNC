@@ -122,6 +122,15 @@ public class SsoConfigService {
             throw new IllegalArgumentException("usernameClaim 仅支持 preferred_username / name / email / sub");
         }
         boolean stripDomain = parseBooleanField(p.get("stripDomain"), "stripDomain");
+        // Wave57-A：SSO 自动开通策略（未开通账号自动创建；默认角色仅 user/viewer，绝不创建 admin）
+        boolean autoProvision = parseBooleanField(p.get("autoProvision"), "autoProvision");
+        String defaultRole = bounded(p.get("defaultRole"), 20, "默认角色").toLowerCase(Locale.ROOT);
+        if (defaultRole.isEmpty()) {
+            defaultRole = "viewer";
+        }
+        if (!"user".equals(defaultRole) && !"viewer".equals(defaultRole)) {
+            throw new IllegalArgumentException("defaultRole 仅支持 user 或 viewer");
+        }
 
         if (!authorizeUrl.isEmpty()) {
             requireScheme(authorizeUrl, "OIDC 授权地址");
@@ -170,6 +179,8 @@ public class SsoConfigService {
         cfg.put("scope", scope.isEmpty() ? DEFAULT_SCOPE : scope);
         cfg.put("usernameClaim", usernameClaim);
         cfg.put("stripDomain", stripDomain);
+        cfg.put("autoProvision", autoProvision);
+        cfg.put("defaultRole", defaultRole);
         cfg.put("ldapUrl", ldapUrl);
         cfg.put("ldapBaseDn", ldapBaseDn);
         cfg.put("ldapUserFilter", ldapUserFilter.isEmpty() ? DEFAULT_USER_FILTER : ldapUserFilter);
@@ -302,6 +313,9 @@ public class SsoConfigService {
             cfg.put("scope", scope == null ? DEFAULT_SCOPE : scope);
             copyIfPresent(raw, cfg, "usernameClaim");
             cfg.put("stripDomain", raw.getBooleanValue("stripDomain"));
+            cfg.put("autoProvision", raw.getBooleanValue("autoProvision"));
+            String defaultRole = trimToNull(raw.getString("defaultRole"));
+            cfg.put("defaultRole", "user".equalsIgnoreCase(defaultRole) ? "user" : "viewer");
             copyIfPresent(raw, cfg, "ldapUrl");
             copyIfPresent(raw, cfg, "ldapBaseDn");
             String filter = trimToNull(raw.getString("ldapUserFilter"));
@@ -328,6 +342,8 @@ public class SsoConfigService {
         cfg.put("scope", DEFAULT_SCOPE);
         cfg.put("usernameClaim", "");
         cfg.put("stripDomain", false);
+        cfg.put("autoProvision", false);
+        cfg.put("defaultRole", "viewer");
         cfg.put("ldapUrl", "");
         cfg.put("ldapBaseDn", "");
         cfg.put("ldapUserFilter", DEFAULT_USER_FILTER);
@@ -350,6 +366,8 @@ public class SsoConfigService {
         out.put("scope", str(cfg.getString("scope")));
         out.put("usernameClaim", str(cfg.getString("usernameClaim")));
         out.put("stripDomain", cfg.getBooleanValue("stripDomain"));
+        out.put("autoProvision", cfg.getBooleanValue("autoProvision"));
+        out.put("defaultRole", str(cfg.getString("defaultRole")));
         out.put("ldapUrl", str(cfg.getString("ldapUrl")));
         out.put("ldapBaseDn", str(cfg.getString("ldapBaseDn")));
         out.put("ldapUserFilter", str(cfg.getString("ldapUserFilter")));

@@ -34,6 +34,8 @@
         el('scScope').value = data.scope || '';
         el('scUsernameClaim').value = data.usernameClaim || '';
         el('scStripDomain').checked = data.stripDomain === true;
+        el('scAutoProvision').checked = data.autoProvision === true;
+        el('scDefaultRole').value = data.defaultRole === 'user' ? 'user' : 'viewer';
         el('scLdapUrl').value = data.ldapUrl || '';
         el('scLdapBaseDn').value = data.ldapBaseDn || '';
         el('scLdapUserFilter').value = data.ldapUserFilter || '';
@@ -82,6 +84,8 @@
             scope: el('scScope').value.trim(),
             usernameClaim: el('scUsernameClaim').value,
             stripDomain: el('scStripDomain').checked ? 'true' : 'false',
+            autoProvision: el('scAutoProvision').checked ? 'true' : 'false',
+            defaultRole: el('scDefaultRole').value,
             ldapUrl: el('scLdapUrl').value.trim(),
             ldapBaseDn: el('scLdapBaseDn').value.trim(),
             ldapUserFilter: el('scLdapUserFilter').value.trim(),

@@ -105,6 +105,20 @@ public class SsoLoginController extends BaseController {
         try {
             String username = ssoLoginService.exchangeCodeForUser(code, callbackUri(request));
             UserInfo user = userConfigService.getUserInfo(username);
+            if (user == null && ssoLoginService.autoProvision()) {
+                // Wave57-A：SSO 自动开通默认角色账号（仅 user/viewer，绝不创建 admin）
+                String role = userConfigService.addSsoUser(username, ssoLoginService.defaultRole());
+                user = userConfigService.getUserInfo(username);
+                if (user != null) {
+                    try {
+                        operationRecorder.record("CONFIG", "sso", "SSO 自动开通用户", username,
+                                "角色=" + role, "SUCCESS");
+                    } catch (Exception ignore) {
+                        // 审计写入失败不影响登录
+                    }
+                    logger.info("sso auto provisioned user {} with role {}", username, role);
+                }
+            }
             if (user == null) {
                 logger.warn("sso login rejected, local user not found: {}", username);
                 fail(response, request, "单点登录用户未在平台开通：" + username);

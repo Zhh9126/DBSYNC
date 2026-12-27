@@ -91,4 +91,16 @@ public interface UserConfigService {
      * @param passwordHash BCrypt 哈希
      */
     void upgradePasswordHash(String username, String passwordHash);
+
+    /**
+     * 单点登录自动开通用户（Wave57-A）：创建普通账号并指定默认角色。
+     * 角色仅允许 user（普通用户/operator）或 viewer（只读），其它值按 viewer 处理，绝不创建 admin；
+     * 随机密码（不对外暴露，SSO 用户走 IdP/目录认证）；昵称=用户名；
+     * 账号已存在时不重复创建也不修改其角色，直接返回现有 roleCode。
+     *
+     * @param username SSO 映射到的用户名（非空）
+     * @param roleCode 默认角色（user / viewer）
+     * @return 最终账号角色
+     */
+    String addSsoUser(String username, String roleCode);
 }

@@ -493,3 +493,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 审计按动作筛选：AuditQueryService.collect 新增 action 过滤（忽略大小写模糊匹配，空=全部，可与 operator/source/status/时间窗组合），query 与 exportPage / exportAll / exportCsv / 异步导出任务统一继承；审计页新增“动作（模糊）”输入框并在查询/同步导出/异步导出/任务摘要携带。
 - 测试 6 例全绿（LLM 流式 4 + 审计动作筛选 2），智能诊断/LLM/审计回归 33 例全绿（共 39 例）；部署后实测：未启用 LLM 时 /chat-dba/ask-stream 返回 final(rule)+[DONE]、空问题返回 error；本地 SSE mock 启用 LLM 后输出 4 段 delta 与 done（full=流式回答：平台运行正常）+[DONE]；审计 action=登录 命中 33 条、action=登录失败 2 条；页面含流式开关与动作输入框。
 - 下一步（Wave57）：数据追踪（行级变更轨迹）、SSO 自动开通默认角色策略、LLM 流式超时/中断降级优化、审计按操作者去重统计。
+
+
+## 36. Wave57 交付（2026-12-28 08:40，对标 NineData）：SSO 自动开通默认角色策略
+
+- SsoConfigService 新增 autoProvision（布尔，默认 false）与 defaultRole（仅允许 user / viewer，非法 400，缺省 viewer），落盘 data/sso-config.json 并在 /sso-config/get 回显；SsoLoginService 新增 autoProvision()/defaultRole()。
+- UserConfigService 接口新增 addSsoUser(username, roleCode) 并由 UserConfigServiceImpl 实现：角色仅 user/viewer（其它值按 viewer，绝不创建 admin）、随机 UUID 密码（仅存 SHA1+BCrypt 哈希）、昵称=用户名、已存在则返回现有角色不提升权限、记录系统日志；SsoLoginController 回调在 autoProvision=true 且用户不存在时自动开通并写操作审计（CONFIG / SSO 自动开通用户 / 角色），随后建立会话；关闭时保持“未在平台开通”拒绝。
+- SSO 配置页 OIDC 参数区新增“自动开通未开通账号”开关与“自动开通默认角色”下拉。
+- 测试 6 例全绿（配置默认/保存/非法角色、登录服务读取、addSsoUser 角色限制绝不 admin、幂等不提升既有角色、空白拒绝），SSO 回归 41 例全绿（共 47 例）；部署后本地 mock IdP 实测 autoProvision 关闭拒绝 / 开启 defaultRole=viewer 自动开通并登录成功、审计出现自动开通与单点登录记录，实测后删除测试账号并关闭自动开通。
+- 下一步（Wave58）：数据追踪（行级变更轨迹）、审计按操作者去重统计、LLM 流式超时/中断降级优化、SSO 自动开通默认角色额外支持 operator 别名映射。

@@ -61,6 +61,19 @@ public class SsoLoginService {
         return cfg == null ? "" : trim(cfg.getString("redirectUri"));
     }
 
+    /** Wave57-A：是否启用 SSO 自动开通（未开通的映射用户名自动创建账号，默认关闭）。 */
+    public boolean autoProvision() {
+        JSONObject cfg = ssoConfigService.raw();
+        return cfg != null && cfg.getBooleanValue("autoProvision");
+    }
+
+    /** Wave57-A：自动开通默认角色（user 或 viewer，默认 viewer；其它值一律按 viewer）。 */
+    public String defaultRole() {
+        JSONObject cfg = ssoConfigService.raw();
+        String role = cfg == null ? "" : trim(cfg.getString("defaultRole")).toLowerCase();
+        return "user".equals(role) ? "user" : "viewer";
+    }
+
     /**
      * 构造授权跳转地址：在 authorizeUrl 上追加 response_type=code、client_id、scope、redirect_uri（非空时）、state
      * （authorizeUrl 已带 query 时用 &amp; 拼接）。

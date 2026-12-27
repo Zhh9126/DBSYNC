@@ -1173,3 +1173,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 流式问答 `/chat-dba/ask-stream`**：`LlmGatewayService.chatStream`（OpenAI 兼容 stream=true SSE：逐段 delta 回调、跳过空/非法 SSE 行、`[DONE]` 结束、HTTP 非 2xx 与未启用异常）；`ChatDbaService.askStream` 复用提示词/历史/指代消解；端点输出 SSE `delta / done / final / error` 事件并以 `[DONE]` 收束（LLM 未启用或无增量前失败自动降级规则答案）；智能诊断页新增“流式输出”复选框并逐段渲染，失败回退非流式。
 - **审计按动作筛选 `/audit-log`**：`action` 参数忽略大小写模糊匹配，可与 operator/source/status/时间窗组合，查询与各类导出统一继承；审计页新增“动作（模糊）”输入框。
 - 测试 6 例全绿（LLM 流式 4 + 审计动作筛选 2），回归共 39 例；部署后实测 SSE 流式（未启用降级 final；mock LLM 4 段 delta + done）与动作筛选（登录 33 条、登录失败 2 条）。
+
+
+---
+
+## 73. Wave57：SSO 自动开通默认角色策略（2026-12-28，对标 NineData）
+
+- **SSO 自动开通策略 `/sso-config`**：新增 `autoProvision`（默认 false）与 `defaultRole`（`user` / `viewer`，默认 viewer，非法 400）；开启后 `GET /sso/callback` 对未开通的映射用户名自动调用 `UserConfigService.addSsoUser` 创建账号（角色仅 user/viewer，绝不 admin；随机密码仅存哈希；已存在不提升权限），并写操作审计（CONFIG / SSO 自动开通用户），关闭时保持“未在平台开通”拒绝。
+- SSO 配置页 OIDC 参数区新增“自动开通未开通账号”开关与“自动开通默认角色”下拉。
+- 测试 6 例全绿（与回归共 47 例）；部署后本地 mock IdP 实测自动开通闭环并清理测试账号。
