@@ -429,3 +429,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 智能诊断多轮会话：/chat-dba/ask 新增 history（最多取最近 12 条），短问句指代消解（resolved/resolvedQuestion），LLM 路径历史拼入 prompt，页面“已关联上文”徽标与“清空会话”。
 - 测试 14 例全绿（抽样 4 + 归档 5 + 多轮 5），parser 回归 58 例全绿；部署后 /data-archive、/data-archive/list、/chat-dba/ask 验证 200。
 - 下一步（Wave49）：LLM 真实网关凭据接入实测、SSO/LDAP 企业集成、数据归档定时化（cron 周期归档）、回滚执行审计接入。
+
+
+## 28. Wave49 交付（2026-12-28 00:30，对标 NineData）：定时归档、回滚审计
+
+- 数据归档定时化：ArchiveScheduleService 配置（data/archive-schedule.json：enabled/cron/days/keepDays/lastRunAt/lastArchived/lastSummary），5 段 cron 自动补秒 + CronTrigger 合法性校验 + 启用时 cron 必填 + 天数 1-3650 校验 + 只读角色拒绝；ArchiveScheduler 60 秒对账注册/注销/重建（key data-archive-auto），cron 触发按当前配置天数执行 DataArchiveService.archive 并回写最近执行信息；新增 /data-archive/schedule/get（加入 RBAC 只读白名单）与 /data-archive/schedule/save 接口及页面“定时归档”配置卡片。
+- 回滚执行审计接入：OperationRecorder 审计来源新增 ROLLBACK；SqlTicketService.rollbackBySnapshot 的成功/部分失败/连接打开失败结果写入 data/operation-logs.json（operator=执行人、target=工单号、detail=成功/失败/跳过统计、status=SUCCESS/FAILED），未注入记录器时跳过不影响回滚；AuditQueryService 支持 source=ROLLBACK 过滤，/audit-log 页面来源下拉与标签新增“回滚执行”。
+- 测试 19 例全绿（定时归档 12 + 回滚审计 7），审计/回滚/归档回归 35 例全绿；部署后 /data-archive/schedule/get|save 验证 200（非法 cron 400）、5 段 cron 规范化生效、页面“定时归档”卡片与审计 ROLLBACK 来源正常。
+- 下一步（Wave50）：LLM 真实网关凭据接入实测（本地 mock 端到端验证）、SSO/LDAP 企业集成、归档定时任务执行历史、审计中心 CSV 导出。

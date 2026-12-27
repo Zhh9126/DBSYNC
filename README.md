@@ -1101,3 +1101,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **数据归档 `/data-archive`（菜单 38 项，侧栏【系统管理 → 数据归档】）**：etl-runs / operation-logs / etl-notices / slow-sql-governance 按时间字段归档至 data/archive/（原子写），`/data-archive/run|list|clean` 三接口（list 只读白名单，run/clean 需操作权限），页面含归档天数/保留天数、执行结果与归档文件列表。
 - **智能诊断多轮会话 `/chatdba`**：`/chat-dba/ask` 支持 history（仅取最近 12 条），短问句指代消解（resolved/resolvedQuestion 标记），LLM 路径历史拼入 prompt，页面新增“已关联上文”徽标与“清空会话”。
 - 测试 14 例全绿（抽样 4 + 归档 5 + 多轮 5），parser 回归 58 例全绿。
+
+
+---
+
+## 65. Wave49：数据归档定时化、回滚执行审计（2026-12-28，对标 NineData）
+
+- **数据归档定时化 `/data-archive`**：`ArchiveScheduleService` 配置持久化（data/archive-schedule.json：enabled/cron/days/keepDays/lastRunAt/lastArchived/lastSummary），5 段 cron 自动补秒与合法性校验，启用时 cron 必填，天数 1-3650 校验，只读角色拒绝；`ArchiveScheduler` 60 秒对账注册/注销/重建（key `data-archive-auto`），cron 触发时按当前天数自动归档并回写最近执行信息；新增 `/data-archive/schedule/get|save` 接口与页面“定时归档”配置卡片。
+- **回滚执行审计接入 `/audit-log`**：`OperationRecorder` 审计来源新增 `ROLLBACK`；`SqlTicketService.rollbackBySnapshot` 的成功/部分失败/连接失败结果写入 data/operation-logs.json（操作者/工单号/成功失败跳过统计/状态）；`AuditQueryService` 支持 `source=ROLLBACK` 过滤，审计页来源下拉与标签新增“回滚执行”。
+- 测试 19 例全绿（定时归档 12 + 回滚审计 7），审计/回滚/归档回归 35 例全绿；菜单保持 38 项。

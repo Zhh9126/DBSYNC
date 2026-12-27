@@ -1,6 +1,6 @@
 /*
- * DBDataSync · 数据归档（Wave48-B）
- * 运行数据按天数归档与清理：run / clean / list，复用主框架 doPoster 与全局样式。
+ * DBDataSync · 数据归档（Wave48-B；Wave49-A 定时归档）
+ * 运行数据按天数归档与清理：run / clean / list / schedule/get / schedule/save，复用主框架 doPoster 与全局样式。
  */
 (function () {
     'use strict';
@@ -149,7 +149,66 @@
         });
     };
 
+    /* Wave49-A 定时归档：配置查询/保存 */
+    function scheduleInfoText(data) {
+        if (!data) {
+            return '尚未加载定时配置';
+        }
+        var text = (data.enabled ? '已启用' : '未启用')
+            + ' · cron ' + (data.cron || '-')
+            + ' · 归档天数 ' + (data.days != null ? data.days : '-');
+        if (data.lastRunAt) {
+            text += ' · 最近自动执行 ' + data.lastRunAt
+                + '（归档 ' + (data.lastArchived != null ? data.lastArchived : 0) + ' 条）';
+        }
+        if (data.lastSummary) {
+            text += ' · ' + data.lastSummary;
+        }
+        return text;
+    }
+
+    window.daLoadSchedule = function () {
+        doPoster('/data-archive/schedule/get', {}, function (res) {
+            if (!res || !res.success) {
+                return;
+            }
+            var d = res.data || {};
+            if (el('daSchedEnabled')) {
+                el('daSchedEnabled').checked = !!d.enabled;
+            }
+            if (el('daSchedCron')) {
+                el('daSchedCron').value = d.cron || '';
+            }
+            if (el('daSchedDays')) {
+                el('daSchedDays').value = d.days != null ? d.days : 30;
+            }
+            if (el('daSchedInfo')) {
+                el('daSchedInfo').textContent = scheduleInfoText(d);
+            }
+        });
+    };
+
+    window.daSaveSchedule = function () {
+        var enabled = el('daSchedEnabled') && el('daSchedEnabled').checked;
+        var cron = el('daSchedCron') ? el('daSchedCron').value : '';
+        var days = el('daSchedDays') ? el('daSchedDays').value : '';
+        doPoster('/data-archive/schedule/save', {
+            enabled: enabled ? 'true' : 'false',
+            cron: cron,
+            days: days
+        }, function (res) {
+            if (res && res.success) {
+                var d = res.data || {};
+                if (el('daSchedInfo')) {
+                    el('daSchedInfo').textContent = scheduleInfoText(d);
+                }
+                growl('定时归档配置已保存', 'success');
+            }
+        });
+    };
+
     $(function () {
         daLoadList();
+        daLoadSchedule();
     });
 })();

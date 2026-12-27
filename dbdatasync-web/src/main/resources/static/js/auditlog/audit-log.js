@@ -18,8 +18,14 @@
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
-    var SOURCE_LABEL = { ETL: 'ETL 运行', SQL_TICKET: 'SQL 工单' };
-    var SOURCE_BADGE = { ETL: 'badge-info', SQL_TICKET: 'badge-warning' };
+    var SOURCE_LABEL = {
+        ETL: 'ETL 运行', SQL_TICKET: 'SQL 工单',
+        LOGIN: '登录', CONFIG: '配置', CONNECTOR: '连接器', ROLLBACK: '回滚执行'
+    };
+    var SOURCE_BADGE = {
+        ETL: 'badge-info', SQL_TICKET: 'badge-warning',
+        LOGIN: 'badge-outline', CONFIG: 'badge-info', CONNECTOR: 'badge-info', ROLLBACK: 'badge-error'
+    };
     var STATUS_LABEL = {
         SUCCESS: '成功', FAILED: '失败',
         PENDING: '待审批', APPROVED: '已通过', REJECTED: '已驳回',

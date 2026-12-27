@@ -30,7 +30,7 @@ import java.util.Set;
 public class OperationRecorder {
 
     private static final int MAX_ENTRIES = 500;
-    private static final Set<String> SOURCES = new HashSet<>(Arrays.asList("LOGIN", "CONFIG", "CONNECTOR"));
+    private static final Set<String> SOURCES = new HashSet<>(Arrays.asList("LOGIN", "CONFIG", "CONNECTOR", "ROLLBACK"));
 
     private final Path filePath;
     private final Object lock = new Object();
@@ -43,7 +43,7 @@ public class OperationRecorder {
     }
 
     /**
-     * 记录一条操作（source 限 LOGIN/CONFIG/CONNECTOR；异常不向调用方传播由调用方决定是否捕获）。
+     * 记录一条操作（source 限 LOGIN/CONFIG/CONNECTOR/ROLLBACK；异常不向调用方传播由调用方决定是否捕获）。
      */
     public void record(String source, String operator, String action, String target, String detail, String status) {
         String src = trim(source);

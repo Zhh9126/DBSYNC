@@ -3,6 +3,7 @@ package org.dbdatasync.biz.sqlticket;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import org.dbdatasync.biz.auditlog.OperationRecorder;
 import org.dbdatasync.biz.dblink.DbLinkConnectionSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -68,6 +69,14 @@ public class SqlTicketService {
     private final SqlAuditService auditService = new SqlAuditService();
     private final Object lock = new Object();
     private static final Logger logger = LoggerFactory.getLogger(SqlTicketService.class);
+
+    /** Wave49-B：回滚执行审计记录器（可选注入，未注入时跳过审计写入）。 */
+    private OperationRecorder operationRecorder;
+
+    @Autowired(required = false)
+    public void setOperationRecorder(OperationRecorder operationRecorder) {
+        this.operationRecorder = operationRecorder;
+    }
 
     @Autowired
     public SqlTicketService(DbLinkConnectionSource connectionSource,
@@ -807,7 +816,7 @@ public class SqlTicketService {
      * UPDATE 按快照行反向 UPDATE（columns 首列视为近似主键，WHERE 用首列值匹配）；
      * DELETE 按快照行 INSERT 回插；无行数据的语句跳过。需 canOperate 且 confirmed 双重防护；
      * 单条执行失败记录后继续；连接打开失败返回 executed=false。不落盘、不改工单状态，
-     * 返回中带 operator/rolledBackAt 供审计中心后续接入。
+     * 返回中带 operator/rolledBackAt；Wave49-B 执行结果经可选 OperationRecorder 写入审计（source=ROLLBACK）。
      */
     public JSONObject rollbackBySnapshot(String ticketId, String operator, boolean canOperate, boolean confirmed) {
         requireOperate(canOperate);
@@ -831,6 +840,7 @@ public class SqlTicketService {
         } catch (Exception e) {
             result.put("executed", false);
             result.put("error", "回滚连接打开失败：" + safe(e.getMessage()));
+            recordRollbackAudit(current, ticketId, result);
             return result;
         }
         List<JSONObject> stats = new ArrayList<JSONObject>();
@@ -893,7 +903,31 @@ public class SqlTicketService {
         result.put("totalOk", totalOk);
         result.put("totalFail", totalFail);
         result.put("totalSkipped", totalSkipped);
+        recordRollbackAudit(current, ticketId, result);
         return result;
+    }
+
+    /** Wave49-B：回滚执行审计写入（source=ROLLBACK；未注入记录器时跳过，写入异常不影响回滚结果）。 */
+    private void recordRollbackAudit(String operator, String ticketId, JSONObject result) {
+        if (operationRecorder == null) {
+            return;
+        }
+        try {
+            boolean executed = result.getBooleanValue("executed");
+            boolean hasFailure = !executed || result.getIntValue("totalFail") > 0;
+            String status = hasFailure ? "FAILED" : "SUCCESS";
+            String detail;
+            if (!executed) {
+                detail = "回滚连接打开失败：" + safe(result.getString("error"));
+            } else {
+                detail = "回滚 SQL 共 " + result.getIntValue("totalSql") + " 条：成功 " + result.getIntValue("totalOk")
+                        + "，失败 " + result.getIntValue("totalFail")
+                        + "，跳过语句 " + result.getIntValue("totalSkipped");
+            }
+            operationRecorder.record("ROLLBACK", operator, "回滚执行", ticketId, detail, status);
+        } catch (Exception e) {
+            logger.warn("回滚执行审计写入失败：{}", e.getMessage());
+        }
     }
 
     private static String firstColumn(JSONObject item) {

@@ -45,6 +45,35 @@
 
         <section class="panel-card" style="grid-column: span 12;">
             <div class="panel-head">
+                <h3 class="panel-title">定时归档 <span class="panel-sub">cron 周期自动归档（保存后 60 秒内生效）</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-2 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="daSchedCron">cron 表达式</label>
+                        <input id="daSchedCron" class="form-input" type="text" placeholder="0 0 2 * * ?"/>
+                        <span class="text-xs text-gray-500">5 段（分 时 日 月 周，自动补秒）或 6 段（含秒），如 0 0 2 * * ? 表示每日 2 点</span>
+                    </div>
+                    <div>
+                        <label class="form-label" for="daSchedDays">定时归档天数（1-3650）</label>
+                        <input id="daSchedDays" class="form-input" type="number" value="30" min="1" max="3650"
+                               placeholder="30"/>
+                    </div>
+                </div>
+                <div class="flex gap-2" style="align-items: center; flex-wrap: wrap;">
+                    <label style="display: inline-flex; align-items: center; gap: 6px; margin: 0;">
+                        <input id="daSchedEnabled" type="checkbox"/> 启用定时归档
+                    </label>
+                    <button type="button" class="btn btn-primary" onclick="daSaveSchedule()">
+                        <i class="fa fa-clock-o" aria-hidden="true"></i> 保存定时配置
+                    </button>
+                    <span id="daSchedInfo" class="text-xs text-gray-500">正在加载定时配置…</span>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
                 <h3 class="panel-title">执行结果 <span class="panel-sub">各目标归档数 / 保留数 / 说明</span></h3>
             </div>
             <div class="panel-body flush" id="daResult">

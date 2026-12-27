@@ -1,5 +1,6 @@
 package org.dbdatasync.web.controller.archive;
 
+import org.dbdatasync.biz.archive.ArchiveScheduleService;
 import org.dbdatasync.biz.archive.DataArchiveService;
 import org.dbdatasync.biz.vo.RestResult;
 import org.dbdatasync.web.config.RbacPolicy;
@@ -26,7 +27,9 @@ import java.util.Map;
  * <p>{@code GET /data-archive} 功能页面；
  * {@code POST /data-archive/run} 按 days 归档运行数据；
  * {@code POST /data-archive/list} 归档文件列表（mtime 降序）；
- * {@code POST /data-archive/clean} 按 keepDays 清理过期归档文件。
+ * {@code POST /data-archive/clean} 按 keepDays 清理过期归档文件；
+ * {@code POST /data-archive/schedule/get} 定时归档配置查询（Wave49-A 只读端点）；
+ * {@code POST /data-archive/schedule/save} 定时归档配置保存（Wave49-A，启用 cron 周期自动归档）。
  * 写操作要求非只读角色（canOperate）。</p>
  *
  * @author DBDataSync
@@ -41,6 +44,9 @@ public class DataArchiveController extends BaseController {
 
     @Resource
     private DataArchiveService dataArchiveService;
+
+    @Resource
+    private ArchiveScheduleService archiveScheduleService;
 
     /** 功能页面 */
     @GetMapping({ "", "/index" })
@@ -97,6 +103,34 @@ public class DataArchiveController extends BaseController {
         } catch (Exception e) {
             logger.error("data archive clean failed", e);
             return RestResult.restFail("归档清理失败：" + e.getMessage());
+        }
+    }
+
+    /** 定时归档配置查询（Wave49-A：enabled/cron/days/keepDays/最近执行信息） */
+    @PostMapping("/schedule/get")
+    @ResponseBody
+    public RestResult scheduleGet() {
+        try {
+            return RestResult.restSuccess(archiveScheduleService.load());
+        } catch (Exception e) {
+            logger.error("data archive schedule get failed", e);
+            return RestResult.restFail("定时归档配置查询失败：" + e.getMessage());
+        }
+    }
+
+    /** 定时归档配置保存（Wave49-A：enabled/cron/days/keepDays，写操作需非只读角色） */
+    @PostMapping("/schedule/save")
+    @ResponseBody
+    public RestResult scheduleSave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(archiveScheduleService.save(getParams(request), canOperate()));
+        } catch (SecurityException e) {
+            return RestResult.restFail(e.getMessage(), 403);
+        } catch (IllegalArgumentException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("data archive schedule save failed", e);
+            return RestResult.restFail("定时归档配置保存失败：" + e.getMessage());
         }
     }
 

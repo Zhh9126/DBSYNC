@@ -60,7 +60,7 @@ public class AuditQueryService {
 
     /**
      * 统一审计查询：operator 模糊、beginTime/endTime 闭区间（yyyy-MM-dd HH:mm:ss 字符串比较，
-     * ETL 按 startedAt、工单按 createdAt）、source（ETL/SQL_TICKET，空=全部）、limit（默认 100 上限 500）。
+     * ETL 按 startedAt、工单按 createdAt）、source（ETL/SQL_TICKET/LOGIN/CONFIG/CONNECTOR/ROLLBACK，空=全部）、limit（默认 100 上限 500）。
      * 结果按 time 降序返回。
      */
     public List<JSONObject> query(Map<String, String> params) {
@@ -76,7 +76,8 @@ public class AuditQueryService {
             merged.addAll(loadEtlRuns());
         }
         if (source == null || source.isEmpty() || "LOGIN".equalsIgnoreCase(source)
-                || "CONFIG".equalsIgnoreCase(source) || "CONNECTOR".equalsIgnoreCase(source)) {
+                || "CONFIG".equalsIgnoreCase(source) || "CONNECTOR".equalsIgnoreCase(source)
+                || "ROLLBACK".equalsIgnoreCase(source)) {
             merged.addAll(loadOperationLogs(source));
         }
         if (source == null || source.isEmpty() || SOURCE_SQL_TICKET.equalsIgnoreCase(source)) {
