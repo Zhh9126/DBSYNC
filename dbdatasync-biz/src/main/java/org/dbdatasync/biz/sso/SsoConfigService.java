@@ -23,6 +23,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -113,6 +114,14 @@ public class SsoConfigService {
         String ldapUserFilter = bounded(p.get("ldapUserFilter"), MAX_TEXT, "用户过滤模板");
         String ldapBindDn = bounded(p.get("ldapBindDn"), MAX_TEXT, "绑定账号 DN");
         String ldapBindPassword = bounded(p.get("ldapBindPassword"), MAX_TEXT, "绑定口令");
+        // Wave55-B：OIDC 用户名映射规则（空=自动回退；stripDomain 去除 @ 及之后）
+        String usernameClaim = bounded(p.get("usernameClaim"), 40, "用户名映射字段").toLowerCase(Locale.ROOT);
+        if (!usernameClaim.isEmpty() && !"preferred_username".equals(usernameClaim)
+                && !"name".equals(usernameClaim) && !"email".equals(usernameClaim)
+                && !"sub".equals(usernameClaim)) {
+            throw new IllegalArgumentException("usernameClaim 仅支持 preferred_username / name / email / sub");
+        }
+        boolean stripDomain = parseBooleanField(p.get("stripDomain"), "stripDomain");
 
         if (!authorizeUrl.isEmpty()) {
             requireScheme(authorizeUrl, "OIDC 授权地址");
@@ -159,6 +168,8 @@ public class SsoConfigService {
         cfg.put("clientSecret", clientSecret);
         cfg.put("redirectUri", redirectUri);
         cfg.put("scope", scope.isEmpty() ? DEFAULT_SCOPE : scope);
+        cfg.put("usernameClaim", usernameClaim);
+        cfg.put("stripDomain", stripDomain);
         cfg.put("ldapUrl", ldapUrl);
         cfg.put("ldapBaseDn", ldapBaseDn);
         cfg.put("ldapUserFilter", ldapUserFilter.isEmpty() ? DEFAULT_USER_FILTER : ldapUserFilter);
@@ -289,6 +300,8 @@ public class SsoConfigService {
             copyIfPresent(raw, cfg, "redirectUri");
             String scope = trimToNull(raw.getString("scope"));
             cfg.put("scope", scope == null ? DEFAULT_SCOPE : scope);
+            copyIfPresent(raw, cfg, "usernameClaim");
+            cfg.put("stripDomain", raw.getBooleanValue("stripDomain"));
             copyIfPresent(raw, cfg, "ldapUrl");
             copyIfPresent(raw, cfg, "ldapBaseDn");
             String filter = trimToNull(raw.getString("ldapUserFilter"));
@@ -313,6 +326,8 @@ public class SsoConfigService {
         cfg.put("clientSecret", "");
         cfg.put("redirectUri", "");
         cfg.put("scope", DEFAULT_SCOPE);
+        cfg.put("usernameClaim", "");
+        cfg.put("stripDomain", false);
         cfg.put("ldapUrl", "");
         cfg.put("ldapBaseDn", "");
         cfg.put("ldapUserFilter", DEFAULT_USER_FILTER);
@@ -333,6 +348,8 @@ public class SsoConfigService {
         out.put("clientSecret", maskKey(cfg.getString("clientSecret")));
         out.put("redirectUri", str(cfg.getString("redirectUri")));
         out.put("scope", str(cfg.getString("scope")));
+        out.put("usernameClaim", str(cfg.getString("usernameClaim")));
+        out.put("stripDomain", cfg.getBooleanValue("stripDomain"));
         out.put("ldapUrl", str(cfg.getString("ldapUrl")));
         out.put("ldapBaseDn", str(cfg.getString("ldapBaseDn")));
         out.put("ldapUserFilter", str(cfg.getString("ldapUserFilter")));
@@ -388,6 +405,20 @@ public class SsoConfigService {
             return false;
         }
         throw new IllegalArgumentException("enabled 参数非法：" + raw);
+    }
+
+    private static boolean parseBooleanField(String raw, String label) {
+        String v = trimToNull(raw);
+        if (v == null) {
+            return false;
+        }
+        if ("true".equalsIgnoreCase(v) || "1".equals(v) || "yes".equalsIgnoreCase(v) || "on".equalsIgnoreCase(v)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(v) || "0".equals(v) || "no".equalsIgnoreCase(v) || "off".equalsIgnoreCase(v)) {
+            return false;
+        }
+        throw new IllegalArgumentException(label + " 参数非法：" + raw);
     }
 
     private void write(JSONObject cfg) throws Exception {

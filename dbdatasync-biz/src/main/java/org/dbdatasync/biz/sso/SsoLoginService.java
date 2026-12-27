@@ -129,14 +129,14 @@ public class SsoLoginService {
         try {
             JSONObject user = JSON.parseObject(userBody);
             if (user != null) {
-                username = firstNonBlank(user.getString("preferred_username"), user.getString("name"),
-                        user.getString("email"), user.getString("sub"));
+                username = pickUsername(user, trim(cfg.getString("usernameClaim")),
+                        cfg.getBooleanValue("stripDomain"));
             }
         } catch (Exception ignore) {
             // 解析失败统一走下方缺用户名分支
         }
         if (username == null || username.isEmpty()) {
-            throw new IllegalStateException("用户信息缺少用户名（preferred_username/email/sub）：" + snippet(userBody));
+            throw new IllegalStateException("用户信息缺少用户名（preferred_username/name/email/sub）：" + snippet(userBody));
         }
         logger.info("OIDC user resolved: {}", username);
         return username;
@@ -246,6 +246,35 @@ public class SsoLoginService {
     private static String brief(Exception e) {
         String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         return msg.length() > MAX_SNIPPET ? msg.substring(0, MAX_SNIPPET) : msg;
+    }
+
+    /**
+     * Wave55-B 账号映射规则：配置了 usernameClaim 时优先取该字段（值为空则回退默认顺序）；
+     * 默认顺序 preferred_username → name → email → sub；stripDomain 为 true 时去掉 @ 及之后的域后缀。
+     */
+    static String pickUsername(JSONObject user, String configuredClaim, boolean stripDomain) {
+        if (user == null) {
+            return null;
+        }
+        String raw = null;
+        String claim = trim(configuredClaim);
+        if (!claim.isEmpty()) {
+            raw = trim(user.getString(claim));
+        }
+        if (raw == null || raw.isEmpty()) {
+            raw = firstNonBlank(user.getString("preferred_username"), user.getString("name"),
+                    user.getString("email"), user.getString("sub"));
+        }
+        if (raw == null) {
+            return null;
+        }
+        if (stripDomain) {
+            int at = raw.indexOf('@');
+            if (at > 0) {
+                raw = raw.substring(0, at);
+            }
+        }
+        return raw;
     }
 
     private static String firstNonBlank(String... values) {

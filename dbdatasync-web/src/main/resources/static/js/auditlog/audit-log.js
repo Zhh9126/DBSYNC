@@ -89,6 +89,7 @@
         var params = {
             operator: el('alOperator') ? el('alOperator').value.trim() : '',
             source: el('alSource') ? el('alSource').value : '',
+            status: el('alStatus') ? el('alStatus').value : '',
             beginTime: normalizeTime(el('alBegin') ? el('alBegin').value : ''),
             endTime: normalizeTime(el('alEnd') ? el('alEnd').value : '')
         };
@@ -109,6 +110,7 @@
         }
         f.elements.operator.value = el('alOperator') ? el('alOperator').value.trim() : '';
         f.elements.source.value = el('alSource') ? el('alSource').value : '';
+        f.elements.status.value = el('alStatus') ? el('alStatus').value : '';
         f.elements.beginTime.value = normalizeTime(el('alBegin') ? el('alBegin').value : '');
         f.elements.endTime.value = normalizeTime(el('alEnd') ? el('alEnd').value : '');
         f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/audit-log/export';
@@ -123,6 +125,7 @@
         return {
             operator: el('alOperator') ? el('alOperator').value.trim() : '',
             source: el('alSource') ? el('alSource').value : '',
+            status: el('alStatus') ? el('alStatus').value : '',
             beginTime: normalizeTime(el('alBegin') ? el('alBegin').value : ''),
             endTime: normalizeTime(el('alEnd') ? el('alEnd').value : '')
         };
@@ -138,6 +141,9 @@
         }
         if (p.source) {
             parts.push('来源=' + sourceLabel(p.source));
+        }
+        if (p.status) {
+            parts.push('状态=' + p.status);
         }
         if (p.beginTime) {
             parts.push('起=' + p.beginTime);

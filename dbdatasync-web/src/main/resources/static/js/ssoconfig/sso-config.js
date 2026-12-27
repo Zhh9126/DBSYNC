@@ -32,6 +32,8 @@
         el('scRedirectUri').value = data.redirectUri || '';
         el('scClientId').value = data.clientId || '';
         el('scScope').value = data.scope || '';
+        el('scUsernameClaim').value = data.usernameClaim || '';
+        el('scStripDomain').checked = data.stripDomain === true;
         el('scLdapUrl').value = data.ldapUrl || '';
         el('scLdapBaseDn').value = data.ldapBaseDn || '';
         el('scLdapUserFilter').value = data.ldapUserFilter || '';
@@ -78,6 +80,8 @@
             clientId: el('scClientId').value.trim(),
             clientSecret: cs.value.trim(),
             scope: el('scScope').value.trim(),
+            usernameClaim: el('scUsernameClaim').value,
+            stripDomain: el('scStripDomain').checked ? 'true' : 'false',
             ldapUrl: el('scLdapUrl').value.trim(),
             ldapBaseDn: el('scLdapBaseDn').value.trim(),
             ldapUserFilter: el('scLdapUserFilter').value.trim(),

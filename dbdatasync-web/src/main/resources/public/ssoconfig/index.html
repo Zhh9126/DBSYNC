@@ -92,6 +92,31 @@
                                        placeholder="openid profile email"/>
                             </div>
                         </div>
+                        <div class="form-item">
+                            <label class="form-label">用户名映射字段（usernameClaim）</label>
+                            <div class="form-control-area">
+                                <select id="scUsernameClaim" class="form-control">
+                                    <option value="">自动回退（preferred_username → name → email → sub）</option>
+                                    <option value="preferred_username">preferred_username</option>
+                                    <option value="name">name</option>
+                                    <option value="email">email</option>
+                                    <option value="sub">sub</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">去除用户名 @ 域后缀（stripDomain）</label>
+                            <div class="form-control-area">
+                                <label class="form-switch">
+                                    <input type="checkbox" id="scStripDomain"/>
+                                    <span class="switch-track">
+                                        <span class="switch-option switch-option-on">Yes</span>
+                                        <span class="switch-option switch-option-off">No</span>
+                                        <span class="switch-thumb"></span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </div>
 

@@ -477,3 +477,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 登录失败审计：loginFailHandler 写入操作审计（来源 LOGIN、操作者=尝试用户名或 unknown、动作“登录失败”、对象“控制台”、详情=原因截断 120 字、状态 FAILED，不记录密码），与登录成功审计形成完整登录留痕。
 - 测试 6 例全绿（Wave54 新增 6 + Wave52/Wave53 回归 27 = 33）；部署后实测：admin/admin 正常登录 200、错误密码登录 401 且审计新增“登录失败”FAILED 记录、启用 LDAP 指向不可达目录时错误密码仍 401 且正确密码仍本地成功、恢复禁用后正常。
 - 下一步（Wave55）：数据追踪（行级变更轨迹）、LLM 流式响应（SSE）、SSO 账号映射规则配置、审计查询按状态筛选。
+
+
+## 34. Wave55 交付（2026-12-28 05:50，对标 NineData）：审计状态筛选、SSO 账号映射规则
+
+- 审计查询按状态筛选：AuditQueryService.collect 新增 status 过滤（忽略大小写精确匹配，空=全部，可与 operator/source/时间窗组合），query 与 exportPage / exportAll / exportCsv / 异步导出任务统一继承；审计页新增状态下拉（全部状态/成功/失败/待审批/已通过/已驳回/已执行/已取消），查询、CSV 导出、异步导出任务、任务摘要均携带状态。
+- SSO 账号映射规则配置：SsoConfigService 新增 usernameClaim（仅允许空/preferred_username/name/email/sub，空=自动回退，保存转小写，非法 400）与 stripDomain（布尔），落盘 data/sso-config.json 并在 get 回显；SsoLoginService.pickUsername 优先取配置字段，缺失回退 preferred_username→name→email→sub，stripDomain 时取 @ 之前；SSO 配置页 OIDC 区新增“用户名映射字段”下拉与“去除用户名 @ 域后缀”开关。
+- 测试 8 例全绿（审计状态筛选 3 + SSO 映射规则 5），审计/导出/SSO 回归 39 例全绿（共 47 例）；部署后 /audit-log 页面含状态筛选、/audit-log/query status=FAILED 返回登录失败记录、/audit-log/export?status=FAILED 头与 CSV 正确、/sso-config/save usernameClaim 非法 400 合法 200 并回显。
+- 下一步（Wave56）：数据追踪（行级变更轨迹）、LLM 流式响应（SSE）、审计查询按阶段/动作筛选、SSO 自动开通默认角色策略。

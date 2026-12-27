@@ -24,7 +24,7 @@
 
     <section class="panel-card">
         <div class="panel-head">
-            <h3 class="panel-title">审计记录 <span class="panel-sub">按操作者 / 来源 / 时间窗检索</span></h3>
+            <h3 class="panel-title">审计记录 <span class="panel-sub">按操作者 / 来源 / 状态 / 时间窗检索</span></h3>
             <div class="ticket-filters">
                 <input id="alOperator" class="form-input" type="search" placeholder="操作者（模糊）" aria-label="按操作者筛选">
                 <select id="alSource" class="form-input" aria-label="按来源筛选">
@@ -34,6 +34,16 @@
                     <option value="ETL">ETL 运行</option>
                     <option value="SQL_TICKET">SQL 工单</option>
                     <option value="ROLLBACK">回滚执行</option>
+                </select>
+                <select id="alStatus" class="form-input" aria-label="按状态筛选">
+                    <option value="">全部状态</option>
+                    <option value="SUCCESS">成功</option>
+                    <option value="FAILED">失败</option>
+                    <option value="PENDING">待审批</option>
+                    <option value="APPROVED">已通过</option>
+                    <option value="REJECTED">已驳回</option>
+                    <option value="EXECUTED">已执行</option>
+                    <option value="CANCELLED">已取消</option>
                 </select>
                 <input id="alBegin" class="form-input" type="datetime-local" title="开始时间" aria-label="开始时间">
                 <input id="alEnd" class="form-input" type="datetime-local" title="结束时间" aria-label="结束时间">
@@ -92,6 +102,7 @@
 <form id="alExportForm" method="post" style="display:none;">
     <input type="hidden" name="operator" value=""/>
     <input type="hidden" name="source" value=""/>
+    <input type="hidden" name="status" value=""/>
     <input type="hidden" name="beginTime" value=""/>
     <input type="hidden" name="endTime" value=""/>
 </form>

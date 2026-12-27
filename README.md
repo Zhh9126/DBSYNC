@@ -1155,3 +1155,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LDAP 用户登录绑定**：新增 `SsoLdapService`（启用且 provider=LDAP 时：服务绑定账号搜索用户 DN → 用户 DN + 密码 simple 绑定；空白密码拒绝、RFC 4515 转义防注入、失败统一返回 false）；`WebAppConfig.authenticate` 本地密码校验失败后回退 LDAP 绑定（仅限平台已开通账号，不写本地密码哈希）。
 - **登录失败审计**：`loginFailHandler` 写入操作审计（LOGIN / 登录失败 / 控制台 / 原因 / FAILED，不记录密码），与登录成功审计形成完整登录留痕。
 - 测试 6 例全绿（与回归共 33 例）；部署后实测错误密码 401 且审计出现“登录失败”FAILED 记录，本地正确密码登录不受 LDAP 配置影响。
+
+
+---
+
+## 71. Wave55：审计查询按状态筛选、SSO 账号映射规则（2026-12-28，对标 NineData）
+
+- **审计按状态筛选 `/audit-log`**：`status` 参数（忽略大小写精确匹配，空=全部，可与操作者/来源/时间窗组合）对所有审计查询与导出路径（query / CSV 导出 / 分页导出 / 异步导出任务）统一生效；审计页新增状态下拉并在查询与导出中携带。
+- **SSO 账号映射规则 `/sso-config`**：新增 `usernameClaim`（空 / preferred_username / name / email / sub）与 `stripDomain`（去除用户名 `@` 域后缀）配置项，`SsoLoginService.pickUsername` 优先取配置字段、缺失回退默认顺序；SSO 配置页 OIDC 区新增映射字段下拉与去域后缀开关。
+- 测试 8 例全绿（与回归共 47 例）；部署后验证状态筛选页面/查询/导出与映射配置保存回显。
