@@ -79,6 +79,13 @@ public class SsoConfigService {
         }
     }
 
+    /** 内部使用：返回未脱敏的当前配置（同包登录服务换票取 clientSecret 用，不对外暴露接口）。 */
+    JSONObject raw() {
+        synchronized (lock) {
+            return loadLocked();
+        }
+    }
+
     /**
      * 保存配置：只读角色（canOperate=false）抛 SecurityException；provider 仅 OIDC/LDAP；
      * 启用时校验必填项与地址协议前缀；密钥字段留空即清空；原子写；返回脱敏后的最新配置。

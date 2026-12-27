@@ -1137,3 +1137,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **审计异步导出任务 `/audit-log`**：`AuditExportTaskService` 按筛选异步生成 CSV（最多 5000 条），任务落盘 data/audit-export-tasks.json（保留最近 20 个），CSV 落盘 data/audit-exports/；新增 `/audit-log/export-task-create|list|get|download` 接口，页面新增“异步导出”按钮与任务表格（状态/行数/下载）。
 - **单点登录配置中心 `/sso-config`（菜单 39 项，侧栏【系统管理 → 单点登录】）**：`SsoConfigService` 支持 OIDC / LDAP 配置落盘 data/sso-config.json（密钥脱敏、留空清空、启用必填与 URL 协议校验、只读拒绝），`/sso-config/get|save|test` 接口，test 支持 OIDC 授权端点探测与 LDAP JNDI 绑定探测；新页面含身份源切换与测试徽标。
 - 测试 17 例全绿（异步导出 6 + 单点登录 11），审计/导出/LLM 回归 29 例全绿；菜单 38 → 39 项。
+
+
+---
+
+## 69. Wave53：OIDC 单点登录登录闭环（2026-12-28，对标 NineData）
+
+- **OIDC 单点登录闭环**：`/sso/status`（匿名，登录页入口判断）、`/sso/authorize`（生成 state 存会话并 302 到 IdP 授权端点）、`/sso/callback`（state 防重放校验 → token 换票 → userInfo 取用户名 → 仅映射平台已开通账号 → 建立 Spring Security 会话 → 首页；失败 302 `/login.html?ssoError=`）；三端点在 WebAppConfig permitAll。
+- 登录页新增“企业单点登录”按钮（按 `/sso/status` 显隐）并展示 `ssoError` 原因；SSO 登录写入操作审计（来源 LOGIN、动作“单点登录”、对象 SSO）。
+- 测试 10 例全绿；部署后用本地 python mock IdP 实测完整闭环（302 跳转、换票表单、Bearer userInfo、会话认证、错误 state/无效 code 回登录页提示），实测后恢复禁用并清理 mock。

@@ -461,3 +461,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 单点登录配置中心 /sso-config（菜单 38 → 39 项，侧栏【系统管理 → 单点登录】）：SsoConfigService 配置落盘 data/sso-config.json（OIDC 七字段 + LDAP 五字段，密钥前4后4脱敏、留空保存即清空），provider 仅 OIDC/LDAP、启用必填校验（OIDC: authorizeUrl/tokenUrl/clientId；LDAP: ldapUrl/ldapBaseDn）、URL 协议前缀校验、只读角色拒绝、损坏容错；/sso-config/get（只读白名单）| save | test 接口，test 按 provider 做 OIDC 授权端点 GET 探测（不跟随重定向，3 秒超时，返回 httpStatus/latencyMillis）或 LDAP JNDI 绑定探测（bindDn 非空 simple 认证）；新页面含身份源切换、保存与测试徽标。
 - 测试 17 例全绿（异步导出 6 + 单点登录 11），审计/导出/LLM 回归 29 例全绿；部署后 /sso-config 200、/sso-config/get|save|test 验证 200/400、/audit-log/export-task-create → list → download 全链路 200。
 - 下一步（Wave53）：SSO 登录闭环（OIDC 授权回调换票与账号映射）、LDAP 用户登录绑定落地、数据追踪（行级变更轨迹）、LLM 流式响应。
+
+
+## 32. Wave53 交付（2026-12-28 03:40，对标 NineData）：OIDC 单点登录登录闭环
+
+- OIDC 单点登录闭环：SsoLoginService（buildAuthorizeUrl 编码拼接 response_type/client_id/scope/redirect_uri/state；exchangeCodeForUser POST tokenUrl 表单换票 → access_token → GET userInfoUrl 带 Bearer → 用户名按 preferred_username→name→email→sub 回退）+ SsoLoginController（GET /sso/status 匿名可访问；GET /sso/authorize 生成 32 位随机 state 存会话并 302 IdP；GET /sso/callback 会话 state 校验防重放 → 换票取用户名 → 仅映射平台已开通本地账号 → 建立 Spring Security 会话（changeSessionId + HttpSessionSecurityContextRepository）→ 302 首页；失败统一 302 /login.html?ssoError=原因）；三个端点在 WebAppConfig permitAll；SSO 登录写入操作审计（LOGIN / 单点登录 / SSO）。
+- 登录页新增“企业单点登录”入口（按 /sso/status 显隐）并展示 ssoError 原因；SsoConfigService 增加包内 raw() 供换票取明文密钥（不对外暴露）。
+- 测试 10 例全绿（Wave53 新增 10 + Wave52 回归 17 = 27）；部署后用本地 python mock IdP 实测：/sso/authorize → 302 IdP → 回调 → 302 首页且会话已认证（可调 /sso-config/get），审计出现“单点登录”记录，错误 state 与无效 code 均 302 回登录页并带中文原因；实测后恢复 enabled=false 并清理 mock。
+- 下一步（Wave54）：LDAP 用户登录绑定（本地失败后 LDAP bind 回退）、数据追踪（行级变更轨迹）、LLM 流式响应、SSO 登录失败审计与账号映射规则配置。

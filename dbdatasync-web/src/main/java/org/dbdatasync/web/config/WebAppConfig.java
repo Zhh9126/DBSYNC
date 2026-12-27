@@ -146,7 +146,8 @@ public class WebAppConfig extends WebSecurityConfigurerAdapter implements Authen
                 .requireCsrfProtectionMatcher(new StrictModeCsrfMatcher(webSecurityPolicy))
                 .and()
                 .authorizeRequests()
-                .antMatchers("/css/**", "/js/**", "/img/**", "/plugins/**", "/index/version.json", "/openapi/**").permitAll()
+                .antMatchers("/css/**", "/js/**", "/img/**", "/plugins/**", "/index/version.json", "/openapi/**",
+                        "/sso/status", "/sso/authorize", "/sso/callback").permitAll()
                 .antMatchers("/actuator/**").access(privileged)
                 .antMatchers("/system/**", "/user/**").access(privileged)
                 .anyRequest().access("@rbacPolicy.check(authentication,request)")

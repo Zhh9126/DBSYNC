@@ -94,6 +94,13 @@
                 </button>
             </form>
 
+            <div id="ssoEntry" class="hidden" style="margin-top:12px;">
+                <button type="button" id="ssoLoginButton" class="btn-login">
+                    <i class="fa fa-sign-in" aria-hidden="true"></i>
+                    <span>企业单点登录</span>
+                </button>
+            </div>
+
             <div class="auth-hint">
                 <i class="fa fa-shield" aria-hidden="true"></i>
                 <span>登录与后续操作均会记录到操作日志</span>
@@ -117,6 +124,26 @@
     const passwordError = document.getElementById('passwordError');
     const loginError = document.getElementById('loginError');
     const errorMessage = document.getElementById('errorMessage');
+    // Wave53-A：单点登录错误提示（回调失败重定向带回）与单点登录入口
+    const ssoError = new URLSearchParams(window.location.search).get('ssoError');
+    if (ssoError) {
+        errorMessage.textContent = ssoError;
+        loginError.classList.remove('hidden');
+    }
+    fetch($basePath + '/sso/status').then(response => response.json()).then(result => {
+        if (result && result.success && result.data && result.data.enabled === true) {
+            const ssoEntry = document.getElementById('ssoEntry');
+            if (ssoEntry) {
+                ssoEntry.classList.remove('hidden');
+            }
+        }
+    }).catch(() => { /* 单点登录未启用或离线时忽略 */ });
+    const ssoLoginButton = document.getElementById('ssoLoginButton');
+    if (ssoLoginButton) {
+        ssoLoginButton.addEventListener('click', () => {
+            window.location.href = $basePath + '/sso/authorize';
+        });
+    }
     // token过期，跳转默认页面
     const navbar = document.querySelector("div.sidebar-item");
     if (navbar !== null) {
