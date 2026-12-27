@@ -453,3 +453,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 审计导出参数校验与分页：/audit-log/export 校验 beginTime/endTime 为 yyyy-MM-dd HH:mm:ss 且开始≤结束、page≥1、pageSize 1-500（非法 400 JSON），支持 page/pageSize 分页并在响应头返回 X-Export-Total/Page/Page-Size/Rows；AuditQueryService 拆出 collect 供 query 与导出分页共用（query 行为不变、exportCsv 旧签名兼容）。
 - 测试 13 例全绿（LLM 端到端 6 + 审计导出分页 7），LLM/审计回归 30 例全绿；部署后 /audit-log/export 实测 400 校验与分页响应头正确（Total=24、pageSize=2 返回 2 行）。
 - 下一步（Wave52）：SSO/LDAP 企业集成、数据追踪（行级变更轨迹）、LLM 多模型/流式响应、审计导出异步大文件任务。
+
+
+## 31. Wave52 交付（2026-12-28 02:20，对标 NineData）：审计异步导出、单点登录配置中心
+
+- 审计异步导出任务：AuditExportTaskService 单线程执行器异步生成 CSV（最多 5000 条，超限 note 说明），任务落盘 data/audit-export-tasks.json（保留最近 20 个，淘汰旧任务同步删其 CSV），CSV 落盘 data/audit-exports/<taskId>.csv；新增 /audit-log/export-task-create（只读 403、时间窗非法 400）/ export-task-list / export-task-get / export-task-download（未完成 400）接口，list/get/download 入 RBAC 只读白名单；AuditQueryService 新增 exportAll 并公开 validateExportWindow；审计页新增“异步导出”按钮与任务表格（状态/行数/说明/下载）。
+- 单点登录配置中心 /sso-config（菜单 38 → 39 项，侧栏【系统管理 → 单点登录】）：SsoConfigService 配置落盘 data/sso-config.json（OIDC 七字段 + LDAP 五字段，密钥前4后4脱敏、留空保存即清空），provider 仅 OIDC/LDAP、启用必填校验（OIDC: authorizeUrl/tokenUrl/clientId；LDAP: ldapUrl/ldapBaseDn）、URL 协议前缀校验、只读角色拒绝、损坏容错；/sso-config/get（只读白名单）| save | test 接口，test 按 provider 做 OIDC 授权端点 GET 探测（不跟随重定向，3 秒超时，返回 httpStatus/latencyMillis）或 LDAP JNDI 绑定探测（bindDn 非空 simple 认证）；新页面含身份源切换、保存与测试徽标。
+- 测试 17 例全绿（异步导出 6 + 单点登录 11），审计/导出/LLM 回归 29 例全绿；部署后 /sso-config 200、/sso-config/get|save|test 验证 200/400、/audit-log/export-task-create → list → download 全链路 200。
+- 下一步（Wave53）：SSO 登录闭环（OIDC 授权回调换票与账号映射）、LDAP 用户登录绑定落地、数据追踪（行级变更轨迹）、LLM 流式响应。

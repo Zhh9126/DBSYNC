@@ -2,14 +2,19 @@ package org.dbdatasync.web.controller.auditlog;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import org.dbdatasync.biz.auditlog.AuditExportTaskService;
 import org.dbdatasync.biz.auditlog.AuditQueryService;
 import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.web.config.RbacPolicy;
 import org.dbdatasync.web.controller.BaseController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,7 +31,10 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Map;
 
-/** 操作审计查询中心（Wave38-C）：统一查询 ETL 运行与 SQL 工单操作记录；Wave50-A 新增 CSV 导出。 */
+/**
+ * 操作审计查询中心（Wave38-C）：统一查询 ETL 运行与 SQL 工单操作记录；
+ * Wave50-A 新增 CSV 导出；Wave51-B 导出分页与时间窗校验；Wave52-A 新增异步导出任务。
+ */
 @Controller
 @RequestMapping("/audit-log")
 public class AuditLogController extends BaseController {
@@ -35,6 +43,9 @@ public class AuditLogController extends BaseController {
 
     @Resource
     private AuditQueryService auditQueryService;
+
+    @Resource
+    private AuditExportTaskService auditExportTaskService;
 
     @GetMapping({ "", "/list" })
     public String index(ModelMap model) {
@@ -83,5 +94,115 @@ public class AuditLogController extends BaseController {
         headers.set("X-Export-Page-Size", String.valueOf(page.getIntValue("pageSize")));
         headers.set("X-Export-Rows", String.valueOf(page.getIntValue("rows")));
         return ResponseEntity.ok().headers(headers).body(csv.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /* ---------------- Wave52-A 异步导出任务 ---------------- */
+
+    /** 创建异步导出任务（只读角色 403；时间窗非法 400；异步生成 CSV 最多 5000 条）。 */
+    @PostMapping("/export-task-create")
+    @ResponseBody
+    public RestResult exportTaskCreate(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(
+                    auditExportTaskService.create(params, currentOperator(), canOperate()));
+        } catch (SecurityException e) {
+            return RestResult.restFail(e.getMessage(), 403);
+        } catch (IllegalArgumentException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("audit export task create failed", e);
+            return RestResult.restFail("创建导出任务失败：" + e.getMessage());
+        }
+    }
+
+    /** 异步导出任务列表（最新在前，最多 20 条）。 */
+    @PostMapping("/export-task-list")
+    @ResponseBody
+    public RestResult exportTaskList() {
+        try {
+            return RestResult.restSuccess(auditExportTaskService.list());
+        } catch (Exception e) {
+            logger.error("audit export task list failed", e);
+            return RestResult.restFail("导出任务列表查询失败：" + e.getMessage());
+        }
+    }
+
+    /** 异步导出任务详情。 */
+    @PostMapping("/export-task-get")
+    @ResponseBody
+    public RestResult exportTaskGet(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(auditExportTaskService.get(getParams(request).get("id")));
+        } catch (IllegalArgumentException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("audit export task get failed", e);
+            return RestResult.restFail("导出任务查询失败：" + e.getMessage());
+        }
+    }
+
+    /** 下载异步导出任务 CSV（任务须 SUCCESS；未完成/不存在返回 400 JSON）。 */
+    @PostMapping("/export-task-download")
+    @ResponseBody
+    public ResponseEntity<byte[]> exportTaskDownload(HttpServletRequest request) {
+        try {
+            String id = getParams(request).get("id");
+            JSONObject task = auditExportTaskService.get(id);
+            byte[] bytes = auditExportTaskService.download(id);
+            String taskId = task.getString("id");
+            String encoded = URLEncoder.encode("审计导出-" + taskId + ".csv", "UTF-8").replace("+", "%20");
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType("text/csv;charset=UTF-8"));
+            headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"audit-export-" + taskId + ".csv\"; filename*=UTF-8''" + encoded);
+            return ResponseEntity.ok().headers(headers).body(bytes);
+        } catch (IllegalArgumentException e) {
+            return jsonError(400, RestResult.restFail(e.getMessage(), 400));
+        } catch (Exception e) {
+            logger.error("audit export task download failed", e);
+            return jsonError(500, RestResult.restFail("导出文件下载失败：" + e.getMessage()));
+        }
+    }
+
+    private ResponseEntity<byte[]> jsonError(int status, RestResult result) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/json;charset=UTF-8"));
+        return ResponseEntity.status(status).headers(headers)
+                .body(JSON.toJSONString(result).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private boolean canOperate() {
+        return !RbacPolicy.ROLE_VIEWER.equals(role());
+    }
+
+    private String currentOperator() {
+        try {
+            Authentication a = SecurityContextHolder.getContext().getAuthentication();
+            if (a != null && a.isAuthenticated()) {
+                return a.getName();
+            }
+        } catch (Exception ignore) {
+            // fall through
+        }
+        return "unknown";
+    }
+
+    private String role() {
+        Authentication a = SecurityContextHolder.getContext().getAuthentication();
+        if (a == null) {
+            return RbacPolicy.ROLE_VIEWER;
+        }
+        boolean viewer = false;
+        for (GrantedAuthority g : a.getAuthorities()) {
+            String r = RbacPolicy.normalizeRole(g.getAuthority());
+            if (RbacPolicy.ROLE_ADMIN.equals(r)) {
+                return RbacPolicy.ROLE_ADMIN;
+            }
+            if (RbacPolicy.ROLE_VIEWER.equals(r)) {
+                viewer = true;
+            }
+        }
+        return viewer ? RbacPolicy.ROLE_VIEWER : RbacPolicy.ROLE_OPERATOR;
     }
 }

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page ssoconfig-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">单点登录</h2>
+            <p class="ui-page-desc">企业单点登录（SSO / LDAP）配置中心：支持 OIDC 与 LDAP 两种身份源配置与端点连通性测试</p>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">身份源参数 <span class="panel-sub">密钥字段仅显示脱敏值；留空保存将清除已配置的密钥</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-2">
+                    <div class="form-item">
+                        <label class="form-label">启用单点登录</label>
+                        <div class="form-control-area">
+                            <label class="form-switch">
+                                <input type="checkbox" id="scEnabled"/>
+                                <span class="switch-track">
+                                    <span class="switch-option switch-option-on">Yes</span>
+                                    <span class="switch-option switch-option-off">No</span>
+                                    <span class="switch-thumb"></span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="form-item">
+                        <label class="form-label">身份源类型</label>
+                        <div class="form-control-area">
+                            <select id="scProvider" class="form-control" onchange="window.scToggleProvider()">
+                                <option value="OIDC">OIDC（OpenID Connect）</option>
+                                <option value="LDAP">LDAP（轻量目录访问协议）</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="scOidcSection">
+                    <div class="text-tertiary" style="margin:12px 0 4px;font-size:12px;">OIDC 参数（启用时 authorizeUrl / tokenUrl / clientId 必填）</div>
+                    <div class="grid grid-cols-2">
+                        <div class="form-item">
+                            <label class="form-label">授权地址（authorizeUrl）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scAuthorizeUrl" class="form-control" maxlength="500"
+                                       placeholder="https://idp.example.com/oauth2/authorize"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">令牌地址（tokenUrl）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scTokenUrl" class="form-control" maxlength="500"
+                                       placeholder="https://idp.example.com/oauth2/token"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">用户信息地址（userInfoUrl）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scUserInfoUrl" class="form-control" maxlength="500"
+                                       placeholder="https://idp.example.com/oauth2/userinfo"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">回调地址（redirectUri）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scRedirectUri" class="form-control" maxlength="500"
+                                       placeholder="http://host/sso/callback"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">客户端 ID（clientId）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scClientId" class="form-control" maxlength="200"
+                                       placeholder="dbsync-client"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">客户端密钥（clientSecret）</label>
+                            <div class="form-control-area">
+                                <input type="password" id="scClientSecret" class="form-control" maxlength="200"
+                                       autocomplete="new-password" placeholder="未设置"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">授权范围（scope）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scScope" class="form-control" maxlength="200"
+                                       placeholder="openid profile email"/>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="scLdapSection" style="display:none;">
+                    <div class="text-tertiary" style="margin:12px 0 4px;font-size:12px;">LDAP 参数（启用时 ldapUrl / ldapBaseDn 必填）</div>
+                    <div class="grid grid-cols-2">
+                        <div class="form-item">
+                            <label class="form-label">LDAP 地址（ldapUrl）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scLdapUrl" class="form-control" maxlength="500"
+                                       placeholder="ldap://ldap.example.com:389"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">Base DN（ldapBaseDn）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scLdapBaseDn" class="form-control" maxlength="200"
+                                       placeholder="dc=example,dc=com"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">用户过滤模板（ldapUserFilter）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scLdapUserFilter" class="form-control" maxlength="200"
+                                       placeholder="(uid={0})"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">绑定账号 DN（ldapBindDn）</label>
+                            <div class="form-control-area">
+                                <input type="text" id="scLdapBindDn" class="form-control" maxlength="200"
+                                       placeholder="cn=admin,dc=example,dc=com"/>
+                            </div>
+                        </div>
+                        <div class="form-item">
+                            <label class="form-label">绑定口令（ldapBindPassword）</label>
+                            <div class="form-control-area">
+                                <input type="password" id="scLdapBindPassword" class="form-control" maxlength="200"
+                                       autocomplete="new-password" placeholder="未设置"/>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-primary" onclick="window.scSave()">
+                        <i class="fa fa-save" aria-hidden="true"></i> 保存
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.scTest()">
+                        <i class="fa fa-plug" aria-hidden="true"></i> 测试连接
+                    </button>
+                    <span id="scTestBadge" class="badge badge-outline" style="display:none;"></span>
+                </div>
+                <div class="text-tertiary" style="margin-top:10px;font-size:11.5px;" id="scUpdatedAt">--</div>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/ssoconfig/sso-config.js}"></script>
+</html>

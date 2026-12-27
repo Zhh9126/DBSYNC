@@ -72,7 +72,11 @@ public class RbacPolicy {
             "/data-archive/list",
             "/data-archive/schedule/get",
             "/data-archive/history",
-            "/audit-log/export");
+            "/audit-log/export",
+            "/audit-log/export-task-list",
+            "/audit-log/export-task-get",
+            "/audit-log/export-task-download",
+            "/sso-config/get");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

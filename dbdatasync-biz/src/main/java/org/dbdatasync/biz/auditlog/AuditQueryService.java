@@ -410,8 +410,29 @@ public class AuditQueryService {
         return sb.toString();
     }
 
+    /**
+     * 异步导出任务使用（Wave52-A）：过滤与时间窗校验同 {@link #exportPage}，不做分页，
+     * 取前 maxRows 条（maxRows≤0 表示不限）。
+     *
+     * @return {csv, rows, total}（total 为过滤后总条数，rows 为实际导出行数）
+     */
+    public JSONObject exportAll(Map<String, String> params, int maxRows) {
+        Map<String, String> p = params == null
+                ? new HashMap<String, String>() : new HashMap<String, String>(params);
+        validateExportWindow(p.get("beginTime"), p.get("endTime"));
+        List<JSONObject> all = collect(p);
+        int total = all.size();
+        int cap = maxRows <= 0 ? total : Math.min(maxRows, total);
+        List<JSONObject> rows = new ArrayList<JSONObject>(all.subList(0, cap));
+        JSONObject out = new JSONObject();
+        out.put("csv", buildCsv(rows));
+        out.put("rows", rows.size());
+        out.put("total", total);
+        return out;
+    }
+
     /** 导出时间窗校验：非空须为 yyyy-MM-dd HH:mm:ss 且为真实日期，begin ≤ end。 */
-    private static void validateExportWindow(String beginRaw, String endRaw) {
+    public static void validateExportWindow(String beginRaw, String endRaw) {
         String b = trimToNull(beginRaw);
         String e = trimToNull(endRaw);
         if (b != null) {

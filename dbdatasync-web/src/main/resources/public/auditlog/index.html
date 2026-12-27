@@ -10,6 +10,9 @@
             <p class="ui-page-desc">统一查询平台运行与工单操作记录，汇聚 ETL 管道运行历史与 SQL 工单全程留痕。</p>
         </div>
         <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="alCreateTask()" title="按当前筛选创建异步导出任务（最多 5000 条）">
+                <i class="fa fa-tasks" aria-hidden="true"></i> 异步导出
+            </button>
             <button type="button" class="btn btn-default" onclick="alExport()" title="按当前筛选条件导出 CSV（最多 500 条）">
                 <i class="fa fa-download" aria-hidden="true"></i> 导出 CSV
             </button>
@@ -56,12 +59,44 @@
             </table>
         </div>
     </section>
+
+    <section class="panel-card" style="margin-top:16px;">
+        <div class="panel-head">
+            <h3 class="panel-title">异步导出任务 <span class="panel-sub">按筛选异步生成 CSV（最多 5000 条，保留最近 20 个任务）</span></h3>
+            <div class="ticket-filters">
+                <button type="button" class="btn btn-default btn-sm" onclick="alLoadTasks()">
+                    <i class="fa fa-refresh" aria-hidden="true"></i> 刷新任务
+                </button>
+            </div>
+        </div>
+        <div class="panel-body flush">
+            <table class="table">
+                <thead>
+                <tr class="text-left">
+                    <th style="width:160px;">任务 ID</th>
+                    <th style="width:90px;">状态</th>
+                    <th style="width:90px;">操作者</th>
+                    <th style="width:150px;">创建时间</th>
+                    <th style="width:130px;">行数 / 匹配总数</th>
+                    <th>说明</th>
+                    <th style="width:90px;">操作</th>
+                </tr>
+                </thead>
+                <tbody id="alTaskTable">
+                <tr><td colspan="7" class="list-placeholder-cell">正在加载导出任务…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
 </div>
 <form id="alExportForm" method="post" style="display:none;">
     <input type="hidden" name="operator" value=""/>
     <input type="hidden" name="source" value=""/>
     <input type="hidden" name="beginTime" value=""/>
     <input type="hidden" name="endTime" value=""/>
+</form>
+<form id="alTaskDownloadForm" method="post" style="display:none;">
+    <input type="hidden" name="id" value=""/>
 </form>
 <script th:src="@{/js/auditlog/audit-log.js}"></script>
 </html>

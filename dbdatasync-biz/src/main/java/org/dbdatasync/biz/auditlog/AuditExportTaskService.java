@@ -1,0 +1,327 @@
+package org.dbdatasync.biz.auditlog;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import javax.annotation.PreDestroy;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+
+/**
+ * 审计异步导出任务服务（Wave52-A，对标 NineData 大数据量审计导出）：
+ * 按筛选条件异步生成 CSV 文件（单线程执行器，最多 5000 条/任务），
+ * 任务落盘 {@code data/audit-export-tasks.json}（保留最近 20 个），
+ * CSV 落盘 {@code data/audit-exports/<taskId>.csv}（UTF-8 BOM，格式同同步导出）。
+ *
+ * <p>任务结构：{id, status(PENDING/RUNNING/SUCCESS/FAILED), operator, createdAt, startedAt, finishedAt,
+ * params{operator,source,beginTime,endTime}, rows, total, size, note, error}。</p>
+ */
+@Component("auditExportTaskService")
+public class AuditExportTaskService {
+
+    public static final int MAX_TASKS = 20;
+    public static final int MAX_ROWS = 5000;
+
+    private static final String TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
+
+    private final Logger logger = LoggerFactory.getLogger(getClass());
+
+    private final AuditQueryService auditQueryService;
+    private final Path taskPath;
+    private final Path exportDir;
+    private final Object lock = new Object();
+    private final ExecutorService executor;
+
+    @Autowired
+    public AuditExportTaskService(AuditQueryService auditQueryService,
+                                  @Value("${dbdatasync.audit.exportTaskPath:data/audit-export-tasks.json}") String taskPath,
+                                  @Value("${dbdatasync.audit.exportDir:data/audit-exports}") String exportDir) {
+        this.auditQueryService = auditQueryService;
+        String tp = taskPath == null || taskPath.trim().isEmpty()
+                ? "data/audit-export-tasks.json" : taskPath.trim();
+        String ed = exportDir == null || exportDir.trim().isEmpty()
+                ? "data/audit-exports" : exportDir.trim();
+        this.taskPath = Paths.get(tp).toAbsolutePath().normalize();
+        this.exportDir = Paths.get(ed).toAbsolutePath().normalize();
+        this.executor = Executors.newSingleThreadExecutor(new ThreadFactory() {
+            @Override
+            public Thread newThread(Runnable r) {
+                Thread t = new Thread(r, "audit-export-task");
+                t.setDaemon(true);
+                return t;
+            }
+        });
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        executor.shutdownNow();
+    }
+
+    /**
+     * 创建异步导出任务：只读角色抛 SecurityException；时间窗/筛选非法抛 IllegalArgumentException；
+     * 任务落盘 PENDING 后提交单线程执行器，立即返回任务对象。
+     */
+    public JSONObject create(Map<String, String> params, String operator, boolean canOperate) {
+        if (!canOperate) {
+            throw new SecurityException("当前账号为只读角色，无法创建导出任务");
+        }
+        Map<String, String> p = params == null ? new HashMap<String, String>() : params;
+        AuditQueryService.validateExportWindow(p.get("beginTime"), p.get("endTime"));
+        JSONObject task = new JSONObject();
+        String id = "AET-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+        task.put("id", id);
+        task.put("status", "PENDING");
+        String op = trimToNull(operator);
+        task.put("operator", op == null ? "unknown" : op);
+        task.put("createdAt", now());
+        task.put("params", filterSummary(p));
+        synchronized (lock) {
+            JSONArray arr = loadSafe();
+            arr.add(task);
+            trimAndWrite(arr);
+        }
+        final String taskId = id;
+        executor.submit(new Runnable() {
+            @Override
+            public void run() {
+                execute(taskId);
+            }
+        });
+        return task;
+    }
+
+    /**
+     * 执行任务（异步线程调用；测试可同步直接调用）：PENDING/FAILED → RUNNING → 生成 CSV 落盘 → SUCCESS/FAILED。
+     * 已 SUCCESS 的任务重复调用直接跳过。
+     */
+    public void execute(String taskId) {
+        JSONObject task = findTask(taskId);
+        if (task == null || "SUCCESS".equals(task.getString("status"))) {
+            return;
+        }
+        task.put("status", "RUNNING");
+        task.put("startedAt", now());
+        updateTask(task);
+        try {
+            JSONObject export = auditQueryService.exportAll(paramsOf(task), MAX_ROWS);
+            String csv = export.getString("csv");
+            Files.createDirectories(exportDir);
+            Path file = exportDir.resolve(taskId + ".csv");
+            Path tmp = file.resolveSibling(file.getFileName().toString() + ".tmp");
+            Files.write(tmp, csv.getBytes(StandardCharsets.UTF_8));
+            move(tmp, file);
+            int rows = export.getIntValue("rows");
+            int total = export.getIntValue("total");
+            task.put("rows", rows);
+            task.put("total", total);
+            task.put("size", Files.size(file));
+            if (total > rows) {
+                task.put("note", "超过上限 " + MAX_ROWS + " 条，仅导出前 " + MAX_ROWS + " 条（共 " + total + " 条匹配）");
+            }
+            task.put("status", "SUCCESS");
+        } catch (Exception e) {
+            logger.warn("audit export task {} failed: {}", taskId, e.getMessage());
+            task.put("status", "FAILED");
+            task.put("error", brief(e));
+        }
+        task.put("finishedAt", now());
+        updateTask(task);
+    }
+
+    /** 任务列表（最新在前，最多 20 条）。 */
+    public List<JSONObject> list() {
+        synchronized (lock) {
+            JSONArray arr = loadSafe();
+            List<JSONObject> out = new ArrayList<JSONObject>();
+            for (int i = arr.size() - 1; i >= 0; i--) {
+                JSONObject o = arr.getJSONObject(i);
+                if (o != null) {
+                    out.add(o);
+                }
+            }
+            return out;
+        }
+    }
+
+    /** 任务详情（不存在抛 IllegalArgumentException）。 */
+    public JSONObject get(String taskId) {
+        JSONObject task = findTask(trimToNull(taskId));
+        if (task == null) {
+            throw new IllegalArgumentException("导出任务不存在：" + taskId);
+        }
+        return task;
+    }
+
+    /** 下载任务 CSV（任务须 SUCCESS 且文件存在，否则抛 IllegalArgumentException）。 */
+    public byte[] download(String taskId) {
+        JSONObject task = get(taskId);
+        if (!"SUCCESS".equals(task.getString("status"))) {
+            throw new IllegalArgumentException("导出任务尚未完成（当前状态：" + task.getString("status") + "）");
+        }
+        Path file = exportDir.resolve(task.getString("id") + ".csv");
+        if (!Files.isRegularFile(file)) {
+            throw new IllegalArgumentException("导出文件不存在或已被清理");
+        }
+        try {
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            throw new IllegalStateException("导出文件读取失败：" + e.getMessage());
+        }
+    }
+
+    /* ---------------- 内部 ---------------- */
+
+    private JSONObject findTask(String taskId) {
+        if (taskId == null || taskId.trim().isEmpty()) {
+            return null;
+        }
+        synchronized (lock) {
+            JSONArray arr = loadSafe();
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (o != null && taskId.trim().equals(o.getString("id"))) {
+                    return o;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void updateTask(JSONObject task) {
+        String id = task.getString("id");
+        synchronized (lock) {
+            JSONArray arr = loadSafe();
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if (o != null && id != null && id.equals(o.getString("id"))) {
+                    arr.set(i, task);
+                    break;
+                }
+            }
+            trimAndWrite(arr);
+        }
+    }
+
+    /** 仅保留最近 MAX_TASKS 条，超出的旧任务同步删除其 CSV 文件（须在 lock 内调用）。 */
+    private void trimAndWrite(JSONArray arr) {
+        while (arr.size() > MAX_TASKS) {
+            JSONObject removed = arr.getJSONObject(0);
+            arr.remove(0);
+            if (removed != null && removed.getString("id") != null) {
+                try {
+                    Files.deleteIfExists(exportDir.resolve(removed.getString("id") + ".csv"));
+                } catch (Exception ignore) {
+                    // 清理旧文件失败忽略
+                }
+            }
+        }
+        try {
+            Path parent = taskPath.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path tmp = taskPath.resolveSibling(taskPath.getFileName().toString() + ".tmp");
+            Files.write(tmp, JSON.toJSONString(arr).getBytes(StandardCharsets.UTF_8));
+            move(tmp, taskPath);
+        } catch (Exception e) {
+            logger.warn("audit export task store write failed: {}", e.getMessage());
+        }
+    }
+
+    private JSONArray loadSafe() {
+        try {
+            if (!Files.exists(taskPath)) {
+                return new JSONArray();
+            }
+            String text = new String(Files.readAllBytes(taskPath), StandardCharsets.UTF_8).trim();
+            if (text.isEmpty()) {
+                return new JSONArray();
+            }
+            JSONArray arr = JSON.parseArray(text);
+            return arr == null ? new JSONArray() : arr;
+        } catch (Exception e) {
+            logger.warn("audit export task store parse failed: {}", e.getMessage());
+            return new JSONArray();
+        }
+    }
+
+    /** 仅保留筛选四参（截断 200 字符），供任务重放与页面摘要。 */
+    private static JSONObject filterSummary(Map<String, String> p) {
+        JSONObject out = new JSONObject();
+        out.put("operator", cut(p.get("operator")));
+        out.put("source", cut(p.get("source")));
+        out.put("beginTime", cut(p.get("beginTime")));
+        out.put("endTime", cut(p.get("endTime")));
+        return out;
+    }
+
+    private static Map<String, String> paramsOf(JSONObject task) {
+        Map<String, String> out = new HashMap<String, String>();
+        JSONObject p = task.getJSONObject("params");
+        if (p != null) {
+            for (String key : p.keySet()) {
+                String v = p.getString(key);
+                if (v != null && !v.trim().isEmpty()) {
+                    out.put(key, v.trim());
+                }
+            }
+        }
+        return out;
+    }
+
+    private static String cut(String v) {
+        if (v == null) {
+            return "";
+        }
+        String s = v.trim();
+        return s.length() > 200 ? s.substring(0, 200) : s;
+    }
+
+    private static void move(Path tmp, Path file) throws IOException {
+        try {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static String now() {
+        return new SimpleDateFormat(TIME_PATTERN).format(new Date());
+    }
+
+    private static String brief(Exception e) {
+        String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return msg.length() > 200 ? msg.substring(0, 200) : msg;
+    }
+
+    private static String trimToNull(String s) {
+        if (s == null) {
+            return null;
+        }
+        String v = s.trim();
+        return v.isEmpty() ? null : v;
+    }
+}

@@ -1128,3 +1128,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 网关端到端实测**：新增 `Wave51LlmGatewayE2ETest`（JDK HttpServer 本地 mock OpenAI 兼容端点，真实 HTTP 线路验证 Bearer 鉴权头、请求体 model/messages/temperature、响应解析、HTTP 401、非法响应、读超时 IOException、动态配置优先）；部署后用本地 python mock 对运行服务实测 `/llm-config/test` 成功（22ms）、`/chat-dba/ask` 与 `/text2-sql/generate` 返回 `engine=llm`；错误密钥与超时场景自动降级 `engine=rule`。
 - **审计导出分页与校验 `/audit-log/export`**：beginTime/endTime 须为 yyyy-MM-dd HH:mm:ss 且开始≤结束，page≥1，pageSize 1-500（非法 400）；支持 page/pageSize 分页并在响应头返回 `X-Export-Total / X-Export-Page / X-Export-Page-Size / X-Export-Rows`。
 - 测试 13 例全绿（LLM 端到端 6 + 审计导出分页 7），LLM/审计回归 30 例全绿；菜单保持 38 项。
+
+
+---
+
+## 68. Wave52：审计异步导出任务、单点登录配置中心（2026-12-28，对标 NineData）
+
+- **审计异步导出任务 `/audit-log`**：`AuditExportTaskService` 按筛选异步生成 CSV（最多 5000 条），任务落盘 data/audit-export-tasks.json（保留最近 20 个），CSV 落盘 data/audit-exports/；新增 `/audit-log/export-task-create|list|get|download` 接口，页面新增“异步导出”按钮与任务表格（状态/行数/下载）。
+- **单点登录配置中心 `/sso-config`（菜单 39 项，侧栏【系统管理 → 单点登录】）**：`SsoConfigService` 支持 OIDC / LDAP 配置落盘 data/sso-config.json（密钥脱敏、留空清空、启用必填与 URL 协议校验、只读拒绝），`/sso-config/get|save|test` 接口，test 支持 OIDC 授权端点探测与 LDAP JNDI 绑定探测；新页面含身份源切换与测试徽标。
+- 测试 17 例全绿（异步导出 6 + 单点登录 11），审计/导出/LLM 回归 29 例全绿；菜单 38 → 39 项。

@@ -115,6 +115,101 @@
         f.submit();
     };
 
+    /* Wave52-A：异步导出任务（创建 / 列表 / 下载） */
+    var TASK_STATUS_LABEL = { PENDING: '排队中', RUNNING: '生成中', SUCCESS: '已完成', FAILED: '失败' };
+    var TASK_STATUS_BADGE = { PENDING: 'badge-warning', RUNNING: 'badge-info', SUCCESS: 'badge-success', FAILED: 'badge-error' };
+
+    function currentFilterParams() {
+        return {
+            operator: el('alOperator') ? el('alOperator').value.trim() : '',
+            source: el('alSource') ? el('alSource').value : '',
+            beginTime: normalizeTime(el('alBegin') ? el('alBegin').value : ''),
+            endTime: normalizeTime(el('alEnd') ? el('alEnd').value : '')
+        };
+    }
+
+    function filterText(p) {
+        if (!p) {
+            return '';
+        }
+        var parts = [];
+        if (p.operator) {
+            parts.push('操作者=' + p.operator);
+        }
+        if (p.source) {
+            parts.push('来源=' + sourceLabel(p.source));
+        }
+        if (p.beginTime) {
+            parts.push('起=' + p.beginTime);
+        }
+        if (p.endTime) {
+            parts.push('止=' + p.endTime);
+        }
+        return parts.length ? parts.join(' · ') : '全部记录';
+    }
+
+    function renderTasks(list) {
+        var body = el('alTaskTable');
+        if (!body) {
+            return;
+        }
+        if (!list || !list.length) {
+            body.innerHTML = '<tr><td colspan="7" class="list-placeholder-cell">暂无导出任务</td></tr>';
+            return;
+        }
+        var html = '';
+        list.forEach(function (t) {
+            var rowsText = (t.rows != null ? t.rows : '-') + ' / ' + (t.total != null ? t.total : '-');
+            var note = t.error ? String(t.error) : (t.note || filterText(t.params));
+            var action = t.status === 'SUCCESS'
+                ? '<button type="button" class="btn btn-info btn-sm" onclick="alDownloadTask(\'' + esc(t.id) + '\')">下载</button>'
+                : '-';
+            html += '<tr>'
+                + '<td style="font-size:12px;">' + esc(t.id || '-') + '</td>'
+                + '<td><span class="badge ' + badgeFor(TASK_STATUS_BADGE, t.status) + '">'
+                + esc(TASK_STATUS_LABEL[t.status] || t.status || '-') + '</span></td>'
+                + '<td>' + esc(t.operator || '-') + '</td>'
+                + '<td class="text-tertiary" style="font-size:12px;white-space:nowrap;">' + esc(t.createdAt || '-') + '</td>'
+                + '<td>' + esc(rowsText) + '</td>'
+                + '<td class="text-tertiary">' + esc(note || '-') + '</td>'
+                + '<td>' + action + '</td>'
+                + '</tr>';
+        });
+        body.innerHTML = html;
+    }
+
+    window.alLoadTasks = function () {
+        doPoster('/audit-log/export-task-list', {}, function (res) {
+            if (res && res.success) {
+                renderTasks(res.data || []);
+            }
+        });
+    };
+
+    window.alCreateTask = function () {
+        doPoster('/audit-log/export-task-create', currentFilterParams(), function (res) {
+            if (res && res.success) {
+                if (typeof bootGrowl === 'function') {
+                    bootGrowl('异步导出任务已创建', 'success');
+                }
+                alLoadTasks();
+                setTimeout(alLoadTasks, 800);
+            } else if (typeof bootGrowl === 'function') {
+                bootGrowl((res && res.message) || '创建导出任务失败', 'danger');
+            }
+        });
+    };
+
+    window.alDownloadTask = function (id) {
+        var f = el('alTaskDownloadForm');
+        if (!f) {
+            return;
+        }
+        f.elements.id.value = id;
+        f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/audit-log/export-task-download';
+        f.submit();
+    };
+
     var operatorInput = el('alOperator');
     if (operatorInput) {
         operatorInput.addEventListener('keydown', function (e) {
@@ -127,5 +222,6 @@
 
     $(function () {
         window.alQuery();
+        window.alLoadTasks();
     });
 })();
