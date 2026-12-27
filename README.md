@@ -1062,3 +1062,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **SQL 方言转换 `/sql-convert`**（对标同构异构转化）：字面量保护，分页/函数/引号规则（MySQL↔PG/Oracle/DM），实测 MySQL→Oracle 输出 `SELECT "name" ... SYSDATE OFFSET 5 ROWS FETCH NEXT 10 ROWS ONLY`。
 - **差异修复 `/compare-fix`**（对标自动生成修复 SQL）：差异明细生成 UPDATE/INSERT/DELETE（值转义、缺主键保护、仅预览）。
 - 测试 19 例全绿；菜单 33 项。
+
+
+---
+
+## 61. Wave45：结构对比、工单回滚预览、资产导出（2026-12-27，对标 NineData）
+
+- **结构对比 `/schema-compare`（菜单 36 项）**：源/目标表与列结构差异 + DDL 建议预览（CREATE/DROP/ADD/MODIFY），单端容错。
+- **工单回滚预览**：UPDATE→反向 UPDATE（:old_ 占位）+快照 SELECT、DELETE→INSERT 模板；静态分析不执行。
+- **资产导出 `/catalog/export`**：CSV 文件下载（BOM/状态映射/转义，实测真实任务清单导出）。
+- 测试 20 例全绿；三端点部署后全部 200。

@@ -107,6 +107,69 @@ public class DataCatalogService {
         return out;
     }
 
+    /**
+     * Wave45-C：资产清单 CSV 导出（对标 NineData 资产清单导出）。
+     *
+     * <p>scope ∈ {tasks, sources, all}，空值视为 all，非法值抛 {@link IllegalArgumentException}。
+     * 输出带 \uFEFF BOM 头（Excel 中文兼容），行尾 \r\n；字段含逗号/引号/换行时
+     * 双引号包裹并双写内部引号；数据为空时仅输出表头。all 模式先任务段（首行
+     * "# 任务资产"），空行分隔后接数据源段。</p>
+     */
+    public String exportCsv(String scope) {
+        String normalized = scope == null ? "" : scope.trim();
+        if (normalized.isEmpty()) {
+            normalized = "all";
+        }
+        if (!"tasks".equals(normalized) && !"sources".equals(normalized) && !"all".equals(normalized)) {
+            throw new IllegalArgumentException("unsupported scope: " + normalized);
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append('\uFEFF');
+        if ("tasks".equals(normalized) || "all".equals(normalized)) {
+            if ("all".equals(normalized)) {
+                sb.append("# 任务资产\r\n");
+            }
+            sb.append("类型,名称,状态,更新时间\r\n");
+            for (JSONObject t : tasks()) {
+                sb.append(csvField(t.getString("type"))).append(',')
+                        .append(csvField(t.getString("name"))).append(',')
+                        .append(csvField(stateText(t.getIntValue("state")))).append(',')
+                        .append(csvField(t.getString("updateTime")))
+                        .append("\r\n");
+            }
+        }
+        if ("sources".equals(normalized) || "all".equals(normalized)) {
+            if ("all".equals(normalized)) {
+                sb.append("\r\n");
+            }
+            sb.append("角色,名称,任务数\r\n");
+            for (JSONObject s : sources()) {
+                sb.append(csvField(s.getString("role"))).append(',')
+                        .append(csvField(s.getString("name"))).append(',')
+                        .append(s.getIntValue("taskCount"))
+                        .append("\r\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private static final String[] CSV_STATE_TEXTS = { "待启动", "运行中", "已完成", "异常" };
+
+    private static String stateText(int state) {
+        if (state >= 0 && state < CSV_STATE_TEXTS.length) {
+            return CSV_STATE_TEXTS[state];
+        }
+        return "未知";
+    }
+
+    private static String csvField(String value) {
+        String v = value == null ? "" : value;
+        if (v.indexOf(',') >= 0 || v.indexOf('"') >= 0 || v.indexOf('\n') >= 0 || v.indexOf('\r') >= 0) {
+            return '"' + v.replace("\"", "\"\"") + '"';
+        }
+        return v;
+    }
+
     /* ---------------- 内部：单源读取（容错） ---------------- */
 
     private List<JSONObject> mappingEntries() {

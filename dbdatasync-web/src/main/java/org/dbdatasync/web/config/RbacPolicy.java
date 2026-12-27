@@ -61,7 +61,10 @@ public class RbacPolicy {
             "/sql-optimize/explain",
             "/catalog/lineage",
             "/chat-dba/ask",
-            "/text2-sql/generate");
+            "/text2-sql/generate",
+            "/schema-compare/compare",
+            "/sql-ticket/rollback-preview",
+            "/catalog/export");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

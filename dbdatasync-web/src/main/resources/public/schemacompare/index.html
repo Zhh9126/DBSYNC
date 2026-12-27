@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page schemacompare-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">结构对比</h2>
+            <p class="ui-page-desc">源/目标数据源表与列结构差异（DDL 建议预览）</p>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">对比参数 <span class="panel-sub">源与目标需为不同数据源；库名留空即连接器默认库</span></h3>
+            </div>
+            <div class="panel-body">
+                <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+                    <div>
+                        <label class="form-label" for="spSource">源数据源</label>
+                        <select id="spSource" class="form-input" style="width:auto;min-width:240px;max-width:100%;">
+                            <option value="">请选择源数据源</option>
+                            <option th:each="c : ${connectors}" th:value="${c.id}"
+                                    th:text="${c.name} + '（' + ${c.type} + '）'"></option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="spTarget">目标数据源</label>
+                        <select id="spTarget" class="form-input" style="width:auto;min-width:240px;max-width:100%;">
+                            <option value="">请选择目标数据源</option>
+                            <option th:each="c : ${connectors}" th:value="${c.id}"
+                                    th:text="${c.name} + '（' + ${c.type} + '）'"></option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="spDatabase">库名（可选）</label>
+                        <input type="text" id="spDatabase" class="form-input" style="width:auto;min-width:180px;"
+                               placeholder="空=连接器默认库" spellcheck="false"/>
+                    </div>
+                    <button type="button" id="spRun" class="btn btn-primary" onclick="window.spCompare()">
+                        <i class="fa fa-columns" aria-hidden="true"></i> 开始对比
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">对比结果 <span class="panel-sub">汇总计数 / 差异明细 / DDL 建议</span></h3>
+            </div>
+            <div class="panel-body">
+                <div id="spSummary" class="stat-strip">
+                    <div class="list-placeholder">选择两端数据源后点击“开始对比”</div>
+                </div>
+                <div id="spList">
+                    <div class="list-placeholder">尚未对比</div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/schemacompare/schema-compare.js}"></script>
+</html>

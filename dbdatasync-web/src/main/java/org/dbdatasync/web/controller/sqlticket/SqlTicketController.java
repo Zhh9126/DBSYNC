@@ -151,6 +151,17 @@ public class SqlTicketController extends BaseController {
         }
     }
 
+    @PostMapping("/rollback-preview")
+    @ResponseBody
+    public RestResult rollbackPreview(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(sqlTicketService.buildRollback(params.get("id")));
+        } catch (Exception e) {
+            return fail(e);
+        }
+    }
+
     private RestResult fail(Exception e) {
         if (e instanceof SecurityException) {
             return RestResult.restFail(e.getMessage(), 403);

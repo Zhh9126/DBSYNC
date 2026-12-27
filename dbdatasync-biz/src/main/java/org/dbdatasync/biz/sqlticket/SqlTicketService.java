@@ -16,6 +16,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * SQL 工单服务（Wave33）：提交预审 → 审批/驳回 → 执行 → 留痕。
@@ -35,6 +37,15 @@ public class SqlTicketService {
     private static final int MAX_COMMENT_LENGTH = 500;
     private static final int QUERY_TIMEOUT_SECONDS = 60;
     private static final int QUERY_COUNT_LIMIT = 1000;
+
+    private static final String IDENT_PATTERN =
+            "(?:`[^`]+`|\\[[^\\]]+\\]|\"[^\"]+\"|[A-Za-z_][\\w$]*)(?:\\s*\\.\\s*(?:`[^`]+`|\\[[^\\]]+\\]|\"[^\"]+\"|[A-Za-z_][\\w$]*))?";
+    private static final Pattern UPDATE_PATTERN =
+            Pattern.compile("(?is)^\\s*UPDATE\\s+(" + IDENT_PATTERN + ")\\s+SET\\s+(.+)$");
+    private static final Pattern DELETE_PATTERN =
+            Pattern.compile("(?is)^\\s*DELETE\\s+FROM\\s+(" + IDENT_PATTERN + ")\\s+(.+)$");
+    private static final Pattern ASSIGN_PATTERN =
+            Pattern.compile("(?is)^\\s*(" + IDENT_PATTERN + ")\\s*=\\s*.+$");
 
     private final DbLinkConnectionSource connectionSource;
     private final SqlTicketStore store;
@@ -254,6 +265,402 @@ public class SqlTicketService {
             }
         }
         return targets;
+    }
+
+    /**
+     * 回滚预览（Wave45-B）：对工单中的 UPDATE / DELETE 语句静态生成回滚模板（不执行、不查数据）。
+     * 只读预览，不校验 canOperate（只读角色也可查看）；UPDATE 生成反向 UPDATE（SET 列以 :old_列 占位）
+     * 与前置快照 SELECT，DELETE 生成前置快照 SELECT 与 INSERT 模板；其余语句或解析失败的语句以 note 说明，
+     * 单条解析异常不中断整体预览。
+     */
+    public JSONObject buildRollback(String ticketId) {
+        return buildRollback(ticketId, false);
+    }
+
+    public JSONObject buildRollback(String ticketId, boolean canOperate) {
+        SqlTicket ticket = get(ticketId);
+        JSONObject result = new JSONObject();
+        result.put("ticketId", ticket.getId());
+        result.put("ticketStatus", ticket.getStatus());
+        List<JSONObject> items = new ArrayList<JSONObject>();
+        List<String> statements = splitStatements(ticket.getSqlText());
+        for (int i = 0; i < statements.size(); i++) {
+            items.add(buildRollbackItem(i + 1, statements.get(i)));
+        }
+        result.put("items", items);
+        result.put("generatedAt", now());
+        return result;
+    }
+
+    private static JSONObject buildRollbackItem(int index, String statement) {
+        JSONObject item = new JSONObject();
+        item.put("index", index);
+        item.put("statement", statement);
+        String type = statementType(statement);
+        item.put("type", type);
+        try {
+            if ("UPDATE".equals(type)) {
+                buildUpdateRollback(item, statement);
+            } else if ("DELETE".equals(type)) {
+                buildDeleteRollback(item, statement);
+            } else {
+                item.put("note", skipNote(type));
+            }
+        } catch (Exception e) {
+            item.put("note", "无法解析，人工编写回滚语句（" + safe(e.getMessage()) + "）");
+        }
+        return item;
+    }
+
+    private static void buildUpdateRollback(JSONObject item, String statement) {
+        Matcher matcher = UPDATE_PATTERN.matcher(stripLeadingComments(statement));
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("无法识别 UPDATE 的表名与 SET 子句");
+        }
+        String table = cleanIdentifier(matcher.group(1));
+        String rest = matcher.group(2);
+        int whereIndex = findTopLevelKeyword(rest, "WHERE");
+        if (whereIndex < 0) {
+            throw new IllegalArgumentException("UPDATE 缺少顶层 WHERE 条件，无法定位受影响行");
+        }
+        String setClause = rest.substring(0, whereIndex).trim();
+        String whereClause = rest.substring(whereIndex + 5).trim();
+        List<String> sets = new ArrayList<String>();
+        for (String assignment : splitTopLevel(setClause, ',')) {
+            String column = parseAssignColumn(assignment);
+            sets.add(column + " = :old_" + column);
+        }
+        if (sets.isEmpty()) {
+            throw new IllegalArgumentException("SET 子句为空");
+        }
+        item.put("rollbackSql", "UPDATE " + table + " SET " + String.join(", ", sets)
+                + " WHERE " + whereClause);
+        item.put("snapshotSql", "SELECT * FROM " + table + " WHERE " + whereClause);
+        item.put("note", "模板语句：执行前先用快照语句保存受影响行，再用快照值替换 :old_ 前缀占位符后执行回滚");
+    }
+
+    private static void buildDeleteRollback(JSONObject item, String statement) {
+        Matcher matcher = DELETE_PATTERN.matcher(stripLeadingComments(statement));
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("无法识别 DELETE FROM 的表名");
+        }
+        String table = cleanIdentifier(matcher.group(1));
+        String rest = matcher.group(2);
+        int whereIndex = findTopLevelKeyword(rest, "WHERE");
+        if (whereIndex < 0) {
+            throw new IllegalArgumentException("DELETE 缺少顶层 WHERE 条件，无法定位受影响行");
+        }
+        String whereClause = rest.substring(whereIndex + 5).trim();
+        item.put("rollbackSql", "INSERT INTO " + table + " /* 列清单与值取自快照 */ VALUES (?)");
+        item.put("snapshotSql", "SELECT * FROM " + table + " WHERE " + whereClause);
+        item.put("note", "模板语句：执行前先用快照语句保存受影响行，再按快照列改写 INSERT 的列清单与 VALUES 值");
+    }
+
+    private static String parseAssignColumn(String assignment) {
+        Matcher matcher = ASSIGN_PATTERN.matcher(assignment);
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("无法解析 SET 赋值列：" + assignment.trim());
+        }
+        String column = cleanIdentifier(matcher.group(1));
+        int dot = column.lastIndexOf('.');
+        if (dot >= 0) {
+            column = column.substring(dot + 1).trim();
+        }
+        if (column.isEmpty()) {
+            throw new IllegalArgumentException("无法解析 SET 赋值列：" + assignment.trim());
+        }
+        return column;
+    }
+
+    private static String statementType(String statement) {
+        String s = stripLeadingComments(statement);
+        int i = 0;
+        while (i < s.length() && Character.isLetter(s.charAt(i))) {
+            i++;
+        }
+        return s.substring(0, i).toUpperCase(Locale.ROOT);
+    }
+
+    private static String skipNote(String type) {
+        if (type.isEmpty()) {
+            return "空语句或仅注释，已跳过";
+        }
+        if ("SELECT".equals(type)) {
+            return "SELECT 查询语句不产生数据变更，无需回滚";
+        }
+        if ("INSERT".equals(type)) {
+            return "INSERT 新增语句的回滚需按主键删除，人工编写";
+        }
+        if ("MERGE".equals(type)) {
+            return "MERGE 语句无法静态生成回滚，人工编写";
+        }
+        return type + " 语句无法静态生成回滚，人工编写";
+    }
+
+    private static List<String> splitStatements(String sql) {
+        List<String> statements = new ArrayList<String>();
+        if (sql == null) {
+            return statements;
+        }
+        StringBuilder current = new StringBuilder();
+        char quote = 0;
+        boolean lineComment = false;
+        boolean blockComment = false;
+        for (int i = 0; i < sql.length(); i++) {
+            char c = sql.charAt(i);
+            char next = i + 1 < sql.length() ? sql.charAt(i + 1) : 0;
+            if (lineComment) {
+                current.append(c);
+                if (c == '\n' || c == '\r') {
+                    lineComment = false;
+                }
+                continue;
+            }
+            if (blockComment) {
+                current.append(c);
+                if (c == '*' && next == '/') {
+                    current.append(next);
+                    i++;
+                    blockComment = false;
+                }
+                continue;
+            }
+            if (quote != 0) {
+                current.append(c);
+                if (c == quote) {
+                    if (next == quote) {
+                        current.append(next);
+                        i++;
+                    } else {
+                        quote = 0;
+                    }
+                }
+                continue;
+            }
+            if (c == '-' && next == '-') {
+                lineComment = true;
+                current.append(c);
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                blockComment = true;
+                current.append(c);
+                continue;
+            }
+            if (c == '\'' || c == '"' || c == '`') {
+                quote = c;
+                current.append(c);
+                continue;
+            }
+            if (c == ';') {
+                String trimmed = current.toString().trim();
+                if (!trimmed.isEmpty()) {
+                    statements.add(trimmed);
+                }
+                current.setLength(0);
+                continue;
+            }
+            current.append(c);
+        }
+        String tail = current.toString().trim();
+        if (!tail.isEmpty()) {
+            statements.add(tail);
+        }
+        return statements;
+    }
+
+    private static List<String> splitTopLevel(String text, char separator) {
+        List<String> parts = new ArrayList<String>();
+        if (text == null) {
+            return parts;
+        }
+        StringBuilder current = new StringBuilder();
+        int depth = 0;
+        char quote = 0;
+        boolean lineComment = false;
+        boolean blockComment = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            char next = i + 1 < text.length() ? text.charAt(i + 1) : 0;
+            if (lineComment) {
+                current.append(c);
+                if (c == '\n' || c == '\r') {
+                    lineComment = false;
+                }
+                continue;
+            }
+            if (blockComment) {
+                current.append(c);
+                if (c == '*' && next == '/') {
+                    current.append(next);
+                    i++;
+                    blockComment = false;
+                }
+                continue;
+            }
+            if (quote != 0) {
+                current.append(c);
+                if (c == quote) {
+                    if (next == quote) {
+                        current.append(next);
+                        i++;
+                    } else {
+                        quote = 0;
+                    }
+                }
+                continue;
+            }
+            if (c == '-' && next == '-') {
+                lineComment = true;
+                current.append(c);
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                blockComment = true;
+                current.append(c);
+                continue;
+            }
+            if (c == '\'' || c == '"' || c == '`') {
+                quote = c;
+                current.append(c);
+                continue;
+            }
+            if (c == '(') {
+                depth++;
+                current.append(c);
+                continue;
+            }
+            if (c == ')') {
+                if (depth > 0) {
+                    depth--;
+                }
+                current.append(c);
+                continue;
+            }
+            if (c == separator && depth == 0) {
+                String trimmed = current.toString().trim();
+                if (!trimmed.isEmpty()) {
+                    parts.add(trimmed);
+                }
+                current.setLength(0);
+                continue;
+            }
+            current.append(c);
+        }
+        String tail = current.toString().trim();
+        if (!tail.isEmpty()) {
+            parts.add(tail);
+        }
+        return parts;
+    }
+
+    private static int findTopLevelKeyword(String text, String keyword) {
+        if (text == null) {
+            return -1;
+        }
+        int depth = 0;
+        char quote = 0;
+        boolean lineComment = false;
+        boolean blockComment = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            char next = i + 1 < text.length() ? text.charAt(i + 1) : 0;
+            if (lineComment) {
+                if (c == '\n' || c == '\r') {
+                    lineComment = false;
+                }
+                continue;
+            }
+            if (blockComment) {
+                if (c == '*' && next == '/') {
+                    blockComment = false;
+                    i++;
+                }
+                continue;
+            }
+            if (quote != 0) {
+                if (c == quote) {
+                    if (next == quote) {
+                        i++;
+                    } else {
+                        quote = 0;
+                    }
+                }
+                continue;
+            }
+            if (c == '-' && next == '-') {
+                lineComment = true;
+                i++;
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                blockComment = true;
+                i++;
+                continue;
+            }
+            if (c == '\'' || c == '"' || c == '`') {
+                quote = c;
+                continue;
+            }
+            if (c == '(') {
+                depth++;
+                continue;
+            }
+            if (c == ')') {
+                if (depth > 0) {
+                    depth--;
+                }
+                continue;
+            }
+            if (depth != 0) {
+                continue;
+            }
+            if ((i == 0 || !isWordChar(text.charAt(i - 1)))
+                    && text.regionMatches(true, i, keyword, 0, keyword.length())
+                    && (i + keyword.length() >= text.length()
+                        || !isWordChar(text.charAt(i + keyword.length())))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isWordChar(char c) {
+        return Character.isLetterOrDigit(c) || c == '_' || c == '$';
+    }
+
+    private static String cleanIdentifier(String name) {
+        String s = name == null ? "" : name.trim();
+        if (s.length() >= 2 && s.startsWith("`") && s.endsWith("`")) {
+            return s.substring(1, s.length() - 1).trim();
+        }
+        if (s.length() >= 2 && s.startsWith("[") && s.endsWith("]")) {
+            return s.substring(1, s.length() - 1).trim();
+        }
+        if (s.length() >= 2 && s.startsWith("\"") && s.endsWith("\"")) {
+            return s.substring(1, s.length() - 1).trim();
+        }
+        return s;
+    }
+
+    private static String stripLeadingComments(String statement) {
+        String s = statement == null ? "" : statement.trim();
+        boolean changed = true;
+        while (changed) {
+            changed = false;
+            if (s.startsWith("--")) {
+                int nl = s.indexOf('\n');
+                int cr = s.indexOf('\r');
+                int cut = nl < 0 ? cr : (cr < 0 ? nl : Math.min(nl, cr));
+                s = cut < 0 ? "" : s.substring(cut).trim();
+                changed = true;
+            } else if (s.startsWith("/*")) {
+                int end = s.indexOf("*/", 2);
+                s = end < 0 ? "" : s.substring(end + 2).trim();
+                changed = true;
+            }
+        }
+        return s;
     }
 
     public SqlTicket cancel(String id, String operator, boolean isAdmin, boolean canOperate) {

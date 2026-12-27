@@ -400,3 +400,9 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 对比任务 cron 周期调度（60s 对账）；SQL 方言智能转换（字面量保护+三类规则，实测正确）；差异修复 SQL 生成（UPDATE/INSERT/DELETE 预览导出）。
 - 测试 19 例全绿；/sql-convert 实测 MySQL→Oracle 转换正确；菜单 33 项。
 - 下一步（Wave45）：Text-to-SQL/ChatDBA（接入大模型网关）、SQL 工单回滚（自动化发布与回滚）、结构对比（DDL 差异）、对比抽样模式、SSO 企业集成。
+
+
+## 24. Wave45 交付（2026-12-27 22:00，对标 NineData）：结构对比、回滚预览、资产导出
+
+- 结构对比（DDL 差异预览）、工单回滚语句模板、资产 CSV 导出；菜单 36 项；测试 20 例全绿。
+- 下一步（Wave46）：真 LLM 接入（ChatDBA/Text2SQL 升级）、对比抽样模式、SSO/LDAP 集成、工单执行前自动快照落地。

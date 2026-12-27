@@ -71,6 +71,7 @@
             </div>
             <div class="card-body" style="padding-top:0 !important;">
                 <div id="ticketDetail" class="ticket-detail hidden"></div>
+                <div id="stRollbackBox" class="ticket-detail hidden"></div>
                 <div class="ticket-table-wrap">
                     <table class="table">
                         <thead>
@@ -150,7 +151,7 @@
         var box = byId('ticketDetail');
         if (!box) { return; }
         currentTicket = t || null;
-        if (!t) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+        if (!t) { box.classList.add('hidden'); box.innerHTML = ''; stRollbackClose(); return; }
         var html = '<div class="ticket-detail-head"><div>'
             + '<p class="ticket-detail-title">' + esc(t.title) + '</p>'
             + '<div class="ticket-detail-id">' + esc(t.id) + ' · 提交人 ' + esc(t.submitter || '-') + ' · ' + esc(t.createdAt || '') + '</div>'
@@ -185,6 +186,7 @@
         if (t.status === 'PENDING' || t.status === 'APPROVED' || t.status === 'FAILED') {
             html += '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketCancel()">取消工单</button>';
         }
+        html += '<button type="button" class="btn btn-default btn-sm" onclick="stRollbackPreview(\'' + safeId(t.id) + '\')">回滚预览</button>';
         html += '<button type="button" class="btn btn-default btn-sm" onclick="sqlTicketCloseDetail()">关闭</button></div>';
         box.innerHTML = html;
         box.classList.remove('hidden');
@@ -349,6 +351,56 @@
             renderDetail(response.data);
             window.sqlTicketLoad();
         });
+    };
+
+    window.stRollbackPreview = function (id) {
+        if (!id) { return; }
+        clearError();
+        doPoster('/sql-ticket/rollback-preview', { id: id }, function (response) {
+            if (!response || !response.success) { showError((response && response.message) || '生成回滚预览失败'); return; }
+            renderRollbackPreview(response.data || {});
+        });
+    };
+
+    function renderRollbackPreview(data) {
+        var box = byId('stRollbackBox');
+        if (!box) { return; }
+        var items = data.items || [];
+        var html = '<div class="ticket-detail-head"><div>'
+            + '<p class="ticket-detail-title">回滚预览 · ' + esc(data.ticketId || '-') + '</p>'
+            + '<div class="ticket-detail-id">工单状态 ' + esc(statusText(data.ticketStatus))
+            + ' · 生成于 ' + esc(data.generatedAt || '-') + '</div>'
+            + '</div><span class="badge badge-warning">静态模板</span></div>'
+            + '<p class="ticket-review-note">预览为静态模板（对标 NineData 自动化回滚）：不执行任何 SQL、不查询数据；'
+            + '执行工单前需先用快照语句保存原值，人工填充快照值后再执行回滚。</p>';
+        if (!items.length) {
+            html += '<p class="ticket-review-note">该工单未解析到可回滚语句。</p>';
+        }
+        items.forEach(function (it) {
+            html += '<div class="ticket-audit-box" style="margin-top:8px;">'
+                + '<div class="ticket-detail-id">#' + esc(it.index || '-') + ' · ' + esc(it.type || '-') + '</div>'
+                + '<pre class="ticket-sql">' + esc(it.statement || '') + '</pre>';
+            if (it.rollbackSql) {
+                html += '<div class="ticket-detail-id">回滚语句（模板）</div>'
+                    + '<pre class="ticket-sql">' + esc(it.rollbackSql) + '</pre>';
+            }
+            if (it.snapshotSql) {
+                html += '<div class="ticket-detail-id">前置快照语句</div>'
+                    + '<pre class="ticket-sql">' + esc(it.snapshotSql) + '</pre>';
+            }
+            if (it.note) {
+                html += '<span class="badge badge-info" style="white-space:normal;">' + esc(it.note) + '</span>';
+            }
+            html += '</div>';
+        });
+        html += '<div class="ticket-detail-actions"><button type="button" class="btn btn-default btn-sm" onclick="stRollbackClose()">关闭</button></div>';
+        box.innerHTML = html;
+        box.classList.remove('hidden');
+    }
+
+    window.stRollbackClose = function () {
+        var box = byId('stRollbackBox');
+        if (box) { box.classList.add('hidden'); box.innerHTML = ''; }
     };
 
     var keywordInput = byId('ticketKeyword');

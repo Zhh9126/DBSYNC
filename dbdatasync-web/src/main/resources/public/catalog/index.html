@@ -8,6 +8,9 @@
             <p class="ui-page-desc">数据源、同步任务、对比任务与 ETL 管道资产总览，数据实时聚合。</p>
         </div>
         <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="catExport('all')">
+                <i class="fa fa-download" aria-hidden="true"></i> 导出
+            </button>
             <button type="button" class="btn btn-default" onclick="catRefresh()">
                 <i class="fa fa-refresh" aria-hidden="true"></i> 刷新
             </button>
@@ -78,5 +81,16 @@
         </section>
     </div>
 </div>
+<form id="catExportForm" method="post" style="display:none;">
+    <input type="hidden" name="scope" value="all"/>
+</form>
+<script>
+    function catExport(scope) {
+        var f = document.getElementById('catExportForm');
+        f.scope.value = scope;
+        f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/catalog/export';
+        f.submit();
+    }
+</script>
 <script th:src="@{/js/catalog/catalog.js}"></script>
 </html>
