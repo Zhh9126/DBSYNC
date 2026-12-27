@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page comparefix-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">差异修复</h2>
+            <p class="ui-page-desc">对比差异生成目标端修复 SQL（预览导出，不直接执行）</p>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">生成条件 <span class="panel-sub">读取对比任务差异明细，按主键定位生成修复语句</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="search-bar" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+                    <div>
+                        <label class="form-label" for="cfTaskId">对比任务 ID</label>
+                        <input id="cfTaskId" type="text" class="form-input" style="width:240px;"
+                               placeholder="例如：T1671234567890" spellcheck="false"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="cfStatus">明细状态</label>
+                        <select id="cfStatus" class="form-input" style="width:120px;">
+                            <option value="fail" selected="selected">差异</option>
+                            <option value="all">全部</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="cfLimit">生成数量</label>
+                        <input id="cfLimit" type="number" class="form-input" style="width:100px;"
+                               min="1" max="100" value="20"/>
+                    </div>
+                    <div>
+                        <button type="button" id="cfBuildBtn" class="btn btn-primary" onclick="window.cfBuild()">
+                            <i class="fa fa-wrench" aria-hidden="true"></i> 生成修复 SQL
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">修复语句预览 <span class="panel-sub">仅预览导出，请人工审核后在目标端另行执行</span></h3>
+                <div style="margin-left:auto;">
+                    <button type="button" id="cfCopyAllBtn" class="btn btn-default" onclick="window.cfCopyAll()">
+                        <i class="fa fa-copy" aria-hidden="true"></i> 一键复制全部
+                    </button>
+                </div>
+            </div>
+            <div class="panel-body">
+                <div id="cfSummary" class="stat-strip">
+                    <div class="list-placeholder">等待生成…</div>
+                </div>
+                <div id="cfList">
+                    <div class="list-placeholder">输入对比任务 ID 后点击“生成修复 SQL”查看语句预览</div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/comparefix/compare-fix.js}"></script>
+</html>

@@ -590,6 +590,19 @@ public class EtlPipelineService {
                 record.put("message", runMessage);
                 record.put("results", results);
                 appendHistory(record);
+                // Wave44：单节点重跑失败同样遵循管道级失败通知开关
+                if (STATUS_FAILED.equals(status) && p.getBooleanValue("notifyOnFail")) {
+                    try {
+                        EtlNoticeSender sender = this.noticeSender;
+                        if (sender != null) {
+                            String brief = runMessage.length() > 200 ? runMessage.substring(0, 200) : runMessage;
+                            sender.send("ETL 管道失败：" + p.getString("name"),
+                                    op + " 于 " + startedAt + " 重跑节点失败：" + brief, null);
+                        }
+                    } catch (Exception notifyError) {
+                        logger.warn("ETL pipeline {} rerun notify failed: {}", p.getString("id"), notifyError.getMessage());
+                    }
+                }
                 return p;
             }
         } finally {

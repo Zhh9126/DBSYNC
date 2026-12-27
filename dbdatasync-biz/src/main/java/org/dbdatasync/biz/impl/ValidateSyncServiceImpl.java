@@ -883,6 +883,8 @@ public class ValidateSyncServiceImpl implements ValidateSyncService {
         if (StringUtil.isNotBlank(cron)) {
             task.setCron(cron);
         }
+        // Wave44-A: 周期调度开关(勾选即提交非空值, 取消勾选不提交回退 false)
+        task.setCronEnabled(StringUtil.isNotBlank(params.get("cronEnabled")));
         task.setEnableSync(StringUtil.isNotBlank(params.get("enableSync")));
         task.setEnableReverseScan(StringUtil.isNotBlank(params.get("enableReverseScan")));
         task.setEnableReverseSync(StringUtil.isNotBlank(params.get("enableReverseSync")));

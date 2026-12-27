@@ -99,6 +99,23 @@
                         <label class="form-label">Cron<strong class="text-primary">*</strong></label>
                         <input class="form-control" required name="cron" th:value="${task?.cron}?:'*/30 * * * * ?'" type="text" placeholder="*/30 * * * * ?" />
                     </div>
+                    <div class="form-item">
+                        <label class="form-label">
+                            周期自动对比
+                            <i class="fa fa-question-circle" title="勾选后按周期表达式自动触发一轮数据对比(对标 NineData 自动化周期对比); 取消勾选即停止周期调度"></i>
+                        </label>
+                        <div class="form-control-area">
+                            <label class="form-switch">
+                                <input type="checkbox" name="cronEnabled" value="true" th:checked="${task?.cronEnabled}"/>
+                                <span class="switch-track">
+                                    <span class="switch-option switch-option-on">开</span>
+                                    <span class="switch-option switch-option-off">关</span>
+                                    <span class="switch-thumb"></span>
+                                </span>
+                            </label>
+                            <span class="text-xs text-gray-500 ml-2">勾选后按表达式周期执行对比</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 

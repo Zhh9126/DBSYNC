@@ -155,4 +155,22 @@ public class Wave43NotifyFailTest {
             return null;
         }
     }
+
+    @Test
+    public void rerunNodeFailureAlsoNotifiesWhenEnabled() throws Exception {
+        // Wave44：单节点重跑失败同样触发 notifyOnFail 通知
+        FakeDb db = new FakeDb();
+        EtlPipelineService svc = new EtlPipelineService(db, tmp());
+        RecordingSender sender = new RecordingSender();
+        svc.setNoticeSender(sender);
+        JSONObject p = svc.save(params(null, "rerun-notify", steps(), "true"), true);
+        svc.run(p.getString("id"), "alice", true);
+        db.failOnOpen = true;
+        JSONObject out = svc.rerunNode(p.getString("id"), "s1", "dave", true);
+        assertEquals("FAILED", out.getString("lastRunStatus"));
+        assertEquals(1, sender.calls.size());
+        assertTrue(sender.calls.get(0)[0].contains("失败"));
+        assertTrue(sender.calls.get(0)[1].contains("重跑节点失败"));
+        assertTrue(sender.calls.get(0)[1].contains("dave"));
+    }
 }

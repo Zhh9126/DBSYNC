@@ -62,6 +62,11 @@ public class ValidateSyncTask extends ConfigModel {
     private String cron = "*/30 * * * * ?";
 
     /**
+     * 是否启用周期调度(Wave44-A: cronEnabled 且 cron 非空的任务由 ValidateSyncScheduler 周期触发对比)
+     */
+    private boolean cronEnabled = false;
+
+    /**
      * 校验不一致后是否同步目标库
      */
     private boolean enableSync = false;
@@ -225,6 +230,14 @@ public class ValidateSyncTask extends ConfigModel {
 
     public void setCron(String cron) {
         this.cron = cron;
+    }
+
+    public boolean isCronEnabled() {
+        return cronEnabled;
+    }
+
+    public void setCronEnabled(boolean cronEnabled) {
+        this.cronEnabled = cronEnabled;
     }
 
     public boolean isEnableSync() {

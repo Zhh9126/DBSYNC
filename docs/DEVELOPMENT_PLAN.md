@@ -393,3 +393,10 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - /lineage-graph 图形化血缘（31 菜单）；执行计划索引建议（结构化 indexSuggestions）；管道 notifyOnFail 自动通知。
 - 测试 10 例新增 + 17 例回归全绿；explain 容错路径实测（不可达数据源 executed=false 不抛 500）。
 - 下一步（Wave44）：双向复制冲突策略（引擎接入）、血缘画布交互增强（节点点击查看关联任务）、索引建议结合真实表结构元数据、通知邮件通道配置实测。
+
+
+## 23. Wave44 交付（2026-12-27 21:35，对标 NineData）：周期对比、方言转换、差异修复
+
+- 对比任务 cron 周期调度（60s 对账）；SQL 方言智能转换（字面量保护+三类规则，实测正确）；差异修复 SQL 生成（UPDATE/INSERT/DELETE 预览导出）。
+- 测试 19 例全绿；/sql-convert 实测 MySQL→Oracle 转换正确；菜单 33 项。
+- 下一步（Wave45）：Text-to-SQL/ChatDBA（接入大模型网关）、SQL 工单回滚（自动化发布与回滚）、结构对比（DDL 差异）、对比抽样模式、SSO 企业集成。

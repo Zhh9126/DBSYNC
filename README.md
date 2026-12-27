@@ -1052,3 +1052,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **索引建议**：explain 追加 indexSuggestions（表识别 + 条件/排序列组合，上限 5 列，已有索引降级标注）。
 - **管道失败自动通知**：notifyOnFail 开关，失败经渠道链发送（落盘+邮件尝试），发送失败不影响运行结果。
 - 测试 10 例新增全绿 + 17 例回归通过；explain 容错实测（不可达数据源优雅降级 executed=false）。
+
+
+---
+
+## 60. Wave44：对比周期调度、SQL 方言转换、差异修复（2026-12-27，对标 NineData）
+
+- **对比任务周期调度**（对标自动化周期对比）：任务级 cron+cronEnabled，60 秒对账注册/注销/变更重建。
+- **SQL 方言转换 `/sql-convert`**（对标同构异构转化）：字面量保护，分页/函数/引号规则（MySQL↔PG/Oracle/DM），实测 MySQL→Oracle 输出 `SELECT "name" ... SYSDATE OFFSET 5 ROWS FETCH NEXT 10 ROWS ONLY`。
+- **差异修复 `/compare-fix`**（对标自动生成修复 SQL）：差异明细生成 UPDATE/INSERT/DELETE（值转义、缺主键保护、仅预览）。
+- 测试 19 例全绿；菜单 33 项。

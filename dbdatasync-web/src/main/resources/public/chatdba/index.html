@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page chatdba-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">智能诊断</h2>
+            <p class="ui-page-desc">自然语言查询平台运行状态与 SQL 优化建议。</p>
+        </div>
+    </div>
+
+    <div class="panel-card" style="padding:0;">
+        <div id="cdMessages" style="height:420px; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; background:#fff;">
+        </div>
+        <div style="display:flex; gap:8px; padding:12px 16px; border-top:1px solid #e5e7eb; background:#fff;">
+            <input id="cdInput" type="text" placeholder="例如：当前任务运行情况 / 粘贴 SELECT 语句求优化建议"
+                   style="flex:1; border:1px solid #d1d5db; border-radius:4px; padding:8px 10px; font-size:13px; outline:none;"
+                   onkeydown="if (event.keyCode === 13) { cdAsk(); }"/>
+            <button type="button" onclick="cdAsk()"
+                    style="border:none; border-radius:4px; padding:8px 18px; font-size:13px; cursor:pointer; background:#2563eb; color:#fff;">
+                发送
+            </button>
+        </div>
+    </div>
+</div>
+<script th:src="@{/js/chatdba/chat-dba.js}"></script>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page text2sql-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">语句生成</h2>
+            <p class="ui-page-desc">中文描述生成 SELECT 语句模板（本地规则解析，不依赖数据库元数据）</p>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">描述输入 <span class="panel-sub">支持表名 / 列 / 条件 / 排序 / 条数的中文表述</span></h3>
+            </div>
+            <div class="panel-body">
+                <div style="margin-bottom:10px;">
+                    <span class="panel-sub">示例：</span>
+                    <a href="javascript:void(0);" class="badge badge-info" style="margin-right:6px;"
+                       title="查询 t_order 表中 status 等于 2 的前 10 条数据，按 created_at 倒序"
+                       onclick="window.t2Fill(0)">条件+排序+条数</a>
+                    <a href="javascript:void(0);" class="badge badge-info" style="margin-right:6px;"
+                       title="从 t_user 查询姓名和年龄的数据"
+                       onclick="window.t2Fill(1)">多列识别</a>
+                    <a href="javascript:void(0);" class="badge badge-info"
+                       title="从 t_user 找 name 包含 张 的前 5 条"
+                       onclick="window.t2Fill(2)">模糊匹配</a>
+                </div>
+                <textarea id="t2Input" rows="3" spellcheck="false" class="form-control" style="width:100%;"
+                          placeholder="例如：查询 t_order 表中 status 等于 2 的前 10 条数据，按 created_at 倒序"></textarea>
+                <div style="margin-top:12px;text-align:right;">
+                    <button type="button" class="btn btn-primary" onclick="window.t2Generate()">
+                        <i class="fa fa-magic" aria-hidden="true"></i> 生成 SQL
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card dash-span-12" id="t2Result" style="display:none;">
+            <div class="panel-head">
+                <h3 class="panel-title">生成结果 <span class="panel-sub" id="t2ConfBadge"></span></h3>
+            </div>
+            <div class="panel-body">
+                <pre class="ticket-sql" id="t2Sql"></pre>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr class="text-left">
+                        <th style="width:110px;">要素</th>
+                        <th>识别结果</th>
+                    </tr>
+                    </thead>
+                    <tbody id="t2Factors">
+                    </tbody>
+                </table>
+                <div id="t2Notes" style="margin-top:12px;"></div>
+                <div style="margin-top:12px;">
+                    <button type="button" class="btn btn-default" onclick="doLoader('/sql-console')">
+                        <i class="fa fa-terminal" aria-hidden="true"></i> 去 SQL 终端试运行
+                    </button>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/text2sql/text2-sql.js}"></script>
+</html>

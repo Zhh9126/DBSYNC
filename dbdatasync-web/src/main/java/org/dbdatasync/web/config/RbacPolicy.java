@@ -59,7 +59,9 @@ public class RbacPolicy {
             "/sql-optimize/suggest",
             "/etl-notice/list",
             "/sql-optimize/explain",
-            "/catalog/lineage");
+            "/catalog/lineage",
+            "/chat-dba/ask",
+            "/text2-sql/generate");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

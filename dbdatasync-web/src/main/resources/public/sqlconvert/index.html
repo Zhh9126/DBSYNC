@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page sqlconvert-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">SQL 转换</h2>
+            <p class="ui-page-desc">同构异构方言智能转换（规则引擎）</p>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">SQL 输入 <span class="panel-sub">选择源 / 目标方言（MySQL / PostgreSQL / Oracle / DM），粘贴待转换 SQL</span></h3>
+            </div>
+            <div class="panel-body">
+                <div style="display:flex;gap:16px;margin-bottom:10px;flex-wrap:wrap;">
+                    <div>
+                        <label class="form-label" for="scSource">源方言</label>
+                        <select id="scSource" class="form-input" style="width:220px;">
+                            <option value="MySQL">MySQL</option>
+                            <option value="PostgreSQL">PostgreSQL</option>
+                            <option value="Oracle">Oracle</option>
+                            <option value="DM">DM（达梦）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="scTarget">目标方言</label>
+                        <select id="scTarget" class="form-input" style="width:220px;">
+                            <option value="PostgreSQL">PostgreSQL</option>
+                            <option value="Oracle">Oracle</option>
+                            <option value="DM">DM（达梦）</option>
+                            <option value="MySQL">MySQL</option>
+                        </select>
+                    </div>
+                </div>
+                <textarea id="scSql" rows="10" spellcheck="false" class="form-control"
+                          style="width:100%;font-family:Consolas,Menlo,'Courier New',monospace;font-size:13px;"
+                          placeholder="例如：SELECT `name`, IFNULL(age, 0) FROM `t_user` ORDER BY id LIMIT 10 OFFSET 5"></textarea>
+                <div style="margin-top:12px;text-align:right;">
+                    <button type="button" id="scRun" class="btn btn-primary" onclick="window.scConvert()">
+                        <i class="fa fa-exchange" aria-hidden="true"></i> 转换
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">转换结果 <span class="panel-sub">改动清单 / 转换后 SQL / 人工确认提示</span></h3>
+            </div>
+            <div class="panel-body">
+                <div id="scSummary" class="stat-strip">
+                    <div class="list-placeholder">等待转换…</div>
+                </div>
+                <table id="scChanges" class="table" style="display:none;margin-top:10px;">
+                    <thead>
+                    <tr>
+                        <th>规则</th>
+                        <th>原文</th>
+                        <th>改文</th>
+                        <th>次数</th>
+                    </tr>
+                    </thead>
+                    <tbody id="scChangesBody"></tbody>
+                </table>
+                <div id="scChangesEmpty" class="list-placeholder" style="display:none;">未发生自动改写（语法通用或仅输出提示）</div>
+                <div style="margin-top:14px;">
+                    <label class="form-label">转换后 SQL</label>
+                    <pre id="scResult" class="ticket-sql"
+                         style="margin:4px 0 0;min-height:56px;white-space:pre-wrap;word-break:break-all;">等待转换…</pre>
+                    <button type="button" id="scCopy" class="btn btn-default" style="display:none;margin-top:8px;" onclick="window.scCopy()">
+                        <i class="fa fa-copy" aria-hidden="true"></i> 一键复制
+                    </button>
+                </div>
+                <ul id="scNotes" class="sqlconvert-notes" style="margin:12px 0 0;padding-left:0;list-style:none;"></ul>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/sqlconvert/sql-convert.js}"></script>
+</html>
