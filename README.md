@@ -1110,3 +1110,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **数据归档定时化 `/data-archive`**：`ArchiveScheduleService` 配置持久化（data/archive-schedule.json：enabled/cron/days/keepDays/lastRunAt/lastArchived/lastSummary），5 段 cron 自动补秒与合法性校验，启用时 cron 必填，天数 1-3650 校验，只读角色拒绝；`ArchiveScheduler` 60 秒对账注册/注销/重建（key `data-archive-auto`），cron 触发时按当前天数自动归档并回写最近执行信息；新增 `/data-archive/schedule/get|save` 接口与页面“定时归档”配置卡片。
 - **回滚执行审计接入 `/audit-log`**：`OperationRecorder` 审计来源新增 `ROLLBACK`；`SqlTicketService.rollbackBySnapshot` 的成功/部分失败/连接失败结果写入 data/operation-logs.json（操作者/工单号/成功失败跳过统计/状态）；`AuditQueryService` 支持 `source=ROLLBACK` 过滤，审计页来源下拉与标签新增“回滚执行”。
 - 测试 19 例全绿（定时归档 12 + 回滚审计 7），审计/回滚/归档回归 35 例全绿；菜单保持 38 项。
+
+
+---
+
+## 66. Wave50：归档执行历史、操作审计 CSV 导出（2026-12-28，对标 NineData）
+
+- **操作审计 CSV 导出 `/audit-log/export`**：遵循当前筛选条件（操作者/来源/时间窗），上限 500 条、时间降序，UTF-8 BOM 头、来源与状态中文标签、字段转义，POST 文件下载（RFC5987 中文文件名）；页面新增“导出 CSV”按钮。
+- **数据归档执行历史 `/data-archive/history`**：`ArchiveHistoryService` 记录手动（MANUAL）与定时（SCHEDULED）归档执行（操作者/时间/归档天数/归档条数/保留条数/各目标摘要），data/archive-history.json 保留最近 100 条；页面新增“执行历史”表格，`/data-archive/history` 为只读白名单端点。
+- 测试 10 例全绿（审计导出 5 + 归档历史 5），审计/归档/回滚回归 47 例全绿；菜单保持 38 项。

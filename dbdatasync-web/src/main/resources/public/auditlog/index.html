@@ -10,6 +10,9 @@
             <p class="ui-page-desc">统一查询平台运行与工单操作记录，汇聚 ETL 管道运行历史与 SQL 工单全程留痕。</p>
         </div>
         <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="alExport()" title="按当前筛选条件导出 CSV（最多 500 条）">
+                <i class="fa fa-download" aria-hidden="true"></i> 导出 CSV
+            </button>
             <button type="button" class="btn btn-default" onclick="alQuery()">
                 <i class="fa fa-refresh" aria-hidden="true"></i> 刷新
             </button>
@@ -54,5 +57,11 @@
         </div>
     </section>
 </div>
+<form id="alExportForm" method="post" style="display:none;">
+    <input type="hidden" name="operator" value=""/>
+    <input type="hidden" name="source" value=""/>
+    <input type="hidden" name="beginTime" value=""/>
+    <input type="hidden" name="endTime" value=""/>
+</form>
 <script th:src="@{/js/auditlog/audit-log.js}"></script>
 </html>

@@ -70,7 +70,9 @@ public class RbacPolicy {
             "/slow-sql/governance/list",
             "/slow-sql/governance/status",
             "/data-archive/list",
-            "/data-archive/schedule/get");
+            "/data-archive/schedule/get",
+            "/data-archive/history",
+            "/audit-log/export");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

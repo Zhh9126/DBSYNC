@@ -101,6 +101,20 @@
         });
     };
 
+    /* Wave50-A：按当前筛选条件导出 CSV（隐藏表单 POST，文件下载） */
+    window.alExport = function () {
+        var f = el('alExportForm');
+        if (!f) {
+            return;
+        }
+        f.elements.operator.value = el('alOperator') ? el('alOperator').value.trim() : '';
+        f.elements.source.value = el('alSource') ? el('alSource').value : '';
+        f.elements.beginTime.value = normalizeTime(el('alBegin') ? el('alBegin').value : '');
+        f.elements.endTime.value = normalizeTime(el('alEnd') ? el('alEnd').value : '');
+        f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/audit-log/export';
+        f.submit();
+    };
+
     var operatorInput = el('alOperator');
     if (operatorInput) {
         operatorInput.addEventListener('keydown', function (e) {

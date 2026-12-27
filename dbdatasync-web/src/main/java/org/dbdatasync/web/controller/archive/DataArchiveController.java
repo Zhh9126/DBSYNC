@@ -1,5 +1,7 @@
 package org.dbdatasync.web.controller.archive;
 
+import com.alibaba.fastjson2.JSONObject;
+import org.dbdatasync.biz.archive.ArchiveHistoryService;
 import org.dbdatasync.biz.archive.ArchiveScheduleService;
 import org.dbdatasync.biz.archive.DataArchiveService;
 import org.dbdatasync.biz.vo.RestResult;
@@ -29,7 +31,8 @@ import java.util.Map;
  * {@code POST /data-archive/list} 归档文件列表（mtime 降序）；
  * {@code POST /data-archive/clean} 按 keepDays 清理过期归档文件；
  * {@code POST /data-archive/schedule/get} 定时归档配置查询（Wave49-A 只读端点）；
- * {@code POST /data-archive/schedule/save} 定时归档配置保存（Wave49-A，启用 cron 周期自动归档）。
+ * {@code POST /data-archive/schedule/save} 定时归档配置保存（Wave49-A，启用 cron 周期自动归档）；
+ * {@code POST /data-archive/history} 归档执行历史（Wave50-B 只读端点，最新在前，最多 100 条）。
  * 写操作要求非只读角色（canOperate）。</p>
  *
  * @author DBDataSync
@@ -48,6 +51,9 @@ public class DataArchiveController extends BaseController {
     @Resource
     private ArchiveScheduleService archiveScheduleService;
 
+    @Resource
+    private ArchiveHistoryService archiveHistoryService;
+
     /** 功能页面 */
     @GetMapping({ "", "/index" })
     public String index(ModelMap model) {
@@ -59,7 +65,9 @@ public class DataArchiveController extends BaseController {
     @ResponseBody
     public RestResult run(HttpServletRequest request) {
         try {
-            return RestResult.restSuccess(dataArchiveService.archive(getParams(request), canOperate()));
+            JSONObject result = dataArchiveService.archive(getParams(request), canOperate());
+            archiveHistoryService.record(result, "MANUAL", currentOperator());
+            return RestResult.restSuccess(result);
         } catch (SecurityException e) {
             return RestResult.restFail(e.getMessage(), 403);
         } catch (IllegalArgumentException e) {
@@ -132,6 +140,30 @@ public class DataArchiveController extends BaseController {
             logger.error("data archive schedule save failed", e);
             return RestResult.restFail("定时归档配置保存失败：" + e.getMessage());
         }
+    }
+
+    /** 归档执行历史（Wave50-B：手动与定时归档执行记录，最新在前，最多 100 条） */
+    @PostMapping("/history")
+    @ResponseBody
+    public RestResult history() {
+        try {
+            return RestResult.restSuccess(archiveHistoryService.list());
+        } catch (Exception e) {
+            logger.error("data archive history failed", e);
+            return RestResult.restFail("归档执行历史查询失败：" + e.getMessage());
+        }
+    }
+
+    private String currentOperator() {
+        try {
+            Authentication a = SecurityContextHolder.getContext().getAuthentication();
+            if (a != null && a.isAuthenticated()) {
+                return a.getName();
+            }
+        } catch (Exception ignore) {
+            // fall through
+        }
+        return "unknown";
     }
 
     private boolean canOperate() {

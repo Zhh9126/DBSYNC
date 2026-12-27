@@ -41,6 +41,10 @@ public class ArchiveScheduler {
     @Resource
     private DataArchiveService dataArchiveService;
 
+    /** Wave50-B：归档执行历史（可选注入，未注入时跳过历史记录）。 */
+    @Resource
+    private ArchiveHistoryService archiveHistoryService;
+
     @Resource
     private ScheduledTaskService scheduledTaskService;
 
@@ -111,6 +115,9 @@ public class ArchiveScheduler {
                     params.put("days", String.valueOf(cfg.getIntValue("days")));
                     JSONObject result = dataArchiveService.archive(params, true);
                     archiveScheduleService.recordRun(result);
+                    if (archiveHistoryService != null) {
+                        archiveHistoryService.record(result, "SCHEDULED", "scheduler");
+                    }
                 } catch (Exception e) {
                     logger.warn("Scheduled archive run skipped: {}", e.getMessage());
                 }

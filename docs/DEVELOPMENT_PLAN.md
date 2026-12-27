@@ -437,3 +437,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 回滚执行审计接入：OperationRecorder 审计来源新增 ROLLBACK；SqlTicketService.rollbackBySnapshot 的成功/部分失败/连接打开失败结果写入 data/operation-logs.json（operator=执行人、target=工单号、detail=成功/失败/跳过统计、status=SUCCESS/FAILED），未注入记录器时跳过不影响回滚；AuditQueryService 支持 source=ROLLBACK 过滤，/audit-log 页面来源下拉与标签新增“回滚执行”。
 - 测试 19 例全绿（定时归档 12 + 回滚审计 7），审计/回滚/归档回归 35 例全绿；部署后 /data-archive/schedule/get|save 验证 200（非法 cron 400）、5 段 cron 规范化生效、页面“定时归档”卡片与审计 ROLLBACK 来源正常。
 - 下一步（Wave50）：LLM 真实网关凭据接入实测（本地 mock 端到端验证）、SSO/LDAP 企业集成、归档定时任务执行历史、审计中心 CSV 导出。
+
+
+## 29. Wave50 交付（2026-12-28 01:30，对标 NineData）：归档执行历史、审计 CSV 导出
+
+- 操作审计 CSV 导出 /audit-log/export（加入 RBAC 只读白名单）：AuditQueryService.exportCsv 遵循 query 过滤条件（operator/source/beginTime/endTime），上限 500 条、时间降序，UTF-8 BOM 头，来源/状态中文标签，字段含逗号/引号/换行时双引号包裹并双写引号；AuditLogController 返回 text/csv 附件（RFC5987 中文文件名）；审计页新增“导出 CSV”按钮（隐藏表单 POST 携带当前筛选条件）。
+- 数据归档执行历史：ArchiveHistoryService 记录每次归档执行（trigger=MANUAL/SCHEDULED、operator/at/days/archived/kept/targets）落盘 data/archive-history.json（保留最近 100 条、原子写、损坏容错），/data-archive/run 成功与 ArchiveScheduler 定时触发均写入；新增 /data-archive/history 只读接口（最新在前，加入 RBAC 白名单），页面新增“执行历史”表格。
+- 测试 10 例全绿（审计导出 5 + 归档历史 5），审计/归档/回滚回归 47 例全绿；部署后 /audit-log/export 文件下载与 /data-archive/history 验证 200。
+- 下一步（Wave51）：LLM 网关本地 mock 端到端实测（Bearer/响应解析/超时降级）、SSO/LDAP 企业集成、审计导出时间范围校验与分页、数据追踪（行级变更轨迹）。

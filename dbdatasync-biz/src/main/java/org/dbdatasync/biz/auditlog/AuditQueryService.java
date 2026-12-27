@@ -16,6 +16,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -343,5 +344,94 @@ public class AuditQueryService {
             logger.warn("audit read operation logs failed: {}", e.getMessage());
             return new ArrayList<>();
         }
+    }
+
+    /**
+     * 审计记录 CSV 导出（Wave50-A）：过滤条件与 {@link #query} 一致
+     * （operator/source/beginTime/endTime），导出上限 500 条、时间降序；
+     * UTF-8 BOM 头便于 Excel 直接打开，来源/状态转中文标签，字段含逗号/引号/换行时双引号包裹并双写引号。
+     */
+    public String exportCsv(Map<String, String> params) {
+        Map<String, String> p = new HashMap<String, String>();
+        if (params != null) {
+            p.putAll(params);
+        }
+        p.put("limit", String.valueOf(MAX_LIMIT));
+        List<JSONObject> rows = query(p);
+        StringBuilder sb = new StringBuilder();
+        sb.append('\uFEFF');
+        sb.append("时间,来源,操作者,动作,对象,状态,详情\r\n");
+        for (JSONObject r : rows) {
+            sb.append(csvField(r.getString("time"))).append(',')
+                    .append(csvField(sourceText(r.getString("source")))).append(',')
+                    .append(csvField(r.getString("operator"))).append(',')
+                    .append(csvField(r.getString("action"))).append(',')
+                    .append(csvField(r.getString("targetName"))).append(',')
+                    .append(csvField(statusText(r.getString("status")))).append(',')
+                    .append(csvField(r.getString("detail")))
+                    .append("\r\n");
+        }
+        return sb.toString();
+    }
+
+    private static String sourceText(String source) {
+        if (source == null) {
+            return "";
+        }
+        if (SOURCE_ETL.equalsIgnoreCase(source)) {
+            return "ETL 运行";
+        }
+        if (SOURCE_SQL_TICKET.equalsIgnoreCase(source)) {
+            return "SQL 工单";
+        }
+        if ("LOGIN".equalsIgnoreCase(source)) {
+            return "登录";
+        }
+        if ("CONFIG".equalsIgnoreCase(source)) {
+            return "配置";
+        }
+        if ("CONNECTOR".equalsIgnoreCase(source)) {
+            return "连接器";
+        }
+        if ("ROLLBACK".equalsIgnoreCase(source)) {
+            return "回滚执行";
+        }
+        return source;
+    }
+
+    private static String statusText(String status) {
+        if (status == null) {
+            return "";
+        }
+        if ("SUCCESS".equalsIgnoreCase(status)) {
+            return "成功";
+        }
+        if ("FAILED".equalsIgnoreCase(status)) {
+            return "失败";
+        }
+        if ("PENDING".equalsIgnoreCase(status)) {
+            return "待审批";
+        }
+        if ("APPROVED".equalsIgnoreCase(status)) {
+            return "已通过";
+        }
+        if ("REJECTED".equalsIgnoreCase(status)) {
+            return "已驳回";
+        }
+        if ("EXECUTED".equalsIgnoreCase(status)) {
+            return "已执行";
+        }
+        if ("CANCELLED".equalsIgnoreCase(status)) {
+            return "已取消";
+        }
+        return status;
+    }
+
+    private static String csvField(String value) {
+        String v = value == null ? "" : value;
+        if (v.indexOf(',') >= 0 || v.indexOf('"') >= 0 || v.indexOf('\n') >= 0 || v.indexOf('\r') >= 0) {
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        }
+        return v;
     }
 }

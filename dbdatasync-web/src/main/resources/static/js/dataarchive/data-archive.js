@@ -1,6 +1,7 @@
 /*
- * DBDataSync · 数据归档（Wave48-B；Wave49-A 定时归档）
- * 运行数据按天数归档与清理：run / clean / list / schedule/get / schedule/save，复用主框架 doPoster 与全局样式。
+ * DBDataSync · 数据归档（Wave48-B；Wave49-A 定时归档；Wave50-B 执行历史）
+ * 运行数据按天数归档与清理：run / clean / list / schedule/get / schedule/save / history，
+ * 复用主框架 doPoster 与全局样式。
  */
 (function () {
     'use strict';
@@ -120,6 +121,7 @@
                 renderResult(res.data || {});
                 growl('归档执行完成', 'success');
                 daLoadList();
+                daLoadHistory();
             }
         });
     };
@@ -207,8 +209,61 @@
         });
     };
 
+    /* Wave50-B 执行历史：手动与定时归档执行记录 */
+    function triggerLabel(v) {
+        if (v === 'SCHEDULED') {
+            return '定时';
+        }
+        if (v === 'MANUAL') {
+            return '手动';
+        }
+        return v || '-';
+    }
+
+    function renderHistory(list) {
+        var box = el('daHistory');
+        if (!box) {
+            return;
+        }
+        if (!list || !list.length) {
+            box.innerHTML = '<div class="list-placeholder">暂无执行历史</div>';
+            return;
+        }
+        var html = '<table class="table"><thead><tr>'
+            + '<th style="width:150px;">时间</th><th style="width:70px;">触发</th><th style="width:100px;">操作者</th>'
+            + '<th style="width:80px;">归档天数</th><th style="width:80px;">归档条数</th><th style="width:80px;">保留条数</th><th>目标摘要</th>'
+            + '</tr></thead><tbody>';
+        list.forEach(function (h) {
+            var parts = [];
+            (h.targets || []).forEach(function (t) {
+                parts.push((t.key || '-') + '=' + (t.archived != null ? t.archived : 0));
+            });
+            html += '<tr>'
+                + '<td class="text-tertiary" style="white-space:nowrap;font-size:12px;">' + escapeHtml(h.at || '-') + '</td>'
+                + '<td><span class="badge ' + (h.trigger === 'SCHEDULED' ? 'badge-info' : 'badge-outline') + '">'
+                + escapeHtml(triggerLabel(h.trigger)) + '</span></td>'
+                + '<td>' + escapeHtml(h.operator || '-') + '</td>'
+                + '<td>' + escapeHtml(h.days != null ? h.days : '-') + '</td>'
+                + '<td><span class="badge badge-info">' + escapeHtml(h.archived != null ? h.archived : 0) + '</span></td>'
+                + '<td>' + escapeHtml(h.kept != null ? h.kept : 0) + '</td>'
+                + '<td class="text-tertiary">' + escapeHtml(parts.length ? parts.join(' / ') : '-') + '</td>'
+                + '</tr>';
+        });
+        html += '</tbody></table>';
+        box.innerHTML = html;
+    }
+
+    window.daLoadHistory = function () {
+        doPoster('/data-archive/history', {}, function (res) {
+            if (res && res.success) {
+                renderHistory(res.data || []);
+            }
+        });
+    };
+
     $(function () {
         daLoadList();
         daLoadSchedule();
+        daLoadHistory();
     });
 })();
