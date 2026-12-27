@@ -23,7 +23,7 @@
     function bubble(role, html) {
         var box = el('cdMessages');
         if (!box) {
-            return;
+            return null;
         }
         var row = document.createElement('div');
         row.style.cssText = role === 'user'
@@ -32,6 +32,7 @@
         row.innerHTML = html;
         box.appendChild(row);
         box.scrollTop = box.scrollHeight;
+        return row;
     }
 
     function summarize(data) {
@@ -50,17 +51,8 @@
         return '';
     }
 
-    window.cdAsk = function () {
-        var input = el('cdInput');
-        if (!input) {
-            return;
-        }
-        var question = input.value.replace(/^\s+|\s+$/g, '');
-        if (!question) {
-            return;
-        }
-        input.value = '';
-        bubble('user', esc(question));
+    /* 非流式提问（Wave44/48 原逻辑） */
+    function askByPoster(question) {
         doPoster('/chat-dba/ask', { question: question, history: JSON.stringify(session.slice(-12)) }, function (res) {
             if (res && res.success) {
                 var data = res.data || {};
@@ -79,6 +71,138 @@
                 bubble('bot', esc((res && res.message) || '查询失败，请稍后重试'));
             }
         });
+    }
+
+    /* Wave56-A：流式提问（SSE：/chat-dba/ask-stream，逐段渲染 delta；final 事件走规则答案；失败回退非流式） */
+    function askByStream(question) {
+        var botRow = bubble('bot', '<span style="opacity:.7;">思考中…</span>');
+        var answer = '';
+        var extra = '';
+        var finished = false;
+        var reader = null;
+        var buffer = '';
+        var decoder = new TextDecoder('utf-8');
+
+        function paint() {
+            if (!botRow) {
+                return;
+            }
+            botRow.innerHTML = (esc(answer || '思考中…')) + extra;
+            var box = el('cdMessages');
+            if (box) {
+                box.scrollTop = box.scrollHeight;
+            }
+        }
+
+        function handleEvent(raw) {
+            if (!raw || raw === '[DONE]') {
+                finished = true;
+                return;
+            }
+            var evt;
+            try {
+                evt = JSON.parse(raw);
+            } catch (e) {
+                return;
+            }
+            if (evt.type === 'delta') {
+                answer += evt.content || '';
+                paint();
+            } else if (evt.type === 'done') {
+                if (!answer && evt.full) {
+                    answer = evt.full;
+                }
+                paint();
+            } else if (evt.type === 'final') {
+                var data = evt.data || {};
+                answer = data.answer || '暂无回答';
+                var tip = summarize(data.data);
+                extra = tip ? '<br/><span style="font-size:11px; opacity:.7;">' + esc(tip) + '</span>' : '';
+                if (data.resolved) {
+                    extra += ' <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:8px; background:#e0e7ff; color:#4338ca; font-size:10px; vertical-align:1px;">已关联上文</span>';
+                }
+                paint();
+                session.push({ role: 'user', content: question });
+                session.push({ role: 'assistant', content: answer });
+            } else if (evt.type === 'error') {
+                answer = evt.message || '流式问答失败';
+                paint();
+            }
+        }
+
+        function pump() {
+            if (finished || !reader) {
+                if (!finished && !answer) {
+                    answer = '暂无回答';
+                    paint();
+                }
+                return;
+            }
+            reader.read().then(function (result) {
+                if (result.done) {
+                    if (!finished && !answer) {
+                        answer = '暂无回答';
+                        paint();
+                    }
+                    return;
+                }
+                buffer += decoder.decode(result.value, { stream: true });
+                var idx;
+                while ((idx = buffer.indexOf('\n')) >= 0) {
+                    var line = buffer.slice(0, idx).replace(/\r$/, '');
+                    buffer = buffer.slice(idx + 1);
+                    if (line.indexOf('data:') === 0) {
+                        handleEvent(line.slice(5).trim());
+                    }
+                }
+                pump();
+            }).catch(function (e) {
+                if (!answer) {
+                    answer = '流式问答失败：' + (e && e.message ? e.message : '网络异常');
+                    paint();
+                }
+            });
+        }
+
+        var body = new URLSearchParams();
+        body.append('question', question);
+        body.append('history', JSON.stringify(session.slice(-12)));
+        var streamUrl = (typeof $basePath !== 'undefined' ? $basePath : '') + '/chat-dba/ask-stream';
+        fetch(streamUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body
+        }).then(function (resp) {
+            if (!resp.ok || !resp.body || !resp.body.getReader) {
+                throw new Error('流式接口不可用');
+            }
+            reader = resp.body.getReader();
+            pump();
+        }).catch(function () {
+            if (botRow && botRow.parentNode) {
+                botRow.parentNode.removeChild(botRow);
+            }
+            askByPoster(question);
+        });
+    }
+
+    window.cdAsk = function () {
+        var input = el('cdInput');
+        if (!input) {
+            return;
+        }
+        var question = input.value.replace(/^\s+|\s+$/g, '');
+        if (!question) {
+            return;
+        }
+        input.value = '';
+        bubble('user', esc(question));
+        var streamBox = el('cdStream');
+        if (streamBox && streamBox.checked && typeof fetch === 'function' && typeof TextDecoder !== 'undefined') {
+            askByStream(question);
+            return;
+        }
+        askByPoster(question);
     };
 
     window.cdClear = function () {

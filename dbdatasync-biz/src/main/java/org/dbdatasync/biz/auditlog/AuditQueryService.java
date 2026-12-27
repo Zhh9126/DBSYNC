@@ -61,7 +61,8 @@ public class AuditQueryService {
     }
 
     /**
-     * 统一审计查询：operator 模糊、beginTime/endTime 闭区间（yyyy-MM-dd HH:mm:ss 字符串比较，
+     * 统一审计查询：operator 模糊、action（Wave56-B：动作关键词模糊匹配，忽略大小写，空=全部）、
+     * beginTime/endTime 闭区间（yyyy-MM-dd HH:mm:ss 字符串比较，
      * ETL 按 startedAt、工单按 createdAt）、source（ETL/SQL_TICKET/LOGIN/CONFIG/CONNECTOR/ROLLBACK，空=全部）、
      * status（Wave55-A：SUCCESS/FAILED/PENDING/APPROVED/REJECTED/EXECUTED/CANCELLED 等，忽略大小写精确匹配，空=全部）、
      * limit（默认 100 上限 500）。结果按 time 降序返回。
@@ -76,9 +77,10 @@ public class AuditQueryService {
         return out;
     }
 
-    /** 合并 + 过滤（operator 模糊 / 时间窗闭区间 / 来源 / 状态（Wave55-A））+ 按 time 降序（无条数上限，供 query 截断与导出分页共用）。 */
+    /** 合并 + 过滤（operator 模糊 / action 模糊（Wave56-B）/ 时间窗闭区间 / 来源 / 状态（Wave55-A））+ 按 time 降序（无条数上限，供 query 截断与导出分页共用）。 */
     private List<JSONObject> collect(Map<String, String> p) {
         String operator = trimToNull(p.get("operator"));
+        String action = trimToNull(p.get("action"));
         String beginTime = trimToNull(p.get("beginTime"));
         String endTime = trimToNull(p.get("endTime"));
         String source = trimToNull(p.get("source"));
@@ -98,10 +100,14 @@ public class AuditQueryService {
         }
 
         String opLower = operator == null ? null : operator.toLowerCase();
+        String actLower = action == null ? null : action.toLowerCase();
         String statusUpper = status == null ? null : status.toUpperCase(Locale.ROOT);
         List<JSONObject> out = new ArrayList<>();
         for (JSONObject entry : merged) {
             if (opLower != null && !safe(entry.getString("operator")).toLowerCase().contains(opLower)) {
+                continue;
+            }
+            if (actLower != null && !safe(entry.getString("action")).toLowerCase().contains(actLower)) {
                 continue;
             }
             if (statusUpper != null

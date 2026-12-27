@@ -21,6 +21,10 @@
             <input id="cdInput" type="text" placeholder="例如：当前任务运行情况 / 粘贴 SELECT 语句求优化建议"
                    style="flex:1; border:1px solid #d1d5db; border-radius:4px; padding:8px 10px; font-size:13px; outline:none;"
                    onkeydown="if (event.keyCode === 13) { cdAsk(); }"/>
+            <label title="启用后走 /chat-dba/ask-stream（SSE 逐段输出，LLM 网关可用时流式展示）"
+                   style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:#374151; white-space:nowrap; cursor:pointer;">
+                <input id="cdStream" type="checkbox"/> 流式输出
+            </label>
             <button type="button" onclick="cdAsk()"
                     style="border:none; border-radius:4px; padding:8px 18px; font-size:13px; cursor:pointer; background:#2563eb; color:#fff;">
                 发送

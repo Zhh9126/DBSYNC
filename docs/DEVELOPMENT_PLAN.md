@@ -485,3 +485,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - SSO 账号映射规则配置：SsoConfigService 新增 usernameClaim（仅允许空/preferred_username/name/email/sub，空=自动回退，保存转小写，非法 400）与 stripDomain（布尔），落盘 data/sso-config.json 并在 get 回显；SsoLoginService.pickUsername 优先取配置字段，缺失回退 preferred_username→name→email→sub，stripDomain 时取 @ 之前；SSO 配置页 OIDC 区新增“用户名映射字段”下拉与“去除用户名 @ 域后缀”开关。
 - 测试 8 例全绿（审计状态筛选 3 + SSO 映射规则 5），审计/导出/SSO 回归 39 例全绿（共 47 例）；部署后 /audit-log 页面含状态筛选、/audit-log/query status=FAILED 返回登录失败记录、/audit-log/export?status=FAILED 头与 CSV 正确、/sso-config/save usernameClaim 非法 400 合法 200 并回显。
 - 下一步（Wave56）：数据追踪（行级变更轨迹）、LLM 流式响应（SSE）、审计查询按阶段/动作筛选、SSO 自动开通默认角色策略。
+
+
+## 35. Wave56 交付（2026-12-28 07:10，对标 NineData）：LLM 流式问答、审计动作筛选
+
+- LLM 流式问答：LlmGatewayService.chatStream（stream=true SSE；请求体复用 buildBody 并追加 stream=true、Accept: text/event-stream；逐行解析 data: 负载 choices[0].delta.content 回调 onDelta，跳过空/注释/非法行，[DONE] 结束，无 [DONE] 正常收尾；HTTP 非 2xx / 未启用抛 IllegalStateException）；ChatDbaService.askStream（沿用系统提示词、最近 12 条历史与短问句指代消解）；ChatDbaController 新增 POST /chat-dba/ask-stream（SSE 四类事件 delta/done/final/error + data: [DONE]；LLM 未启用或无增量前失败降级 final 规则答案，已输出后中断发 error；加入 RBAC 只读白名单）；智能诊断页新增“流式输出”复选框（fetch ReadableStream 逐段解析渲染，失败自动回退非流式）。
+- 审计按动作筛选：AuditQueryService.collect 新增 action 过滤（忽略大小写模糊匹配，空=全部，可与 operator/source/status/时间窗组合），query 与 exportPage / exportAll / exportCsv / 异步导出任务统一继承；审计页新增“动作（模糊）”输入框并在查询/同步导出/异步导出/任务摘要携带。
+- 测试 6 例全绿（LLM 流式 4 + 审计动作筛选 2），智能诊断/LLM/审计回归 33 例全绿（共 39 例）；部署后实测：未启用 LLM 时 /chat-dba/ask-stream 返回 final(rule)+[DONE]、空问题返回 error；本地 SSE mock 启用 LLM 后输出 4 段 delta 与 done（full=流式回答：平台运行正常）+[DONE]；审计 action=登录 命中 33 条、action=登录失败 2 条；页面含流式开关与动作输入框。
+- 下一步（Wave57）：数据追踪（行级变更轨迹）、SSO 自动开通默认角色策略、LLM 流式超时/中断降级优化、审计按操作者去重统计。

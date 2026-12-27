@@ -15,6 +15,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.function.Consumer;
 
 /**
  * LLM 网关（Wave46-A）：OpenAI 兼容 chat/completions 风格的调用封装。
@@ -104,6 +105,82 @@ public class LlmGatewayService {
             return extractContent(body);
         } finally {
             conn.disconnect();
+        }
+    }
+
+    /**
+     * 流式问答（Wave56-A）：OpenAI 兼容 stream=true（SSE）。POST 请求体在 chat 结构上追加 stream=true，
+     * 响应逐行读取 {@code data:} 负载，解析 choices[0].delta.content 回调 onDelta；{@code data: [DONE]} 结束。
+     * 未启用或未配置抛 IllegalStateException；HTTP 非 2xx 抛 IllegalStateException（含状态与片段）；
+     * 网络/读超时按 IOException 外抛由调用方降级。增量内容为空的 SSE 行（role/空 delta/心跳）自动跳过。
+     */
+    public void chatStream(String systemPrompt, String userPrompt, Consumer<String> onDelta) throws IOException {
+        Effective cfg = current();
+        if (!cfg.enabled || !notBlank(cfg.apiUrl) || !notBlank(cfg.apiKey) || !notBlank(cfg.model)) {
+            throw new IllegalStateException("LLM 未启用或未配置");
+        }
+        HttpURLConnection conn = (HttpURLConnection) new URL(cfg.apiUrl).openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(cfg.timeoutMillis);
+            conn.setReadTimeout(cfg.timeoutMillis);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Authorization", "Bearer " + cfg.apiKey);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Accept", "text/event-stream");
+            byte[] payload = buildStreamBody(cfg.model, systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(payload.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload);
+            }
+            int status = conn.getResponseCode();
+            if (status < 200 || status >= 300) {
+                String body = readStream(conn.getErrorStream());
+                throw new IllegalStateException("LLM 调用失败 HTTP " + status + "：" + snippet(body));
+            }
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String trimmed = line.trim();
+                    if (trimmed.isEmpty() || !trimmed.startsWith("data:")) {
+                        continue;
+                    }
+                    String data = trimmed.substring(5).trim();
+                    if ("[DONE]".equals(data)) {
+                        break;
+                    }
+                    String delta = extractDelta(data);
+                    if (delta != null && !delta.isEmpty() && onDelta != null) {
+                        onDelta.accept(delta);
+                    }
+                }
+            }
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    /** 流式请求体：复用 buildBody（system+user+temperature=0.2）并追加 stream=true。 */
+    private String buildStreamBody(String model, String systemPrompt, String userPrompt) {
+        JSONObject body = JSON.parseObject(buildBody(model, systemPrompt, userPrompt));
+        body.put("stream", true);
+        return JSON.toJSONString(body);
+    }
+
+    /** 解析单个 SSE 负载：choices[0].delta.content；空/非法/无内容返回 null（跳过不报错）。 */
+    private String extractDelta(String data) {
+        try {
+            JSONObject obj = JSON.parseObject(data);
+            JSONArray choices = obj == null ? null : obj.getJSONArray("choices");
+            if (choices == null || choices.isEmpty()) {
+                return null;
+            }
+            JSONObject choice = choices.getJSONObject(0);
+            JSONObject delta = choice == null ? null : choice.getJSONObject("delta");
+            return delta == null ? null : delta.getString("content");
+        } catch (Exception e) {
+            return null;
         }
     }
 

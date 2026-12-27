@@ -1164,3 +1164,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **审计按状态筛选 `/audit-log`**：`status` 参数（忽略大小写精确匹配，空=全部，可与操作者/来源/时间窗组合）对所有审计查询与导出路径（query / CSV 导出 / 分页导出 / 异步导出任务）统一生效；审计页新增状态下拉并在查询与导出中携带。
 - **SSO 账号映射规则 `/sso-config`**：新增 `usernameClaim`（空 / preferred_username / name / email / sub）与 `stripDomain`（去除用户名 `@` 域后缀）配置项，`SsoLoginService.pickUsername` 优先取配置字段、缺失回退默认顺序；SSO 配置页 OIDC 区新增映射字段下拉与去域后缀开关。
 - 测试 8 例全绿（与回归共 47 例）；部署后验证状态筛选页面/查询/导出与映射配置保存回显。
+
+
+---
+
+## 72. Wave56：LLM 流式问答（SSE）、审计按动作筛选（2026-12-28，对标 NineData）
+
+- **LLM 流式问答 `/chat-dba/ask-stream`**：`LlmGatewayService.chatStream`（OpenAI 兼容 stream=true SSE：逐段 delta 回调、跳过空/非法 SSE 行、`[DONE]` 结束、HTTP 非 2xx 与未启用异常）；`ChatDbaService.askStream` 复用提示词/历史/指代消解；端点输出 SSE `delta / done / final / error` 事件并以 `[DONE]` 收束（LLM 未启用或无增量前失败自动降级规则答案）；智能诊断页新增“流式输出”复选框并逐段渲染，失败回退非流式。
+- **审计按动作筛选 `/audit-log`**：`action` 参数忽略大小写模糊匹配，可与 operator/source/status/时间窗组合，查询与各类导出统一继承；审计页新增“动作（模糊）”输入框。
+- 测试 6 例全绿（LLM 流式 4 + 审计动作筛选 2），回归共 39 例；部署后实测 SSE 流式（未启用降级 final；mock LLM 4 段 delta + done）与动作筛选（登录 33 条、登录失败 2 条）。

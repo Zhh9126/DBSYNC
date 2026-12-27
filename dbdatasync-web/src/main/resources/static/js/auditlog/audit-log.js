@@ -88,6 +88,7 @@
     window.alQuery = function () {
         var params = {
             operator: el('alOperator') ? el('alOperator').value.trim() : '',
+            action: el('alAction') ? el('alAction').value.trim() : '',
             source: el('alSource') ? el('alSource').value : '',
             status: el('alStatus') ? el('alStatus').value : '',
             beginTime: normalizeTime(el('alBegin') ? el('alBegin').value : ''),
@@ -109,6 +110,7 @@
             return;
         }
         f.elements.operator.value = el('alOperator') ? el('alOperator').value.trim() : '';
+        f.elements.action.value = el('alAction') ? el('alAction').value.trim() : '';
         f.elements.source.value = el('alSource') ? el('alSource').value : '';
         f.elements.status.value = el('alStatus') ? el('alStatus').value : '';
         f.elements.beginTime.value = normalizeTime(el('alBegin') ? el('alBegin').value : '');
@@ -124,6 +126,7 @@
     function currentFilterParams() {
         return {
             operator: el('alOperator') ? el('alOperator').value.trim() : '',
+            action: el('alAction') ? el('alAction').value.trim() : '',
             source: el('alSource') ? el('alSource').value : '',
             status: el('alStatus') ? el('alStatus').value : '',
             beginTime: normalizeTime(el('alBegin') ? el('alBegin').value : ''),
@@ -138,6 +141,9 @@
         var parts = [];
         if (p.operator) {
             parts.push('操作者=' + p.operator);
+        }
+        if (p.action) {
+            parts.push('动作=' + p.action);
         }
         if (p.source) {
             parts.push('来源=' + sourceLabel(p.source));

@@ -10,11 +10,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.Resource;
+import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -102,6 +104,24 @@ public class ChatDbaService {
             out.put("answer", fallbackNote + out.getString("answer"));
         }
         return out;
+    }
+
+    /**
+     * 流式入口（Wave56-A）：沿用 ask 的提示词与历史拼接（最近 12 条 + 短问句指代消解），
+     * 通过 LLM 网关的 stream=true SSE 逐段回调 onDelta；未启用抛 IllegalStateException，
+     * 空白问题抛 IllegalArgumentException，网络/读超时按 IOException 外抛（由控制层决定降级或报错）。
+     */
+    public void askStream(String question, List<Map<String, String>> history, Consumer<String> onDelta)
+            throws IOException {
+        if (question == null || question.trim().isEmpty()) {
+            throw new IllegalArgumentException("请输入问题");
+        }
+        if (llmGateway == null || !llmGateway.available()) {
+            throw new IllegalStateException("LLM 未启用或未配置");
+        }
+        List<Map<String, String>> recent = recentHistory(history);
+        String resolvedQuestion = resolveQuestion(question, recent);
+        llmGateway.chatStream(LLM_SYSTEM_PROMPT, llmUserPrompt(resolvedQuestion, recent), onDelta);
     }
 
     /** history 裁剪：null/空安全，超过 12 条只保留最近 12 条（6 轮）。 */

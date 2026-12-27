@@ -24,9 +24,10 @@
 
     <section class="panel-card">
         <div class="panel-head">
-            <h3 class="panel-title">审计记录 <span class="panel-sub">按操作者 / 来源 / 状态 / 时间窗检索</span></h3>
+            <h3 class="panel-title">审计记录 <span class="panel-sub">按操作者 / 动作 / 来源 / 状态 / 时间窗检索</span></h3>
             <div class="ticket-filters">
                 <input id="alOperator" class="form-input" type="search" placeholder="操作者（模糊）" aria-label="按操作者筛选">
+                <input id="alAction" class="form-input" type="search" placeholder="动作（模糊）" aria-label="按动作筛选">
                 <select id="alSource" class="form-input" aria-label="按来源筛选">
                     <option value="">全部来源</option>
                     <option value="LOGIN">登录</option>
@@ -101,6 +102,7 @@
 </div>
 <form id="alExportForm" method="post" style="display:none;">
     <input type="hidden" name="operator" value=""/>
+    <input type="hidden" name="action" value=""/>
     <input type="hidden" name="source" value=""/>
     <input type="hidden" name="status" value=""/>
     <input type="hidden" name="beginTime" value=""/>
