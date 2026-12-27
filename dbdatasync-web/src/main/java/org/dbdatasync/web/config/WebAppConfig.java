@@ -74,6 +74,10 @@ public class WebAppConfig extends WebSecurityConfigurerAdapter implements Authen
     @Resource
     private WebSecurityPolicy webSecurityPolicy;
 
+    /** Wave54-B：LDAP 用户登录绑定（本地密码校验失败后，启用 LDAP 时按目录绑定回退） */
+    @Resource
+    private org.dbdatasync.biz.sso.SsoLdapService ssoLdapService;
+
     /**
      * 是否重置管理员密码
      */
@@ -89,7 +93,21 @@ public class WebAppConfig extends WebSecurityConfigurerAdapter implements Authen
      */
     @Bean
     public AuthenticationFailureHandler loginFailHandler() {
-        return (request, response, e)->write(response, RestResult.restFail(e.getMessage(), 401));
+        return (request, response, e) -> {
+            write(response, RestResult.restFail(e.getMessage(), 401));
+            // Wave54-A：登录失败审计（仅记录尝试用户名与原因，绝不记录密码）
+            try {
+                String attempted = request.getParameter("username");
+                String user = attempted == null || attempted.trim().isEmpty() ? "unknown" : attempted.trim();
+                String reason = e.getMessage() == null ? "登录失败" : e.getMessage();
+                if (reason.length() > 120) {
+                    reason = reason.substring(0, 120);
+                }
+                operationRecorder.record("LOGIN", user, "登录失败", "控制台", reason, "FAILED");
+            } catch (Exception ignore) {
+                // 审计失败不影响登录响应
+            }
+        };
     }
 
     /**
@@ -163,6 +181,8 @@ public class WebAppConfig extends WebSecurityConfigurerAdapter implements Authen
         String username = (String) authentication.getPrincipal();
         // 获取表单用户填写的密码
         String password = (String) authentication.getCredentials();
+        // Wave54-B：保留原始密码用于 LDAP 绑定校验（本地密码哈希校验仍用 SHA1 摘要）
+        String rawPassword = password;
         password = SHA1Util.b64_sha1(password);
 
         UserInfo userInfo = userConfigService.getUserInfo(username);
@@ -190,6 +210,18 @@ public class WebAppConfig extends WebSecurityConfigurerAdapter implements Authen
                 userConfigService.upgradePasswordHash(userInfo.getUsername(), userInfo.getPasswordHash());
             } catch (Exception e) {
                 logger.warn("升级密码哈希失败(下次登录重试):{}", e.getMessage());
+            }
+        }
+        // Wave54-B：本地密码校验未通过时，若单点登录配置启用了 LDAP，且该用户为平台已开通账号，
+        // 则尝试 LDAP 目录绑定校验（用户 DN 搜索 + 用户密码 bind）；成功即为匹配（不写本地密码哈希）。
+        if (!match && ssoLdapService != null) {
+            try {
+                if (ssoLdapService.authenticate(username, rawPassword)) {
+                    match = true;
+                    logger.info("LDAP 登录绑定成功: {}", username);
+                }
+            } catch (Exception e) {
+                logger.warn("LDAP 登录校验异常: {}", e.getMessage());
             }
         }
         if (!match) {

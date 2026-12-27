@@ -469,3 +469,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 登录页新增“企业单点登录”入口（按 /sso/status 显隐）并展示 ssoError 原因；SsoConfigService 增加包内 raw() 供换票取明文密钥（不对外暴露）。
 - 测试 10 例全绿（Wave53 新增 10 + Wave52 回归 17 = 27）；部署后用本地 python mock IdP 实测：/sso/authorize → 302 IdP → 回调 → 302 首页且会话已认证（可调 /sso-config/get），审计出现“单点登录”记录，错误 state 与无效 code 均 302 回登录页并带中文原因；实测后恢复 enabled=false 并清理 mock。
 - 下一步（Wave54）：LDAP 用户登录绑定（本地失败后 LDAP bind 回退）、数据追踪（行级变更轨迹）、LLM 流式响应、SSO 登录失败审计与账号映射规则配置。
+
+
+## 33. Wave54 交付（2026-12-28 04:20，对标 NineData）：LDAP 登录绑定、登录失败审计
+
+- LDAP 用户登录绑定：新增 SsoLdapService（启用条件 enabled && provider=LDAP 且 ldapUrl/ldapBaseDn 非空；服务绑定账号 ldapBindDn/ldapBindPassword，未配置时匿名；在 ldapBaseDn 下按 ldapUserFilter（默认 (uid={0})）搜索用户 DN，再用用户 DN + 密码 simple 绑定验证；空白用户名/密码直接拒绝防匿名绑定；用户名按 RFC 4515 转义防注入；异常/未匹配/绑定失败返回 false）；WebAppConfig.authenticate 本地 BCrypt/SHA1 校验未通过后，若 LDAP 启用且用户为平台已开通账号则尝试 LDAP 绑定，成功即认证通过（不写本地密码哈希、不升级旧哈希）。
+- 登录失败审计：loginFailHandler 写入操作审计（来源 LOGIN、操作者=尝试用户名或 unknown、动作“登录失败”、对象“控制台”、详情=原因截断 120 字、状态 FAILED，不记录密码），与登录成功审计形成完整登录留痕。
+- 测试 6 例全绿（Wave54 新增 6 + Wave52/Wave53 回归 27 = 33）；部署后实测：admin/admin 正常登录 200、错误密码登录 401 且审计新增“登录失败”FAILED 记录、启用 LDAP 指向不可达目录时错误密码仍 401 且正确密码仍本地成功、恢复禁用后正常。
+- 下一步（Wave55）：数据追踪（行级变更轨迹）、LLM 流式响应（SSE）、SSO 账号映射规则配置、审计查询按状态筛选。

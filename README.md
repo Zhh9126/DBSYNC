@@ -1146,3 +1146,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **OIDC 单点登录闭环**：`/sso/status`（匿名，登录页入口判断）、`/sso/authorize`（生成 state 存会话并 302 到 IdP 授权端点）、`/sso/callback`（state 防重放校验 → token 换票 → userInfo 取用户名 → 仅映射平台已开通账号 → 建立 Spring Security 会话 → 首页；失败 302 `/login.html?ssoError=`）；三端点在 WebAppConfig permitAll。
 - 登录页新增“企业单点登录”按钮（按 `/sso/status` 显隐）并展示 `ssoError` 原因；SSO 登录写入操作审计（来源 LOGIN、动作“单点登录”、对象 SSO）。
 - 测试 10 例全绿；部署后用本地 python mock IdP 实测完整闭环（302 跳转、换票表单、Bearer userInfo、会话认证、错误 state/无效 code 回登录页提示），实测后恢复禁用并清理 mock。
+
+
+---
+
+## 70. Wave54：LDAP 用户登录绑定、登录失败审计（2026-12-28，对标 NineData）
+
+- **LDAP 用户登录绑定**：新增 `SsoLdapService`（启用且 provider=LDAP 时：服务绑定账号搜索用户 DN → 用户 DN + 密码 simple 绑定；空白密码拒绝、RFC 4515 转义防注入、失败统一返回 false）；`WebAppConfig.authenticate` 本地密码校验失败后回退 LDAP 绑定（仅限平台已开通账号，不写本地密码哈希）。
+- **登录失败审计**：`loginFailHandler` 写入操作审计（LOGIN / 登录失败 / 控制台 / 原因 / FAILED，不记录密码），与登录成功审计形成完整登录留痕。
+- 测试 6 例全绿（与回归共 33 例）；部署后实测错误密码 401 且审计出现“登录失败”FAILED 记录，本地正确密码登录不受 LDAP 配置影响。
