@@ -1281,3 +1281,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 回答回显模型**：`/chat-dba/ask` 与流式 `done` 事件、`/text2-sql/generate` 的 LLM 路径结果新增 `model` 字段（实际使用的场景模型，规则路径不含）；智能诊断页回答末尾显示“模型：xxx”徽标。
 - **数据追踪跳转联动预填 `/data-tracking`**：点击作业/回滚对象跳转 `/sql-ticket` 后自动填入 `#ticketKeyword` 并调用 `sqlTicketLoad()` 查询，一键定位对应工单。
 - 测试 3 例全绿（与回归共 20 例）；部署后验证回显字段与页面脚本联动。
+
+
+---
+
+## 85. Wave69：LLM 用量统计、审计导出任务活跃期自动轮询（2026-12-28，对标 NineData）
+
+- **LLM 用量统计 `/llm-config/usage`（只读白名单）**：`LlmGatewayService` 进程内累计问答/流式调用次数、成功失败、平均与最大延迟、最近调用时间与错误（`doChat`/`doChatStream` 埋点，前置校验失败不计入）；LLM 配置页新增“LLM 用量”行自动展示。
+- **导出任务活跃期自动轮询**：审计页任务列表存在 PENDING/RUNNING 时每 1.5 秒自动刷新，全部结束即停止。
+- 测试 1 例全绿（与回归共 28 例）；部署后验证用量接口与页面展示。

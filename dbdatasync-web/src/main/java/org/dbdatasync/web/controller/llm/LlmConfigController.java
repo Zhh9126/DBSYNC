@@ -82,6 +82,12 @@ public class LlmConfigController extends BaseController {
         return run(() -> llmGatewayService.probeStream());
     }
 
+    /** LLM 用量统计（Wave69）：累计调用（问答 / 流式）/ 成功失败 / 平均与最大延迟 / 最近调用时间与错误（只读，白名单）。 */
+    @PostMapping("/usage") @ResponseBody
+    public RestResult usage() {
+        return run(() -> LlmGatewayService.usageStats());
+    }
+
     private String brief(Exception e) {
         String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         return msg.length() > MAX_ERROR ? msg.substring(0, MAX_ERROR) : msg;

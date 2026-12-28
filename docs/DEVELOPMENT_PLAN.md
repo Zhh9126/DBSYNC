@@ -591,3 +591,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 数据追踪对象跳转联动预填：链接通过 data-ref 传递对象号；dtJump('SQL_TICKET', ref) 经 doLoader 加载 /sql-ticket 后轮询等待 #ticketKeyword（约 2 秒），自动填入对象号并调用 window.sqlTicketLoad() 触发查询（回退派发 Enter 键），从数据追踪一键定位对应 SQL 工单。
 - 测试 3 例全绿（ChatDBA 回显 chatModel、Text2SQL 回显 text2SqlModel、规则路径无 model），LLM/智能诊断回归 17 例全绿（共 20 例）；部署后 /chat-dba/ask 规则路径无 model、页面脚本含模型徽标与 sqlTicketLoad 联动、启动无 ERROR。
 - 下一步（Wave69）：系统配置项在线查看、数据追踪对 ETL 管道的精确预填（定位到管道并展示运行历史）、导出任务进度轮询、LLM 用量统计（调用次数/延迟）。
+
+
+## 48. Wave69 交付（2026-12-28 16:20，对标 NineData）：LLM 用量统计、导出任务活跃期自动轮询
+
+- LLM 用量统计：LlmGatewayService 新增静态累计统计（Atomic 计数器：chatCalls/streamCalls/successCalls/failedCalls/总延迟/最大延迟/lastCallAt/lastError），doChat 与 doChatStream 成功/失败（IOException 或 RuntimeException）均埋点（未启用/未配置前置校验失败不计入）；usageStats() 返回 9 字段；LlmConfigController 新增 POST /llm-config/usage（只读白名单）；LLM 配置页“当前状态”区新增“LLM 用量”行并随加载自动刷新。
+- 导出任务活跃期自动轮询：审计页 JS 新增 scheduleTaskPoll，任务存在 PENDING/RUNNING 时每 1.5 秒自动刷新，全部结束即停止。
+- 测试 1 例全绿（问答 2 成功 + 1 失败、流式 1 成功 + 1 失败、未启用不计入、计数/延迟/lastCallAt/lastError 与字段齐全），LLM 等回归 27 例全绿（共 28 例）；部署后 /llm-config/usage 200 返回统计字段、页面/JS 含 lcUsage 与 scheduleTaskPoll、启动无 ERROR。
+- 下一步（Wave70）：系统配置项在线查看、数据追踪对 ETL 管道定位预填、LLM 用量按场景/按日拆分统计、导出任务创建进度百分比。

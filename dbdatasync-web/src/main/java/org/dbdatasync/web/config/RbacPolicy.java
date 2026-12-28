@@ -82,7 +82,8 @@ public class RbacPolicy {
             "/chat-dba/ask-stream",
             "/data-tracking/trace",
             "/data-tracking/export",
-            "/sso-config/session-policy");
+            "/sso-config/session-policy",
+            "/llm-config/usage");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

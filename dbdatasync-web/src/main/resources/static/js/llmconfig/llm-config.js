@@ -47,11 +47,45 @@
         }
     }
 
+    /* Wave69：LLM 用量统计展示（累计调用 / 成功失败 / 平均与最大延迟） */
+    function renderUsage(u) {
+        var box = el('lcUsage');
+        if (!box) {
+            return;
+        }
+        if (!u) {
+            box.textContent = '暂无用量数据';
+            return;
+        }
+        var text = '调用 ' + (u.totalCalls != null ? u.totalCalls : 0) + ' 次（问答 ' + (u.chatCalls || 0)
+            + ' / 流式 ' + (u.streamCalls || 0) + '）· 成功 ' + (u.successCalls || 0)
+            + ' · 失败 ' + (u.failedCalls || 0) + ' · 平均 ' + (u.avgLatencyMillis || 0)
+            + ' ms · 最大 ' + (u.maxLatencyMillis || 0) + ' ms';
+        if (u.lastCallAt) {
+            text += ' · 最近 ' + u.lastCallAt;
+        }
+        if (u.lastError) {
+            text += ' · 最近错误：' + String(u.lastError).substring(0, 80);
+        }
+        box.textContent = text;
+    }
+
+    window.lcLoadUsage = function () {
+        doPoster('/llm-config/usage', {}, function (res) {
+            if (res && res.success) {
+                renderUsage(res.data || {});
+            } else {
+                renderUsage(null);
+            }
+        });
+    };
+
     window.lcLoad = function () {
         doPoster('/llm-config/get', {}, function (res) {
             if (res && res.success) {
                 fill(res.data || {});
             }
+            window.lcLoadUsage();
         });
     };
 

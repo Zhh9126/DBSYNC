@@ -281,10 +281,33 @@
         body.innerHTML = html;
     }
 
+    /* Wave69-B：导出任务进行中自动轮询（存在 PENDING/RUNNING 时每 1.5 秒刷新直到全部完成） */
+    var taskPollTimer = null;
+
+    function scheduleTaskPoll(list) {
+        var active = false;
+        (list || []).forEach(function (t) {
+            if (t && (t.status === 'PENDING' || t.status === 'RUNNING')) {
+                active = true;
+            }
+        });
+        if (taskPollTimer) {
+            clearTimeout(taskPollTimer);
+            taskPollTimer = null;
+        }
+        if (active) {
+            taskPollTimer = setTimeout(function () {
+                window.alLoadTasks();
+            }, 1500);
+        }
+    }
+
     window.alLoadTasks = function () {
         doPoster('/audit-log/export-task-list', {}, function (res) {
             if (res && res.success) {
-                renderTasks(res.data || []);
+                var list = res.data || [];
+                renderTasks(list);
+                scheduleTaskPoll(list);
             }
         });
     };

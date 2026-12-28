@@ -15,6 +15,10 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -74,6 +78,65 @@ public class LlmGatewayService {
         return cfg.enabled && notBlank(cfg.apiUrl) && notBlank(cfg.apiKey) && notBlank(cfg.model);
     }
 
+    /* ---------------- Wave69：LLM 用量统计（进程内累计） ---------------- */
+
+    private static final AtomicLong CHAT_CALLS = new AtomicLong();
+    private static final AtomicLong STREAM_CALLS = new AtomicLong();
+    private static final AtomicLong SUCCESS_CALLS = new AtomicLong();
+    private static final AtomicLong FAILED_CALLS = new AtomicLong();
+    private static final AtomicLong TOTAL_LATENCY_MILLIS = new AtomicLong();
+    private static final AtomicLong MAX_LATENCY_MILLIS = new AtomicLong();
+    private static final AtomicReference<String> LAST_CALL_AT = new AtomicReference<String>("");
+    private static final AtomicReference<String> LAST_ERROR = new AtomicReference<String>("");
+
+    /**
+     * Wave69：LLM 用量统计快照（进程内累计，静态以便覆盖所有实例与探针）：
+     * {chatCalls, streamCalls, totalCalls, successCalls, failedCalls,
+     * avgLatencyMillis, maxLatencyMillis, lastCallAt, lastError}。
+     * 仅统计真正发起的 HTTP 调用（未启用/未配置的提前校验失败不计入）。
+     */
+    public static JSONObject usageStats() {
+        long chat = CHAT_CALLS.get();
+        long stream = STREAM_CALLS.get();
+        long total = chat + stream;
+        long totalLatency = TOTAL_LATENCY_MILLIS.get();
+        JSONObject out = new JSONObject();
+        out.put("chatCalls", chat);
+        out.put("streamCalls", stream);
+        out.put("totalCalls", total);
+        out.put("successCalls", SUCCESS_CALLS.get());
+        out.put("failedCalls", FAILED_CALLS.get());
+        out.put("avgLatencyMillis", total > 0 ? totalLatency / total : 0L);
+        out.put("maxLatencyMillis", MAX_LATENCY_MILLIS.get());
+        out.put("lastCallAt", LAST_CALL_AT.get());
+        out.put("lastError", LAST_ERROR.get());
+        return out;
+    }
+
+    private static void recordCall(boolean stream, long startAt, boolean ok, String error) {
+        if (stream) {
+            STREAM_CALLS.incrementAndGet();
+        } else {
+            CHAT_CALLS.incrementAndGet();
+        }
+        if (ok) {
+            SUCCESS_CALLS.incrementAndGet();
+        } else {
+            FAILED_CALLS.incrementAndGet();
+            LAST_ERROR.set(error == null ? "" : error);
+        }
+        long cost = Math.max(0L, System.currentTimeMillis() - startAt);
+        TOTAL_LATENCY_MILLIS.addAndGet(cost);
+        long prev;
+        do {
+            prev = MAX_LATENCY_MILLIS.get();
+            if (cost <= prev) {
+                break;
+            }
+        } while (!MAX_LATENCY_MILLIS.compareAndSet(prev, cost));
+        LAST_CALL_AT.set(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date()));
+    }
+
     /** Wave66：智能诊断（含流式）场景生效模型（chatModel 为空回退主 model）。 */
     public String chatModel() {
         Effective cfg = current();
@@ -119,6 +182,7 @@ public class LlmGatewayService {
 
     private String doChat(Effective cfg, String useModel, String systemPrompt, String userPrompt)
             throws IOException {
+        long startAt = System.currentTimeMillis();
         HttpURLConnection conn = (HttpURLConnection) new URL(cfg.apiUrl).openConnection();
         try {
             conn.setRequestMethod("POST");
@@ -137,7 +201,12 @@ public class LlmGatewayService {
             if (status < 200 || status >= 300) {
                 throw new IllegalStateException("LLM 调用失败 HTTP " + status + "：" + snippet(body));
             }
-            return extractContent(body);
+            String content = extractContent(body);
+            recordCall(false, startAt, true, null);
+            return content;
+        } catch (IOException | RuntimeException e) {
+            recordCall(false, startAt, false, brief(e));
+            throw e;
         } finally {
             conn.disconnect();
         }
@@ -188,6 +257,8 @@ public class LlmGatewayService {
     private void doChatStream(Effective cfg, String useModel, String systemPrompt, String userPrompt,
                               Consumer<String> onDelta, long maxDurationMillis) throws IOException {
         long startAt = System.currentTimeMillis();
+        boolean ok = false;
+        String err = null;
         HttpURLConnection conn = (HttpURLConnection) new URL(cfg.apiUrl).openConnection();
         try {
             conn.setRequestMethod("POST");
@@ -229,7 +300,12 @@ public class LlmGatewayService {
                     }
                 }
             }
+            ok = true;
+        } catch (IOException | RuntimeException e) {
+            err = brief(e);
+            throw e;
         } finally {
+            recordCall(true, startAt, ok, err);
             conn.disconnect();
         }
     }
