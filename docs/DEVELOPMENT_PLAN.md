@@ -827,3 +827,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 已知细节（如实记录）：明细行 failTotal 列显示滞后（15 未随重推自动刷到 0；后端 Meta 已自减、数据层正确）——前端显示刷新列 Wave94 候选。
 - 纯验证轮（无代码改动）：前端重推链路在真成功状态下完整闭环确认；测试资产已清理。
 - 下一步（Wave94）：明细 failTotal 前端随重推实时刷新（重推成功后局部更新行内数字而非整表重查）、分片失败任务自动重跑策略、openGauss/GaussDB 真机实操（视数据源可达性）、DB2/GBase 连接器评估。
+
+
+## 75. Wave94 交付（2026-12-29 07:50，显示一致性）：明细 failTotal 重推自减落点纠正（任务级 + 表级双自减）
+
+- 根因：明细行 failTotal 显示来源是表级 Meta 行 FAIL（明细查询 join dm.TASK_ID=TABLE_GROUP_ID AND IS_TASK_DETAIL=1），而重推删除段 incrementMeta(metaId=任务级) 只减任务级行 FAIL——数据层分裂，重推后明细失败数显示不刷新（Wave91/93 实测持续显示旧值）。
+- 修复：sync 删除段新增 findTableLevelMetaId（pageScanMetas 扫 IS_TASK_DETAIL=1 行命中 TASK_ID=tableGroupId），表级 Meta 行同步 fail(-1)（双自减）；前端已有的 scheduleDetailRefresh → triggerSearch 重查即显示正确值。
+- 真机闭环（H2 源 30 行含 10 行 NULL 失败）：单行重推 failTotal 10→9、failRows 10→9、target 20→21；批量 9 行后 failTotal=0、failRows=0、target=30、SUM=930 精确一致。biz 512 例全量回归全绿；测试资产已清理。
+- 下一步（Wave95）：分片失败任务自动重跑策略、openGauss/GaussDB 真机实操（视数据源可达性）、DB2/GBase 连接器评估、明细页 failTotal 变化时局部动画提示。

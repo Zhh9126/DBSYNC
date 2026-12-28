@@ -278,7 +278,37 @@ public class DataSyncServiceImpl implements DataSyncService {
         }
         // 更新失败数：fail 为库侧增量列，原子自减(同时刷新 updateTime)
         metaProfile.incrementMeta(MetaIncrement.of(metaId).fail(-1L));
+        // Wave94：明细行 failTotal 的显示来源是表级 Meta 行的 FAIL 列（明细查询 join
+        // dm.TASK_ID = TABLE_GROUP_ID AND dm.IS_TASK_DETAIL = 1），此前只减任务级行导致
+        // 重推后明细失败数显示不刷新（后端数据层分裂）——同时自减表级 Meta 行
+        if (StringUtil.isNotBlank(tableGroupId)) {
+            String tableLevelMetaId = findTableLevelMetaId(tableGroupId);
+            if (StringUtil.isNotBlank(tableLevelMetaId) && !StringUtil.equals(tableLevelMetaId, metaId)) {
+                metaProfile.incrementMeta(MetaIncrement.of(tableLevelMetaId).fail(-1L));
+            }
+        }
         return messageId;
+    }
+
+    /**
+     * Wave94：查表级 Meta 行 ID（TASK_ID=tableGroupId 且 IS_TASK_DETAIL=1）。
+     * 表级 Meta 行数 = 表映射数（可控规模），分页扫描每页 500 命中即止。
+     */
+    private String findTableLevelMetaId(String tableGroupId) {
+        final String[] found = new String[]{null};
+        metaProfile.pageScanMetas(1, 500, page -> {
+            if (found[0] != null || page == null) {
+                return;
+            }
+            for (Meta m : page) {
+                if (m != null && tableGroupId != null
+                        && tableGroupId.equals(m.getTaskId() == null ? null : String.valueOf(m.getTaskId()))) {
+                    found[0] = m.getId();
+                    return;
+                }
+            }
+        });
+        return found[0];
     }
 
     @Override

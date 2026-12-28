@@ -1516,3 +1516,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - **Playwright 全链路实测**（Wave88-91 后端闭环后的首次真成功前端回归）：详情页重推按钮 → 弹窗 15 行 → 单行重推行内 15→14 → 一键批量重推 14 行 → 空态；最终 target=45、SUM=2070 精确一致、failRows=0、0 JS 错误。
 - 已知细节：明细 failTotal 显示滞后（后端已自减、数据层正确）——前端局部刷新列 Wave94 候选。纯验证轮（无代码改动）。
+
+
+---
+
+## 110. Wave94：明细 failTotal 重推自减落点纠正（2026-12-29，显示一致性）
+
+- **根因**：明细 failTotal 显示来源是**表级 Meta 行** FAIL（join TABLE_GROUP_ID），重推自减只减**任务级行**——数据层分裂导致显示不刷新。
+- **修复**：sync 删除段查表级 Meta 行（`findTableLevelMetaId`）同步 `fail(-1)` 双自减。
+- **真机闭环**：单行重推 failTotal 10→9；批量 9 行后 failTotal=0、failRows=0、target=30、SUM=930 精确一致——明细失败数随每次重推实时下降。biz 512 例回归全绿。
