@@ -328,6 +328,25 @@
         });
     };
 
+    /* Wave67：批量重试所有失败任务（一次重置为排队中并重新执行） */
+    window.alRetryAllFailed = function () {
+        doPoster('/audit-log/export-task-retry-all', {}, function (res) {
+            if (res && res.success) {
+                var n = (res.data && res.data.retried) || 0;
+                if (typeof bootGrowl === 'function') {
+                    bootGrowl(n > 0 ? ('已重新提交 ' + n + ' 个失败任务') : '没有失败任务需要重试',
+                        n > 0 ? 'success' : 'info');
+                }
+                alLoadTasks();
+                if (n > 0) {
+                    setTimeout(alLoadTasks, 800);
+                }
+            } else if (typeof bootGrowl === 'function') {
+                bootGrowl((res && res.message) || '批量重试失败', 'danger');
+            }
+        });
+    };
+
     /* Wave62-A：清理已结束（成功/失败）导出任务并删除其导出文件（排队中/生成中保留） */
     window.alClearTasks = function () {
         if (typeof window.confirm === 'function'

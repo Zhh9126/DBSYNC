@@ -262,6 +262,51 @@ public class AuditExportTaskService {
         return task;
     }
 
+    /**
+     * 批量重试所有失败任务（Wave67）：把所有 FAILED 状态任务一次性重置为 PENDING（清除上次执行痕迹、
+     * 记录 retriedAt）后按顺序提交单线程执行器，返回本次重试数量；无失败任务返回 0；只读角色抛 SecurityException。
+     */
+    public int retryAllFailed(boolean canOperate) {
+        if (!canOperate) {
+            throw new SecurityException("当前账号为只读角色，无法重试导出任务");
+        }
+        final List<String> ids = new ArrayList<String>();
+        synchronized (lock) {
+            JSONArray arr = loadSafe();
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject task = arr.getJSONObject(i);
+                if (task == null || !"FAILED".equals(task.getString("status"))) {
+                    continue;
+                }
+                task.put("status", "PENDING");
+                task.remove("startedAt");
+                task.remove("finishedAt");
+                task.remove("rows");
+                task.remove("total");
+                task.remove("size");
+                task.remove("note");
+                task.remove("error");
+                task.put("retriedAt", now());
+                String id = task.getString("id");
+                if (id != null && !id.isEmpty()) {
+                    ids.add(id);
+                }
+            }
+            if (!ids.isEmpty()) {
+                trimAndWrite(arr);
+            }
+        }
+        for (final String id : ids) {
+            executor.submit(new Runnable() {
+                @Override
+                public void run() {
+                    execute(id);
+                }
+            });
+        }
+        return ids.size();
+    }
+
     /** 下载任务 CSV（任务须 SUCCESS 且文件存在，否则抛 IllegalArgumentException）。 */
     public byte[] download(String taskId) {
         JSONObject task = get(taskId);

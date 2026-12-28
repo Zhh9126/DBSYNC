@@ -1263,3 +1263,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **场景模型配置 `/llm-config`**：新增 `chatModel`（智能诊断 / 流式）与 `text2SqlModel`（语句生成），留空回退主模型，长度 ≤100 校验；配置页新增对应输入框。
 - **网关路由**：`LlmGatewayService` 新增 `chatModel()` / `text2SqlModel()` 与带 `modelOverride` 的 `chat` / `chatStream` 重载（空或等于主模型时委托原实现保持兼容）；`ChatDbaService` 与 `Text2SqlService` 分别使用场景模型。
 - 测试 3 例全绿（与回归共 29 例）；部署后验证配置回显与清空。
+
+
+---
+
+## 83. Wave67：场景模型探针与展示、审计导出任务批量重试（2026-12-28，对标 NineData）
+
+- **场景模型探针与展示 `/llm-config`**：`probeStream` 使用智能诊断场景模型（`chatModel`，空回退主模型）并返回 `model`；配置页“当前状态”新增“生效模型”行展示主 / 智能诊断 / 语句生成模型值。
+- **导出任务批量重试 `/audit-log/export-task-retry-all`**：所有 FAILED 任务一次重置 PENDING 并按顺序重跑（SUCCESS/RUNNING/PENDING 不受影响，只读角色 403，返回 `{retried}`）；审计页新增“重试全部失败”按钮。
+- 测试 4 例全绿（与回归共 29 例）；部署后验证探针模型与批量重试。

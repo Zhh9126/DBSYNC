@@ -183,6 +183,23 @@ public class AuditLogController extends BaseController {
         }
     }
 
+    /** 批量重试全部失败导出任务（Wave67：只读角色 403；返回 {retried: 数量}）。 */
+    @PostMapping("/export-task-retry-all")
+    @ResponseBody
+    public RestResult exportTaskRetryAll() {
+        try {
+            int retried = auditExportTaskService.retryAllFailed(canOperate());
+            JSONObject out = new JSONObject();
+            out.put("retried", retried);
+            return RestResult.restSuccess(out);
+        } catch (SecurityException e) {
+            return RestResult.restFail(e.getMessage(), 403);
+        } catch (Exception e) {
+            logger.error("audit export task retry-all failed", e);
+            return RestResult.restFail("批量重试导出任务失败：" + e.getMessage());
+        }
+    }
+
     /**
      * 清理已结束的导出任务（Wave62-A）：which=all（默认）/ SUCCESS / FAILED；
      * PENDING/RUNNING 始终保留；只读角色 403，which 非法 400；返回 {removed: 数量}。

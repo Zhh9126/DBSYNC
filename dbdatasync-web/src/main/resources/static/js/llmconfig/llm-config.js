@@ -37,6 +37,14 @@
         var badge = el('lcEngineBadge');
         badge.className = 'badge ' + (llm ? 'badge-success' : 'badge-warning');
         badge.textContent = llm ? 'LLM 网关' : '本地规则引擎';
+        // Wave67：展示主模型与各场景生效模型（场景模型留空回退主模型）
+        var mainModel = data.model || '-';
+        var chatModel = data.chatModel || mainModel;
+        var text2SqlModel = data.text2SqlModel || mainModel;
+        var summary = el('lcModelSummary');
+        if (summary) {
+            summary.textContent = '主 ' + mainModel + ' · 智能诊断 ' + chatModel + ' · 语句生成 ' + text2SqlModel;
+        }
     }
 
     window.lcLoad = function () {
@@ -122,7 +130,7 @@
                     badge.className = 'badge badge-success';
                     badge.textContent = '流式可用 ' + (data.deltas != null ? data.deltas : 0) + ' 段'
                         + (data.latencyMillis != null ? ' · ' + data.latencyMillis + ' ms' : '');
-                    badge.title = '样例：' + String(data.sample || '');
+                    badge.title = '模型：' + String(data.model || '') + '；样例：' + String(data.sample || '');
                 } else {
                     badge.className = 'badge badge-error';
                     badge.textContent = '流式不可用';

@@ -575,3 +575,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - ChatDbaService（ask 与 askStream）改用 chatModel，Text2SqlService 改用 text2SqlModel；LLM 配置页新增“智能诊断模型（chatModel）”“语句生成模型（text2SqlModel）”输入框。
 - 测试 3 例全绿（场景模型保存/回显/超长校验、gateway 路由与回退、流式场景模型与默认主模型），LLM 等回归 26 例全绿（共 29 例）；部署后 /llm-config/save（chatModel=chat-x text2SqlModel=sql-y）回显正确并恢复清空。
 - 下一步（Wave67）：系统配置项在线查看、数据追踪对象精确过滤联动、审计导出任务失败重试队列、场景模型在流式探针/当前状态展示。
+
+
+## 46. Wave67 交付（2026-12-28 14:30，对标 NineData）：场景模型探针与展示、导出任务批量重试
+
+- 场景模型探针与展示：LlmGatewayService.probeStream 改用智能诊断场景模型（chatModel，空回退主模型）发起流式探针并返回 model 字段（实际使用模型）；LLM 配置页“当前状态”区新增“生效模型”行（主 / 智能诊断 / 语句生成），测试流式徽标悬停显示模型与样例。
+- 审计导出任务批量重试：AuditExportTaskService.retryAllFailed(canOperate)（只读 SecurityException；全部 FAILED 重置 PENDING 并清除执行痕迹、记录 retriedAt 后按顺序提交单线程执行器，返回重试数量；SUCCESS/RUNNING/PENDING 不受影响）；AuditLogController 新增 POST /audit-log/export-task-retry-all 返回 {retried}；审计页任务面板新增“重试全部失败”按钮。
+- 测试 4 例全绿（探针 3 + 批量重试 1，含只读与无失败分支），LLM/审计回归 25 例全绿（共 29 例）；部署后 /llm-config/test-stream 返回含 model、/audit-log/export-task-retry-all 构造 FAILED 任务后 retried=1 并重跑 SUCCESS、页面含重试全部失败与生效模型。
+- 下一步（Wave68）：系统配置项在线查看、数据追踪对象精确过滤联动、审计导出任务失败重试的进度追踪、LLM 场景模型在响应中回显 engine/model。

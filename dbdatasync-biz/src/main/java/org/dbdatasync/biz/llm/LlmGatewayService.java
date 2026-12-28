@@ -253,6 +253,9 @@ public class LlmGatewayService {
         final int[] deltas = {0};
         final int[] chars = {0};
         final StringBuilder sample = new StringBuilder();
+        // Wave67：探针使用智能诊断场景模型（chatModel，空回退主模型），验证真实流式路径
+        final String sceneModel = chatModel();
+        out.put("model", sceneModel);
         try {
             long limit = maxDurationMillis <= 0 ? STREAM_PROBE_MAX_DURATION_MILLIS : maxDurationMillis;
             chatStream("你是连通性测试助手，请用非常简短的文字回答。", "请回复 OK", delta -> {
@@ -262,7 +265,7 @@ public class LlmGatewayService {
                     int remain = 200 - sample.length();
                     sample.append(delta.length() > remain ? delta.substring(0, remain) : delta);
                 }
-            }, limit);
+            }, limit, sceneModel);
             out.put("ok", deltas[0] > 0);
             out.put("error", deltas[0] > 0 ? "" : "流式响应未收到任何增量内容（网关可能不支持 stream=true）");
         } catch (Exception e) {
