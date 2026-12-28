@@ -88,6 +88,21 @@ public class LlmConfigController extends BaseController {
         return run(() -> LlmGatewayService.usageStats());
     }
 
+    /**
+     * 重置 LLM 用量统计（Wave70：只读角色 403；清零调用次数 / 延迟 / 按模型分布与最近错误），
+     * 返回重置后的统计。
+     */
+    @PostMapping("/usage/reset") @ResponseBody
+    public RestResult resetUsage() {
+        return run(() -> {
+            if (!canOperate()) {
+                throw new SecurityException("当前账号为只读角色，无法重置 LLM 用量统计");
+            }
+            LlmGatewayService.resetUsageStats();
+            return LlmGatewayService.usageStats();
+        });
+    }
+
     private String brief(Exception e) {
         String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         return msg.length() > MAX_ERROR ? msg.substring(0, MAX_ERROR) : msg;

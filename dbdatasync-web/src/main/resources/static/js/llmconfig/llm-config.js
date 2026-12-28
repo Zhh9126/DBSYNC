@@ -67,6 +67,15 @@
         if (u.lastError) {
             text += ' · 最近错误：' + String(u.lastError).substring(0, 80);
         }
+        // Wave70：按模型维度用量分布（按调用次数降序）
+        var byModel = u.byModel || [];
+        if (byModel.length) {
+            var parts = [];
+            byModel.forEach(function (m) {
+                parts.push(m.model + ' ' + m.calls + ' 次（成功 ' + m.success + ' / 失败 ' + m.failed + '）');
+            });
+            text += ' · 按模型：' + parts.join('、');
+        }
         box.textContent = text;
     }
 
@@ -76,6 +85,24 @@
                 renderUsage(res.data || {});
             } else {
                 renderUsage(null);
+            }
+        });
+    };
+
+    /* Wave70：重置 LLM 用量统计（清零调用次数 / 延迟 / 按模型分布，非只读角色） */
+    window.lcResetUsage = function () {
+        if (typeof window.confirm === 'function'
+            && !window.confirm('确定重置 LLM 用量统计（清零调用次数 / 延迟 / 按模型分布）？')) {
+            return;
+        }
+        doPoster('/llm-config/usage/reset', {}, function (res) {
+            if (res && res.success) {
+                renderUsage(res.data || {});
+                if (typeof bootGrowl === 'function') {
+                    bootGrowl('LLM 用量统计已重置', 'success');
+                }
+            } else if (typeof bootGrowl === 'function') {
+                bootGrowl((res && res.message) || '重置失败', 'danger');
             }
         });
     };

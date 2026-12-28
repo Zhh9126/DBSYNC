@@ -16,7 +16,11 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -88,11 +92,14 @@ public class LlmGatewayService {
     private static final AtomicLong MAX_LATENCY_MILLIS = new AtomicLong();
     private static final AtomicReference<String> LAST_CALL_AT = new AtomicReference<String>("");
     private static final AtomicReference<String> LAST_ERROR = new AtomicReference<String>("");
+    /** Wave70：按模型维度统计（model -> [calls, success, failed]）。 */
+    private static final ConcurrentHashMap<String, long[]> MODEL_CALLS = new ConcurrentHashMap<String, long[]>();
 
     /**
-     * Wave69：LLM 用量统计快照（进程内累计，静态以便覆盖所有实例与探针）：
+     * Wave69/Wave70：LLM 用量统计快照（进程内累计，静态以便覆盖所有实例与探针）：
      * {chatCalls, streamCalls, totalCalls, successCalls, failedCalls,
-     * avgLatencyMillis, maxLatencyMillis, lastCallAt, lastError}。
+     * avgLatencyMillis, maxLatencyMillis, lastCallAt, lastError,
+     * byModel:[{model, calls, success, failed}]（按 calls 降序）}。
      * 仅统计真正发起的 HTTP 调用（未启用/未配置的提前校验失败不计入）。
      */
     public static JSONObject usageStats() {
@@ -110,10 +117,40 @@ public class LlmGatewayService {
         out.put("maxLatencyMillis", MAX_LATENCY_MILLIS.get());
         out.put("lastCallAt", LAST_CALL_AT.get());
         out.put("lastError", LAST_ERROR.get());
+        JSONArray byModel = new JSONArray();
+        synchronized (MODEL_CALLS) {
+            List<Map.Entry<String, long[]>> entries = new ArrayList<Map.Entry<String, long[]>>(
+                    MODEL_CALLS.entrySet());
+            entries.sort((a, b) -> Long.compare(b.getValue()[0], a.getValue()[0]));
+            for (Map.Entry<String, long[]> e : entries) {
+                JSONObject m = new JSONObject();
+                m.put("model", e.getKey());
+                m.put("calls", e.getValue()[0]);
+                m.put("success", e.getValue()[1]);
+                m.put("failed", e.getValue()[2]);
+                byModel.add(m);
+            }
+        }
+        out.put("byModel", byModel);
         return out;
     }
 
-    private static void recordCall(boolean stream, long startAt, boolean ok, String error) {
+    /** Wave70：重置 LLM 用量统计（全部计数器归零并清空按模型分布与最近错误）。 */
+    public static void resetUsageStats() {
+        CHAT_CALLS.set(0);
+        STREAM_CALLS.set(0);
+        SUCCESS_CALLS.set(0);
+        FAILED_CALLS.set(0);
+        TOTAL_LATENCY_MILLIS.set(0);
+        MAX_LATENCY_MILLIS.set(0);
+        LAST_CALL_AT.set("");
+        LAST_ERROR.set("");
+        synchronized (MODEL_CALLS) {
+            MODEL_CALLS.clear();
+        }
+    }
+
+    private static void recordCall(boolean stream, long startAt, boolean ok, String error, String useModel) {
         if (stream) {
             STREAM_CALLS.incrementAndGet();
         } else {
@@ -135,6 +172,20 @@ public class LlmGatewayService {
             }
         } while (!MAX_LATENCY_MILLIS.compareAndSet(prev, cost));
         LAST_CALL_AT.set(new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date()));
+        String modelKey = notBlank(useModel) ? useModel.trim() : "(default)";
+        synchronized (MODEL_CALLS) {
+            long[] stat = MODEL_CALLS.get(modelKey);
+            if (stat == null) {
+                stat = new long[3];
+                MODEL_CALLS.put(modelKey, stat);
+            }
+            stat[0]++;
+            if (ok) {
+                stat[1]++;
+            } else {
+                stat[2]++;
+            }
+        }
     }
 
     /** Wave66：智能诊断（含流式）场景生效模型（chatModel 为空回退主 model）。 */
@@ -202,10 +253,10 @@ public class LlmGatewayService {
                 throw new IllegalStateException("LLM 调用失败 HTTP " + status + "：" + snippet(body));
             }
             String content = extractContent(body);
-            recordCall(false, startAt, true, null);
+            recordCall(false, startAt, true, null, useModel);
             return content;
         } catch (IOException | RuntimeException e) {
-            recordCall(false, startAt, false, brief(e));
+            recordCall(false, startAt, false, brief(e), useModel);
             throw e;
         } finally {
             conn.disconnect();
@@ -305,7 +356,7 @@ public class LlmGatewayService {
             err = brief(e);
             throw e;
         } finally {
-            recordCall(true, startAt, ok, err);
+            recordCall(true, startAt, ok, err, useModel);
             conn.disconnect();
         }
     }

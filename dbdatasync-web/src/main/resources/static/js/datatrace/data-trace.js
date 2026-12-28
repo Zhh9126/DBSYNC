@@ -75,10 +75,13 @@
         body.innerHTML = html;
     }
 
-    /* Wave64-A / Wave68：事件对象关联跳转（工单/回滚 → SQL 工单页并预填关键词查询；ETL → ETL 管道页） */
+    /* Wave64-A / Wave68 / Wave70：事件对象关联跳转
+     * - 工单/回滚 → /sql-ticket 并预填 #ticketKeyword 触发查询；
+     * - ETL → /etl-pipeline 并在管道列表中定位（data-id 或名称包含 ref）后点击选中查看运行历史。 */
     window.dtJump = function (type, ref) {
-        var url = type === 'ETL_PIPELINE' ? '/etl-pipeline' : '/sql-ticket';
-        var keyword = type === 'ETL_PIPELINE' ? '' : String(ref == null ? '' : ref);
+        var isEtl = type === 'ETL_PIPELINE';
+        var url = isEtl ? '/etl-pipeline' : '/sql-ticket';
+        var keyword = String(ref == null ? '' : ref).trim();
         try {
             if (typeof doLoader === 'function') {
                 doLoader(url);
@@ -91,6 +94,39 @@
             return;
         }
         if (!keyword) {
+            return;
+        }
+        if (isEtl) {
+            // Wave70：等待 ETL 管道列表加载，按 data-id 优先、名称文本其次定位管道并点击选中（最多约 2 秒）
+            var lower = keyword.toLowerCase();
+            var etlTries = 0;
+            var etlTimer = setInterval(function () {
+                etlTries++;
+                var items = document.querySelectorAll('#etlList .etl-list-item');
+                if (items && items.length) {
+                    var hit = null;
+                    for (var i = 0; i < items.length; i++) {
+                        var id = String(items[i].getAttribute('data-id') || '').toLowerCase();
+                        var text = String(items[i].textContent || '').toLowerCase();
+                        if (id === lower || text.indexOf(lower) >= 0) {
+                            hit = items[i];
+                            break;
+                        }
+                    }
+                    if (hit) {
+                        clearInterval(etlTimer);
+                        try {
+                            hit.click();
+                        } catch (e) {
+                            // 忽略
+                        }
+                        return;
+                    }
+                }
+                if (etlTries >= 40) {
+                    clearInterval(etlTimer);
+                }
+            }, 50);
             return;
         }
         // Wave68：等待 SQL 工单页片段加载完成，把对象号填入关键词搜索框并触发查询（最多约 2 秒）

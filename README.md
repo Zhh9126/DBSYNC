@@ -1290,3 +1290,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 用量统计 `/llm-config/usage`（只读白名单）**：`LlmGatewayService` 进程内累计问答/流式调用次数、成功失败、平均与最大延迟、最近调用时间与错误（`doChat`/`doChatStream` 埋点，前置校验失败不计入）；LLM 配置页新增“LLM 用量”行自动展示。
 - **导出任务活跃期自动轮询**：审计页任务列表存在 PENDING/RUNNING 时每 1.5 秒自动刷新，全部结束即停止。
 - 测试 1 例全绿（与回归共 28 例）；部署后验证用量接口与页面展示。
+
+
+---
+
+## 86. Wave70：LLM 用量按模型拆分与重置、数据追踪 ETL 对象定位预填（2026-12-28，对标 NineData）
+
+- **LLM 用量按模型拆分与重置 `/llm-config`**：`usageStats()` 新增 `byModel`（model → calls/success/failed，按调用次数降序）；新增 `POST /llm-config/usage/reset`（只读角色 403）清零全部统计；配置页“LLM 用量”行显示按模型分布并新增“重置用量”按钮。
+- **数据追踪 ETL 对象定位预填 `/data-tracking`**：ETL 事件跳转 `/etl-pipeline` 后按 `data-id` 或名称文本匹配管道列表项并点击选中，直接查看对应管道运行历史。
+- 测试 2 例全绿（与回归共 16 例）；部署后验证 byModel 字段与重置接口。

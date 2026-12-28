@@ -599,3 +599,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 导出任务活跃期自动轮询：审计页 JS 新增 scheduleTaskPoll，任务存在 PENDING/RUNNING 时每 1.5 秒自动刷新，全部结束即停止。
 - 测试 1 例全绿（问答 2 成功 + 1 失败、流式 1 成功 + 1 失败、未启用不计入、计数/延迟/lastCallAt/lastError 与字段齐全），LLM 等回归 27 例全绿（共 28 例）；部署后 /llm-config/usage 200 返回统计字段、页面/JS 含 lcUsage 与 scheduleTaskPoll、启动无 ERROR。
 - 下一步（Wave70）：系统配置项在线查看、数据追踪对 ETL 管道定位预填、LLM 用量按场景/按日拆分统计、导出任务创建进度百分比。
+
+
+## 49. Wave70 交付（2026-12-28 17:10，对标 NineData）：LLM 用量按模型拆分与重置、ETL 对象定位预填
+
+- LLM 用量按模型拆分与重置：LlmGatewayService 新增 MODEL_CALLS（model → [calls, success, failed]），recordCall 增加 useModel 在 doChat/doChatStream 埋点；usageStats() 新增 byModel（按 calls 降序）；新增 resetUsageStats() 清零全部计数器/延迟/最近错误/按模型分布；LlmConfigController 新增 POST /llm-config/usage/reset（只读 403，返回重置后统计）；配置页“LLM 用量”行显示“按模型”分布并新增“重置用量”按钮。
+- 数据追踪 ETL 对象定位预填：dtJump('ETL_PIPELINE', ref) 加载 /etl-pipeline 后轮询 #etlList .etl-list-item（约 2 秒），按 data-id 优先、名称文本其次匹配并点击选中查看运行历史。
+- 测试 2 例全绿（按模型分布 4 模型计数与降序、重置清零全部字段与 byModel），LLM 等回归 14 例全绿（共 16 例）；部署后 /llm-config/usage 含 byModel、/llm-config/usage/reset 200 清零后 usage 全 0、页面含重置按钮与按模型展示、data-trace JS 含 etlList 定位、启动无 ERROR。
+- 下一步（Wave71）：系统配置项在线查看、LLM 用量按日统计（近 7 天）、导出任务创建进度百分比、数据追踪导出联动按当前筛选排序。
