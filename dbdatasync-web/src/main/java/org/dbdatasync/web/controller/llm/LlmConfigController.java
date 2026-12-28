@@ -19,6 +19,7 @@ import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
 
 import javax.annotation.Resource;
@@ -94,6 +95,15 @@ public class LlmConfigController extends BaseController {
     @PostMapping("/usage") @ResponseBody
     public RestResult usage() {
         return run(() -> LlmGatewayService.usageStats());
+    }
+
+    /**
+     * LLM 用量按日趋势（Wave75：只读，加入 RBAC 白名单）：最近 days 天（1-30，默认 7）连续日期，
+     * 无数据日期补 0，返回 {days, startDate, endDate, maxCalls, points:[{date, calls, success, failed}]}。
+     */
+    @PostMapping("/usage/trend") @ResponseBody
+    public RestResult usageTrend(@RequestParam(value = "days", required = false, defaultValue = "7") int days) {
+        return run(() -> LlmGatewayService.usageTrend(days));
     }
 
     /**

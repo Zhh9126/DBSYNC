@@ -97,6 +97,58 @@
         box.textContent = text;
     }
 
+    /* Wave75：LLM 用量按日趋势 SVG 折线图（最近 N 天连续日期，无数据日补 0；空数据不画图） */
+    function renderTrend(t) {
+        var box = el('lcUsageTrend');
+        if (!box) {
+            return;
+        }
+        if (!t || !t.points || !t.points.length) {
+            box.innerHTML = '<span class="text-tertiary" style="font-size:11.5px;">暂无趋势数据</span>';
+            return;
+        }
+        var pts = t.points;
+        var max = Number(t.maxCalls || 0);
+        if (max <= 0) {
+            box.innerHTML = '<span class="text-tertiary" style="font-size:11.5px;">近 ' + esc(t.days || pts.length) + ' 天暂无 LLM 调用</span>';
+            return;
+        }
+        var W = 600, H = 130, left = 30, right = 14, top = 12, bottom = 26;
+        var plotW = W - left - right, plotH = H - top - bottom;
+        var n = pts.length;
+        function xAt(i) {
+            return n <= 1 ? left + plotW / 2 : left + plotW * i / (n - 1);
+        }
+        function yAt(v) {
+            return top + plotH - plotH * Number(v || 0) / max;
+        }
+        var line = [], dots = '', labels = '';
+        pts.forEach(function (p, i) {
+            var x = xAt(i), y = yAt(p.calls);
+            line.push(x.toFixed(1) + ',' + y.toFixed(1));
+            dots += '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3" fill="#2f6fed">'
+                + '<title>' + esc(p.date + '：调用 ' + p.calls + ' 次（成功 ' + p.success + ' / 失败 ' + p.failed + '）') + '</title></circle>';
+            if (i === 0 || i === n - 1) {
+                labels += '<text x="' + x.toFixed(1) + '" y="' + (H - 7) + '" text-anchor="' + (i === 0 ? 'start' : 'end') + '" font-size="10" fill="currentColor" opacity="0.75">'
+                    + esc(String(p.date || '').substring(5)) + '</text>';
+            }
+        });
+        box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-width:600px;height:auto;display:block;color:var(--text-tertiary,#94a3b8);" role="img" aria-label="LLM 近 ' + esc(t.days || n) + ' 天调用趋势">'
+            + '<line x1="' + left + '" y1="' + (top + plotH) + '" x2="' + (W - right) + '" y2="' + (top + plotH) + '" stroke="currentColor" stroke-opacity="0.3" stroke-width="1"/>'
+            + '<text x="4" y="' + (top + 4) + '" font-size="10" fill="currentColor" opacity="0.75">' + esc(String(max)) + '</text>'
+            + '<text x="4" y="' + (top + plotH + 4) + '" font-size="10" fill="currentColor" opacity="0.75">0</text>'
+            + '<polyline fill="none" stroke="#2f6fed" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + line.join(' ') + '"/>'
+            + dots + labels
+            + '</svg>';
+    }
+
+    /* Wave75：拉取最近 7 天用量趋势并渲染折线图 */
+    window.lcLoadTrend = function () {
+        doPoster('/llm-config/usage/trend', {days: '7'}, function (res) {
+            renderTrend(res && res.success ? (res.data || null) : null);
+        });
+    };
+
     window.lcLoadUsage = function () {
         doPoster('/llm-config/usage', {}, function (res) {
             if (res && res.success) {
@@ -105,6 +157,7 @@
                 renderUsage(null);
             }
         });
+        window.lcLoadTrend();
     };
 
     /* Wave70：重置 LLM 用量统计（清零调用次数 / 延迟 / 按模型分布，非只读角色） */
@@ -116,6 +169,7 @@
         doPoster('/llm-config/usage/reset', {}, function (res) {
             if (res && res.success) {
                 renderUsage(res.data || {});
+                window.lcLoadTrend();
                 if (typeof bootGrowl === 'function') {
                     bootGrowl('LLM 用量统计已重置', 'success');
                 }

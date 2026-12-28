@@ -17,6 +17,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -172,6 +173,50 @@ public class LlmGatewayService {
             }
         }
         out.put("byScene", byScene);
+        return out;
+    }
+
+    /**
+     * Wave75：LLM 用量按日趋势（最近 days 天连续日期序列，无数据日期补 0；days 仅支持 1-30，非法抛
+     * IllegalArgumentException）。返回 {days, startDate, endDate, maxCalls, points:[{date, calls, success, failed}]}，
+     * points 按日期升序（最早在前，今天在最后），供前端折线图与趋势导出使用。
+     */
+    public static JSONObject usageTrend(int days) {
+        if (days < 1 || days > 30) {
+            throw new IllegalArgumentException("days 仅支持 1-30");
+        }
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd");
+        Calendar cal = Calendar.getInstance();
+        cal.set(Calendar.HOUR_OF_DAY, 0);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+        cal.add(Calendar.DAY_OF_MONTH, -(days - 1));
+        JSONObject out = new JSONObject();
+        out.put("days", days);
+        JSONArray points = new JSONArray();
+        long maxCalls = 0L;
+        synchronized (DAILY_CALLS) {
+            for (int i = 0; i < days; i++) {
+                String date = fmt.format(cal.getTime());
+                long[] stat = DAILY_CALLS.get(date);
+                long calls = stat == null ? 0L : stat[0];
+                JSONObject p = new JSONObject();
+                p.put("date", date);
+                p.put("calls", calls);
+                p.put("success", stat == null ? 0L : stat[1]);
+                p.put("failed", stat == null ? 0L : stat[2]);
+                points.add(p);
+                if (calls > maxCalls) {
+                    maxCalls = calls;
+                }
+                cal.add(Calendar.DAY_OF_MONTH, 1);
+            }
+        }
+        out.put("startDate", points.getJSONObject(0).getString("date"));
+        out.put("endDate", points.getJSONObject(days - 1).getString("date"));
+        out.put("maxCalls", maxCalls);
+        out.put("points", points);
         return out;
     }
 

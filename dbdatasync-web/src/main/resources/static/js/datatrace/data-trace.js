@@ -160,6 +160,7 @@
             limit: el('dtLimit') ? el('dtLimit').value : '100'
         };
         saveOrder();
+        saveFilter();
         doPoster('/data-tracking/trace', params, function (res) {
             if (res && res.success) {
                 render(res.data || {});
@@ -185,6 +186,7 @@
         }
         f.elements.limit.value = '300';
         saveOrder();
+        saveFilter();
         f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/data-tracking/export';
         f.submit();
     };
@@ -215,6 +217,56 @@
         }
     }
 
+    /* Wave75：筛选条件记忆（localStorage dbsync_dt_filter，刷新/重进页面恢复关键词 / 来源 / 最大条数） */
+    var FILTER_KEY = 'dbsync_dt_filter';
+    var VALID_SOURCES = ['', 'TICKET', 'ROLLBACK', 'ETL'];
+
+    function applySavedFilter() {
+        try {
+            var raw = window.localStorage ? window.localStorage.getItem(FILTER_KEY) : null;
+            if (!raw) {
+                return;
+            }
+            var saved = JSON.parse(raw);
+            if (!saved || typeof saved !== 'object') {
+                return;
+            }
+            var kw = el('dtKeyword');
+            if (kw && typeof saved.keyword === 'string') {
+                kw.value = saved.keyword.substring(0, 200);
+            }
+            var src = el('dtSource');
+            if (src && typeof saved.source === 'string' && VALID_SOURCES.indexOf(saved.source) >= 0) {
+                src.value = saved.source;
+            }
+            var lim = el('dtLimit');
+            if (lim && saved.limit != null && saved.limit !== '') {
+                var n = parseInt(saved.limit, 10);
+                if (!isNaN(n) && n >= 1 && n <= 300) {
+                    lim.value = String(n);
+                }
+            }
+        } catch (e) {
+            // 忽略隐私模式 / JSON 损坏等异常
+        }
+    }
+
+    function saveFilter() {
+        try {
+            if (!window.localStorage) {
+                return;
+            }
+            var data = {
+                keyword: el('dtKeyword') ? el('dtKeyword').value.trim() : '',
+                source: el('dtSource') ? el('dtSource').value : '',
+                limit: el('dtLimit') ? el('dtLimit').value : ''
+            };
+            window.localStorage.setItem(FILTER_KEY, JSON.stringify(data));
+        } catch (e) {
+            // 忽略
+        }
+    }
+
     var input = el('dtKeyword');
     if (input) {
         input.addEventListener('keydown', function (e) {
@@ -226,6 +278,7 @@
     }
     function initTrace() {
         applySavedOrder();
+        applySavedFilter();
         var orderSel = el('dtOrder');
         if (orderSel) {
             orderSel.addEventListener('change', saveOrder);

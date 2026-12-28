@@ -639,3 +639,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 审计导出任务进度百分比：AuditExportTaskService 新增 progress 字段与常量 PROGRESS_CREATED=0 / PROGRESS_RUNNING=30 / PROGRESS_GENERATED=80 / PROGRESS_DONE=100，create / retry / retryAllFailed 重置为 0，execute 按阶段推进（失败归零）；list() / get() 对旧任务缺 progress 按状态推导（SUCCESS→100、RUNNING→50、其余 0）；审计页任务状态列旁显示进度百分比（xx%）。
 - 测试 7 例全绿（RuntimeInfo 3 + 导出进度 4），相邻回归 11 例全绿（共 18 例）；部署后实测 /system/runtime-info 200 返回 runtime 与 items、敏感项掩码 ******、/system 页面含运行参数卡片、audit-log.js 含 al-task-progress 与 progress、任务含 progress 字段、启动无 ERROR。
 - 下一步（Wave75）：LLM 用量趋势导出（按日折线数据 SVG）、数据追踪筛选条件记忆、审计导出任务进度刷新轮询提示、系统配置运行参数关键字过滤。
+
+
+## 54. Wave75 交付（2026-12-28 17:20，对标 NineData）：LLM 用量按日趋势与 SVG 折线图、数据追踪筛选条件记忆
+
+- LLM 用量按日趋势：LlmGatewayService 新增 usageTrend(days)（days 仅支持 1-30，非法抛 IllegalArgumentException），以 DAILY_CALLS 生成最近 days 天连续日期序列（无数据日补 0、日期升序、今天在最后），返回 {days, startDate, endDate, maxCalls, points:[{date, calls, success, failed}]}；LlmConfigController 新增 POST /llm-config/usage/trend（days 默认 7，只读，加入 RBAC 白名单）；AI 配置页用量行下方新增内联 SVG 折线图（近 7 天，圆点悬停显示当日明细，无数据提示“近 N 天暂无 LLM 调用”，重置用量后自动刷新）。
+- 数据追踪筛选条件记忆：data-trace.js 在查询与导出时把关键词 / 来源 / 最大条数写入 localStorage（dbsync_dt_filter，JSON），页面加载自动回填并查询（来源白名单空 / TICKET / ROLLBACK / ETL，条数 1-300，关键词截断 200 字，异常静默忽略）。
+- 测试 3 例全绿（空趋势连续日期补 0 与起止日期、真实调用计入今天 + 历史日期命中 + 窗口外不计入 + 与 byDay 一致、days 0/31/-5 校验与 1 天 / 30 天序列升序），LLM 等回归 19 例全绿（共 22 例）；部署后实测 /llm-config/usage/trend 默认 7 点、days=3 为 3 点、days=0 与 days=31 返回 400、页面/JS 含 lcUsageTrend 与 lcLoadTrend、data-trace.js 含 dbsync_dt_filter 与 applySavedFilter、启动无 ERROR。
+- 下一步（Wave76）：审计导出任务进度刷新轮询提示、系统配置运行参数关键字过滤、LLM 用量趋势区间切换（7/14/30 天）、数据追踪快捷筛选收藏。

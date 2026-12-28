@@ -84,7 +84,8 @@ public class RbacPolicy {
             "/data-tracking/export",
             "/sso-config/session-policy",
             "/llm-config/usage",
-            "/llm-config/usage/export");
+            "/llm-config/usage/export",
+            "/llm-config/usage/trend");
 
     private final WebSecurityPolicy webSecurityPolicy;
 
