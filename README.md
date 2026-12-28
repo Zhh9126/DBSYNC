@@ -1508,3 +1508,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - **矩阵纠正**：Wave78 矩阵将 Redis 标记「暂仅支持目标写入」过时——Wave32 已实现源端全量读取（SCAN 分页 + redis_kv 半结构化表抽象）。矩阵更新 `source=true / fullSync=true`（note 说明 SCAN 分页、无断点游标），Wave78 测试断言同步。
 - 部署验证：`/connector/capability` Redis 项返回 source/target/fullSync=true；24 库型矩阵与 SPI 一致。真机 Redis→H2 回归受环境限制（无 Redis、EPEL 403）留待环境可达。Wave78 测试 2 例全绿。
+
+
+---
+
+## 109. Wave93：重推场景前端完整联动回归（2026-12-29，真成功闭环验证）
+
+- **Playwright 全链路实测**（Wave88-91 后端闭环后的首次真成功前端回归）：详情页重推按钮 → 弹窗 15 行 → 单行重推行内 15→14 → 一键批量重推 14 行 → 空态；最终 target=45、SUM=2070 精确一致、failRows=0、0 JS 错误。
+- 已知细节：明细 failTotal 显示滞后（后端已自减、数据层正确）——前端局部刷新列 Wave94 候选。纯验证轮（无代码改动）。
