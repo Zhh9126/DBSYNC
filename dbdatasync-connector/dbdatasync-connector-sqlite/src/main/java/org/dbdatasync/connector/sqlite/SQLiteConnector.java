@@ -77,6 +77,34 @@ public final class SQLiteConnector extends AbstractDatabaseConnector {
         return tables;
     }
 
+    /**
+     * Wave85：xerial SQLite JDBC 的 getColumns 对不存在的表抛「Table not found」异常
+     *（其它驱动返回空结果集）；目标表缺失是整库迁移的正常场景（targetMissing → 自动建表）——
+     * 覆写为捕获该异常并返回空列 MetaInfo，与其它驱动行为对齐。
+     */
+    @Override
+    public java.util.List<org.dbdatasync.sdk.model.MetaInfo> getMetaInfo(
+            DatabaseConnectorInstance connectorInstance, ConnectorServiceContext context) {
+        try {
+            return super.getMetaInfo(connectorInstance, context);
+        } catch (Exception e) {
+            if (String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.ROOT).contains("table not found")) {
+                java.util.List<org.dbdatasync.sdk.model.MetaInfo> metas = new java.util.ArrayList<>();
+                if (context != null && context.getTablePatterns() != null) {
+                    for (Table table : context.getTablePatterns()) {
+                        org.dbdatasync.sdk.model.MetaInfo metaInfo = new org.dbdatasync.sdk.model.MetaInfo();
+                        metaInfo.setTable(table.getName());
+                        metaInfo.setTableType(TableTypeEnum.TABLE.getCode());
+                        metaInfo.setColumn(new java.util.ArrayList<>());
+                        metas.add(metaInfo);
+                    }
+                }
+                return metas;
+            }
+            throw e;
+        }
+    }
+
     @Override
     public String buildJdbcUrl(DatabaseConfig config, String database) {
         // jdbc:sqlite:C:/Users/example.db

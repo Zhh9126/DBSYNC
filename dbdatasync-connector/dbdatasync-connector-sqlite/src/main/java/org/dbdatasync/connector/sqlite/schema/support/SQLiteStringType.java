@@ -32,7 +32,10 @@ public final class SQLiteStringType extends StringType {
         DATE("DATE"),
         TIME("TIME"),
         DATETIME("DATETIME"),
-        TIMESTAMP("TIMESTAMP");
+        TIMESTAMP("TIMESTAMP"),
+        // Wave85：SQL 标准变体与 H2/PG 常用名（跨库迁移目标侧值转换兼容）
+        CHARACTER_VARYING("CHARACTER VARYING"),
+        CHARACTER("CHARACTER");
 
         private final String value;
 

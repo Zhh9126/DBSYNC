@@ -179,7 +179,9 @@ public final class H2Connector extends AbstractDatabaseConnector {
                     sb.append(", ");
                 }
                 String name = String.valueOf(col.get("COLUMN_NAME"));
-                String type = String.valueOf(col.get("TYPE_NAME")).toUpperCase(java.util.Locale.ROOT);
+                // Wave85：H2 的 DATA_TYPE 返回 SQL 标准名（CHARACTER VARYING 等），
+                // 归一为跨库通用名（VARCHAR），保证任何目标库（SQLite/MySQL 等）类型可识别
+                String type = normalizeH2TypeName(String.valueOf(col.get("TYPE_NAME")));
                 sb.append(name).append(' ').append(type);
                 Object charLen = col.get("CHARACTER_MAXIMUM_LENGTH");
                 if (charLen != null && ((Number) charLen).longValue() > 0
@@ -215,7 +217,35 @@ public final class H2Connector extends AbstractDatabaseConnector {
     }
 
     /**
-     * Wave80：H2 覆盖结构时删除目标表（IF EXISTS 容忍表不存在，配合自动重建）。
+     * Wave85：H2 源 DDL 类型名归一（SQL 标准名 → 跨库通用名）——
+     * CHARACTER VARYING/CHAR VARYING→VARCHAR、CHARACTER→CHAR、DOUBLE PRECISION→DOUBLE、
+     * TIMESTAMP/TIME WITH TIME ZONE→TIMESTAMP/TIME（MySQL/SQLite 等方言不认识标准名）。
+     */
+    static String normalizeH2TypeName(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "VARCHAR";
+        }
+        String t = raw.trim().toUpperCase(java.util.Locale.ROOT);
+        if ("CHARACTER VARYING".equals(t) || "CHAR VARYING".equals(t)) {
+            return "VARCHAR";
+        }
+        if ("CHARACTER".equals(t)) {
+            return "CHAR";
+        }
+        if ("DOUBLE PRECISION".equals(t)) {
+            return "DOUBLE";
+        }
+        if ("TIMESTAMP WITH TIME ZONE".equals(t)) {
+            return "TIMESTAMP";
+        }
+        if ("TIME WITH TIME ZONE".equals(t)) {
+            return "TIME";
+        }
+        return t;
+    }
+
+    /**
+     * Wave85：H2 覆盖结构时删除目标表（IF EXISTS 容忍表不存在，配合自动重建）。
      */
     @Override
     public String buildDropTableSql(DatabaseConnectorInstance targetInstance, String tableName) {

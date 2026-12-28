@@ -741,3 +741,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 真机实测 SQLite 文件源（500 行）→ H2 目标整库迁移：4 分片值域均分并发读、任务完成、COUNT=500、SUM=876,750 与源精确一致、抽样行正确。
 - 测试：sqlite 方言新增 4 例全绿；biz 全量 512 例 + parser 全量 65 例全绿（共 581 例，sdk 通用改动零破坏）；测试资产已清理。
 - 下一步（Wave85）：失败明细重推入口与分片失败联动提示、分片进度自动轮询（任务运行中详情页定时刷新）、SQLite 目标方向真机实测（H2→SQLite 覆盖写）、Redis 源端读取能力评估（矩阵已知限制）。
+
+
+## 66. Wave85 交付（2026-12-28 22:50，SQLite 双向闭环）：H2→SQLite 反向真机实测与跨库类型归一
+
+- SQLiteConnector 覆写 getMetaInfo：xerial JDBC 的 getColumns 对不存在的表抛「Table not found」（其它驱动返回空集），目标表缺失是 targetMissing→自动建表的正常场景——捕获该异常返回空列 MetaInfo 对齐行为。
+- H2 getSourceTableDDL 类型名归一（normalizeH2TypeName）：SQL 标准名（CHARACTER VARYING 等）→ 跨库通用名（VARCHAR 等），保证方言目标可识别（曾导致 H2→SQLite NAME 列值转换失败、分片大面积写失败）。
+- SQLiteStringType 补注册 CHARACTER VARYING / CHARACTER（防御性兼容 H2/PG 源）。
+- 真机实测 H2 文件源（300 行）→ SQLite 目标（覆盖写整库迁移）：4 分片并发、任务完成、COUNT=300、SUM=496,650 精确一致、抽样行正确、PRAGMA 显示 NAME VARCHAR(64)（归一生效）——与 Wave84 共同构成 SQLite 双向闭环。
+- 测试：新增 6 例全绿（H2 归一 3 + SQLite 类型 3），连接器回归 13 例、biz 512 + parser 65 全量全绿（共 596 例）；测试资产已清理。
+- 下一步（Wave86）：失败明细重推入口与分片失败联动提示、任务运行中详情页分片进度自动轮询、Redis 源端读取能力评估（矩阵已知限制项）、MySQL/Dameng 目标方向真机实测（视数据源可达性）。

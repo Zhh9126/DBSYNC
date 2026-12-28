@@ -1438,3 +1438,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **SQLiteConnector 修复 5 项**：建库空串（文件库连接即建库）、databaseExists（sqlite_master）、目标建表 CREATE IF NOT EXISTS、源表 DDL（PRAGMA table_info，类型剥精度）、DROP IF EXISTS——SQLite 可作整库迁移源与自动建表目标。
 - **通用修复**：`AbstractSchemaResolver` 带精度类型名（`NUMERIC(18,2)` 等）按裸名兜底匹配——各库 JDBC 返回带精度 TYPE_NAME 时值转换不再误报不支持。
 - 测试 4 例全绿（biz 512 + parser 65 全量回归全绿）；真机 SQLite(500 行)→H2：4 分片并发、COUNT=500、SUM 与源精确一致。
+
+
+---
+
+## 101. Wave85：H2→SQLite 反向真机实测与跨库类型归一（2026-12-28，SQLite 双向闭环）
+
+- **SQLiteConnector.getMetaInfo 覆写**：xerial JDBC 对不存在的表抛 `Table not found`（其它驱动返回空集）——捕获并返回空列 MetaInfo，目标表缺失（自动建表场景）不再误报。
+- **H2 源 DDL 类型归一**：`CHARACTER VARYING`→`VARCHAR`、`CHARACTER`→`CHAR`、`DOUBLE PRECISION`→`DOUBLE` 等 SQL 标准名归一为跨库通用名；SQLite 字符串类型补注册标准变体（防御）。
+- 测试新增 6 例全绿（biz 512 + parser 65 全量全绿，共 596 例）；真机 H2(300 行)→SQLite 覆盖写：4 分片并发、COUNT=300、SUM=496,650 精确一致——**SQLite 双向闭环完成**。
