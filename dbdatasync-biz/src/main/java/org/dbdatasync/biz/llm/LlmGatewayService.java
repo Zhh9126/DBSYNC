@@ -221,6 +221,38 @@ public class LlmGatewayService {
     }
 
     /**
+     * Wave77：LLM 用量按日趋势 CSV 导出（UTF-8 BOM）：表头「日期,调用次数,成功,失败」，
+     * 逐行输出最近 days 天连续日期（无数据日补 0，日期升序），末尾追加「合计」汇总行。
+     */
+    public static String usageTrendCsv(int days) {
+        JSONObject trend = usageTrend(days);
+        JSONArray points = trend.getJSONArray("points");
+        long totalCalls = 0L;
+        long totalSuccess = 0L;
+        long totalFailed = 0L;
+        StringBuilder sb = new StringBuilder();
+        sb.append('\uFEFF');
+        sb.append("日期,调用次数,成功,失败\r\n");
+        for (int i = 0; i < points.size(); i++) {
+            JSONObject p = points.getJSONObject(i);
+            long calls = p.getLongValue("calls");
+            long success = p.getLongValue("success");
+            long failed = p.getLongValue("failed");
+            sb.append(csvField(p.getString("date"))).append(',')
+                    .append(calls).append(',')
+                    .append(success).append(',')
+                    .append(failed).append("\r\n");
+            totalCalls += calls;
+            totalSuccess += success;
+            totalFailed += failed;
+        }
+        sb.append("合计,").append(totalCalls).append(',')
+                .append(totalSuccess).append(',')
+                .append(totalFailed).append("\r\n");
+        return sb.toString();
+    }
+
+    /**
      * Wave72：LLM 用量统计 CSV 导出（UTF-8 BOM，长表）：表头「分节,键,调用次数,成功,失败」，
      * 依次输出 汇总（全部）、按场景（byScene，Wave73 起）、按模型（byModel）、按日（byDay）各节；
      * 字段含逗号/引号/换行时双引号包裹并双写引号。

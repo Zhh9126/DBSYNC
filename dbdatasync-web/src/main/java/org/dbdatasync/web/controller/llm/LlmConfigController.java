@@ -1,5 +1,6 @@
 package org.dbdatasync.web.controller.llm;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import org.dbdatasync.biz.llm.LlmConfigService;
 import org.dbdatasync.biz.llm.LlmGatewayService;
@@ -104,6 +105,40 @@ public class LlmConfigController extends BaseController {
     @PostMapping("/usage/trend") @ResponseBody
     public RestResult usageTrend(@RequestParam(value = "days", required = false, defaultValue = "7") int days) {
         return run(() -> LlmGatewayService.usageTrend(days));
+    }
+
+    /**
+     * LLM 用量趋势 CSV 导出（Wave77：只读，加入 RBAC 白名单）：最近 days 天（1-30，默认 7）
+     * 连续日期逐行（无数据日补 0）+ 合计行，UTF-8 BOM，text/csv 附件（RFC5987 中文文件名）；
+     * days 非法返回 400 JSON。
+     */
+    @PostMapping("/usage/trend/export")
+    @ResponseBody
+    public ResponseEntity<byte[]> usageTrendExport(
+            @RequestParam(value = "days", required = false, defaultValue = "7") int days) {
+        try {
+            String csv = LlmGatewayService.usageTrendCsv(days);
+            String stamp = new SimpleDateFormat("yyyyMMddHHmmss").format(new Date());
+            String encoded = URLEncoder.encode("LLM用量趋势-" + days + "天-" + stamp + ".csv", "UTF-8")
+                    .replace("+", "%20");
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType("text/csv;charset=UTF-8"));
+            headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"llm-usage-trend-" + days + "d-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+            return ResponseEntity.ok().headers(headers).body(csv.getBytes(StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException e) {
+            return jsonError(400, RestResult.restFail(e.getMessage(), 400));
+        } catch (Exception e) {
+            logger.error("llm usage trend export error", e);
+            return jsonError(500, RestResult.restFail("LLM 用量趋势导出失败：" + brief(e)));
+        }
+    }
+
+    private ResponseEntity<byte[]> jsonError(int status, RestResult result) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("application/json;charset=UTF-8"));
+        return ResponseEntity.status(status).headers(headers)
+                .body(JSON.toJSONString(result).getBytes(StandardCharsets.UTF_8));
     }
 
     /**

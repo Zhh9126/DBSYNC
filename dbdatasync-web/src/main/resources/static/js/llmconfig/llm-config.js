@@ -239,6 +239,27 @@
         }, 500);
     };
 
+    /* Wave77：导出当前区间的用量趋势 CSV（动态表单 POST 文件下载，days 取当前趋势区间） */
+    window.lcExportTrend = function () {
+        var days = trendDays();
+        var f = document.createElement('form');
+        f.method = 'post';
+        f.style.display = 'none';
+        f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/llm-config/usage/trend/export';
+        var input = document.createElement('input');
+        input.type = 'hidden';
+        input.name = 'days';
+        input.value = String(days);
+        f.appendChild(input);
+        document.body.appendChild(f);
+        f.submit();
+        setTimeout(function () {
+            if (f.parentNode) {
+                f.parentNode.removeChild(f);
+            }
+        }, 500);
+    };
+
     window.lcLoad = function () {
         doPoster('/llm-config/get', {}, function (res) {
             if (res && res.success) {

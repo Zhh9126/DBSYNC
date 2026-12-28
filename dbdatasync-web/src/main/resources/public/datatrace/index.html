@@ -48,6 +48,21 @@
                     <button type="button" class="btn btn-default" onclick="window.dtExport()" title="按当前筛选导出 CSV（最多 300 条）">
                         <i class="fa fa-download" aria-hidden="true"></i> 导出 CSV
                     </button>
+                    <div>
+                        <label class="form-label" for="dtFavSelect">快捷筛选</label>
+                        <select id="dtFavSelect" class="form-input" style="width:170px;"
+                                onchange="window.dtApplyFavorite()">
+                            <option value="">未保存筛选</option>
+                        </select>
+                    </div>
+                    <button type="button" class="btn btn-default" onclick="window.dtSaveFavorite()"
+                            title="把当前关键词 / 来源保存为快捷筛选（最多 10 个）">
+                        <i class="fa fa-star-o" aria-hidden="true"></i> 存为收藏
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.dtDeleteFavorite()"
+                            title="删除下拉中选中的快捷筛选">
+                        <i class="fa fa-trash-o" aria-hidden="true"></i> 删除收藏
+                    </button>
                 </div>
             </div>
         </section>

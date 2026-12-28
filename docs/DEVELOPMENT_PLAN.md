@@ -672,3 +672,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 系统配置运行参数关键字过滤：/system 运行参数卡片新增“过滤”输入框（runtimeInfoFilter，按配置项 / 当前值实时过滤，忽略大小写）与“N / M 项”计数；无匹配显示“无匹配项”，清空恢复全部（纯前端，不改后端）。
 - 菜单保持 40 项（纯前端增强无新接口）；LLM 等回归 16 例全绿；Playwright 实测：趋势切换 7→14→30 高亮与文案联动、localStorage 记忆重进页面恢复 30 天、运行参数过滤 server. → 14/20、18686 → 1/20、不存在关键字 → 无匹配、清空恢复 20/20、全程 0 JS 错误。
 - 下一步（Wave77）：审计导出任务进度刷新轮询提示、数据追踪快捷筛选收藏、LLM 用量趋势 CSV 导出（按区间）、运行参数复制键值。
+
+
+## 58. Wave77 交付（2026-12-28 18:10，对标 NineData）：LLM 用量趋势 CSV 导出、数据追踪快捷筛选收藏
+
+- LLM 用量趋势 CSV 导出：LlmGatewayService 新增 usageTrendCsv(days)（复用 usageTrend 连续日期序列：UTF-8 BOM + 表头「日期,调用次数,成功,失败」+ 逐日行 + 末尾合计行，days 非法抛 IllegalArgumentException）；LlmConfigController 新增 POST /llm-config/usage/trend/export（days 默认 7，text/csv 附件 RFC5987 中文文件名，只读白名单；days 非法 400 JSON）；AI 配置页趋势区间旁新增“导出趋势”按钮（动态表单携带当前区间天数下载）。
+- 数据追踪快捷筛选收藏：data-trace.js 新增快捷筛选下拉（dtFavSelect）与“存为收藏 / 删除收藏”按钮；当前关键词 / 来源以命名收藏（≤30 字）保存到 localStorage dbsync_dt_favorites（最多 10 个，来源白名单校验）；下拉选择即回填并触发查询，删除需 confirm。
+- 测试 4 例全绿（空趋势 CSV 表头/行数/合计、当日与 3 天前数据逐行与 usageTrend 一致且窗口外不计入、days=3/30 行数、days 0/-1/31/100 拒绝），LLM 等回归 13 例全绿（共 17 例）；Playwright 实测 /llm-config 导出趋势与 /data-tracking 收藏保存/应用/删除联动 0 JS 错误。
+- 下一步（Wave78）：审计导出任务进度刷新轮询提示、运行参数一键复制键值、LLM 用量趋势图 SVG 悬浮明细优化、数据追踪收藏重命名。

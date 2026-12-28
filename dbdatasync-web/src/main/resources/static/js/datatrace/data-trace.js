@@ -267,6 +267,146 @@
         }
     }
 
+    /* Wave77：快捷筛选收藏（localStorage dbsync_dt_favorites，最多 10 个，名称 ≤30 字；只存关键词 / 来源） */
+    var FAV_KEY = 'dbsync_dt_favorites';
+    var MAX_FAVORITES = 10;
+
+    function sourceLabelOf(code) {
+        if (code === 'TICKET') { return 'SQL 工单'; }
+        if (code === 'ROLLBACK') { return '回滚执行'; }
+        if (code === 'ETL') { return 'ETL 运行'; }
+        return code;
+    }
+
+    function loadFavorites() {
+        try {
+            var raw = window.localStorage ? window.localStorage.getItem(FAV_KEY) : null;
+            if (!raw) {
+                return [];
+            }
+            var list = JSON.parse(raw);
+            if (!list || !Array.isArray(list)) {
+                return [];
+            }
+            return list.filter(function (f) {
+                return f && typeof f === 'object' && typeof f.name === 'string';
+            }).slice(0, MAX_FAVORITES);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function storeFavorites(list) {
+        try {
+            if (window.localStorage) {
+                window.localStorage.setItem(FAV_KEY, JSON.stringify(list));
+            }
+        } catch (e) {
+            // 忽略
+        }
+    }
+
+    function renderFavorites() {
+        var sel = el('dtFavSelect');
+        if (!sel) {
+            return;
+        }
+        var list = loadFavorites();
+        var html = '<option value="">未保存筛选</option>';
+        list.forEach(function (f, i) {
+            var desc = (f.keyword ? f.keyword : '全部') + ' · ' + (f.source ? sourceLabelOf(f.source) : '全部来源');
+            html += '<option value="' + i + '">' + esc(f.name) + '（' + esc(desc) + '）</option>';
+        });
+        sel.innerHTML = html;
+    }
+
+    window.dtSaveFavorite = function () {
+        var keyword = el('dtKeyword') ? el('dtKeyword').value.trim() : '';
+        var source = el('dtSource') ? el('dtSource').value : '';
+        if (!keyword && !source) {
+            if (typeof bootGrowl === 'function') {
+                bootGrowl('请先填写关键词或选择来源再保存收藏', 'danger');
+            }
+            return;
+        }
+        var name = null;
+        if (typeof window.prompt === 'function') {
+            name = window.prompt('收藏名称（最多 30 字）：', keyword || sourceLabelOf(source) || '筛选');
+        }
+        if (name === null) {
+            return;
+        }
+        name = String(name).trim().substring(0, 30);
+        if (!name) {
+            if (typeof bootGrowl === 'function') {
+                bootGrowl('收藏名称不能为空', 'danger');
+            }
+            return;
+        }
+        var list = loadFavorites();
+        if (list.length >= MAX_FAVORITES) {
+            if (typeof bootGrowl === 'function') {
+                bootGrowl('最多保存 ' + MAX_FAVORITES + ' 个快捷筛选，请先删除一些', 'danger');
+            }
+            return;
+        }
+        list.push({ name: name, keyword: keyword, source: source });
+        storeFavorites(list);
+        renderFavorites();
+        var sel = el('dtFavSelect');
+        if (sel) {
+            sel.value = String(list.length - 1);
+        }
+        if (typeof bootGrowl === 'function') {
+            bootGrowl('已保存快捷筛选：' + name, 'success');
+        }
+    };
+
+    window.dtApplyFavorite = function () {
+        var sel = el('dtFavSelect');
+        if (!sel || sel.value === '') {
+            return;
+        }
+        var f = loadFavorites()[parseInt(sel.value, 10)];
+        if (!f) {
+            return;
+        }
+        var kw = el('dtKeyword');
+        if (kw) {
+            kw.value = typeof f.keyword === 'string' ? f.keyword : '';
+        }
+        var src = el('dtSource');
+        if (src && typeof f.source === 'string' && VALID_SOURCES.indexOf(f.source) >= 0) {
+            src.value = f.source;
+        }
+        window.dtQuery();
+    };
+
+    window.dtDeleteFavorite = function () {
+        var sel = el('dtFavSelect');
+        if (!sel || sel.value === '') {
+            if (typeof bootGrowl === 'function') {
+                bootGrowl('请先在下拉中选择要删除的收藏', 'danger');
+            }
+            return;
+        }
+        var idx = parseInt(sel.value, 10);
+        var list = loadFavorites();
+        var f = list[idx];
+        if (!f) {
+            return;
+        }
+        if (typeof window.confirm === 'function' && !window.confirm('删除快捷筛选「' + f.name + '」？')) {
+            return;
+        }
+        list.splice(idx, 1);
+        storeFavorites(list);
+        renderFavorites();
+        if (typeof bootGrowl === 'function') {
+            bootGrowl('已删除快捷筛选：' + f.name, 'success');
+        }
+    };
+
     var input = el('dtKeyword');
     if (input) {
         input.addEventListener('keydown', function (e) {
@@ -279,6 +419,7 @@
     function initTrace() {
         applySavedOrder();
         applySavedFilter();
+        renderFavorites();
         var orderSel = el('dtOrder');
         if (orderSel) {
             orderSel.addEventListener('change', saveOrder);
