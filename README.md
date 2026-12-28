@@ -1326,3 +1326,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 用量按场景统计 `/llm-config`**：`usageStats()` 新增 `byScene`（chat / stream / text2sql / probe，按调用次数降序）；`Text2SqlService` 与 `probeStream` 通过线程场景标记采集；用量 CSV 导出新增“按场景”节；配置页显示按场景摘要。
 - **排序偏好记忆**：数据追踪页与审计页用 localStorage 记住排序选择（`dbsync_dt_order` / `dbsync_al_order`），重新进入自动恢复。
 - 测试 2 例全绿（与回归共 22 例）；部署后验证 byScene 与页面标记。
+
+
+---
+
+## 90. Wave74：系统配置运行参数在线查看、审计导出任务进度百分比（2026-12-28，对标 NineData）
+
+- **运行参数在线查看 `/system/runtime-info`**：只读返回 JVM 指标与白名单前缀的 Spring 配置项（key 字典序、最多 120 项），敏感键值一律脱敏为 `******`；/system 页面底部只读“运行参数”卡片展示。
+- **审计导出任务进度百分比**：任务新增 `progress`（0 创建 / 30 执行中 / 80 数据已生成 / 100 完成，失败归零；旧任务按状态推导），审计页任务状态旁显示 `xx%`。
+- 测试 7 例全绿（与回归共 18 例）；部署后验证接口与页面标记。

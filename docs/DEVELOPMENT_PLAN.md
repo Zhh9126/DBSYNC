@@ -631,3 +631,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 排序偏好记忆：数据追踪页（localStorage dbsync_dt_order）与审计页（dbsync_al_order）记住排序选择并在进入页面自动恢复，查询/导出时同步保存。
 - 测试 2 例全绿（ChatDba/Text2Sql/探针计入 chat/text2sql/probe 场景且导出含按场景节、重置清空 byScene 且无场景残留），LLM 等回归 20 例全绿（共 22 例）；部署后 /llm-config/usage 含 byScene、导出 CSV 含按场景节、页面 JS 含 byScene 与 localStorage 排序记忆标记、启动无 ERROR。
 - 下一步（Wave74）：系统配置项在线查看、导出任务创建进度百分比、LLM 用量趋势导出（按日折线数据）、数据追踪条件记忆。
+
+
+## 53. Wave74 交付（2026-12-28 20:40，对标 NineData）：系统配置运行参数在线查看、审计导出任务进度百分比
+
+- 系统配置运行参数在线查看（只读）：新增 RuntimeInfoService（biz/runtime），汇总 JVM 指标（javaVersion / javaVendor / osName / osArch / processors / maxMemoryMb / totalMemoryMb / freeMemoryMb / usedMemoryMb / userDir / startedAt / uptimeSeconds）与白名单前缀（server. / spring.servlet. / spring.profiles. / logging.level. / dbdatasync.web. / dbdatasync.audit. / dbdatasync.llm. / dbdatasync.sso.）的 Spring 配置项（按 key 字典序，最多 120 项，超出 truncated=true），敏感键（password / passwd / secret / token / credential / private / apikey / api-key）值脱敏为 ****** 且 sensitive=true；SystemController 新增 POST /system/runtime-info；/system 页面底部新增只读“运行参数”卡片（摘要行 + 配置项表格）。
+- 审计导出任务进度百分比：AuditExportTaskService 新增 progress 字段与常量 PROGRESS_CREATED=0 / PROGRESS_RUNNING=30 / PROGRESS_GENERATED=80 / PROGRESS_DONE=100，create / retry / retryAllFailed 重置为 0，execute 按阶段推进（失败归零）；list() / get() 对旧任务缺 progress 按状态推导（SUCCESS→100、RUNNING→50、其余 0）；审计页任务状态列旁显示进度百分比（xx%）。
+- 测试 7 例全绿（RuntimeInfo 3 + 导出进度 4），相邻回归 11 例全绿（共 18 例）；部署后实测 /system/runtime-info 200 返回 runtime 与 items、敏感项掩码 ******、/system 页面含运行参数卡片、audit-log.js 含 al-task-progress 与 progress、任务含 progress 字段、启动无 ERROR。
+- 下一步（Wave75）：LLM 用量趋势导出（按日折线数据 SVG）、数据追踪筛选条件记忆、审计导出任务进度刷新轮询提示、系统配置运行参数关键字过滤。

@@ -4,6 +4,7 @@
 package org.dbdatasync.web.controller.system;
 
 import org.dbdatasync.biz.SystemConfigService;
+import org.dbdatasync.biz.runtime.RuntimeInfoService;
 import org.dbdatasync.biz.vo.RestResult;
 import org.dbdatasync.web.controller.BaseController;
 
@@ -29,6 +30,23 @@ public class SystemController extends BaseController {
 
     @Resource
     private SystemConfigService systemConfigService;
+
+    @Resource
+    private RuntimeInfoService runtimeInfoService;
+
+    /**
+     * Wave74：运行参数在线查看（只读，敏感配置项由 RuntimeInfoService 脱敏）
+     */
+    @PostMapping("/runtime-info")
+    @ResponseBody
+    public RestResult runtimeInfo() {
+        try {
+            return RestResult.restSuccess(runtimeInfoService.view());
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
 
     @RequestMapping("")
     public String index(ModelMap model) {

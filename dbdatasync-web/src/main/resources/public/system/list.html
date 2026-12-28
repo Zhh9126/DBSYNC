@@ -573,6 +573,24 @@
             </div>
 
         </form>
+        <!-- Wave74：运行参数在线查看（只读，敏感配置项由后端脱敏） -->
+        <div class="card-header" style="margin-top:16px;">
+            <h3 class="card-title">运行参数（只读）</h3>
+        </div>
+        <div class="text-tertiary" id="runtimeInfoSummary" style="font-size:12px;margin-bottom:8px;">正在加载运行参数…</div>
+        <table class="table">
+            <thead>
+            <tr>
+                <th style="width:45%;">配置项</th>
+                <th>当前值</th>
+            </tr>
+            </thead>
+            <tbody id="runtimeInfoBody">
+            <tr>
+                <td colspan="2" class="list-placeholder-cell">正在加载…</td>
+            </tr>
+            </tbody>
+        </table>
         <div class="blank-block-md"></div>
 
     </div>
@@ -728,6 +746,62 @@
 
         // 初始根据 IP白名单 开关显示/隐藏「允许本地访问」和「IP白名单」输入框
         toggleIpWhitelistDetail(ipWhitelistSwitch.isChecked());
+
+        // Wave74：运行参数在线查看（只读，敏感项由后端脱敏为 ******）
+        (function loadRuntimeInfo() {
+            function riEsc(v) {
+                return String(v == null ? '' : v)
+                    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+            }
+            var body = document.getElementById('runtimeInfoBody');
+            var summary = document.getElementById('runtimeInfoSummary');
+            if (typeof doPoster !== 'function') {
+                return;
+            }
+            doPoster('/system/runtime-info', {}, function (response) {
+                if (!response || response.success !== true || !response.data) {
+                    if (summary) {
+                        summary.innerHTML = '运行参数加载失败：' + riEsc(response && response.message ? response.message : '未知错误');
+                    }
+                    if (body) {
+                        body.innerHTML = '<tr><td colspan="2" class="list-placeholder-cell">运行参数加载失败</td></tr>';
+                    }
+                    return;
+                }
+                var d = response.data;
+                var rt = d.runtime || {};
+                var items = d.items || [];
+                if (summary) {
+                    summary.innerHTML = 'Java ' + riEsc(rt.javaVersion || '-')
+                        + ' · ' + riEsc(rt.osName || '-') + ' / ' + riEsc(rt.osArch || '-')
+                        + ' · 处理器 ' + riEsc(rt.processors != null ? rt.processors : '-')
+                        + ' · 内存 ' + riEsc(rt.usedMemoryMb != null ? rt.usedMemoryMb : '-') + ' / ' + riEsc(rt.maxMemoryMb != null ? rt.maxMemoryMb : '-') + ' MB'
+                        + ' · 已运行 ' + riEsc(rt.uptimeSeconds != null ? rt.uptimeSeconds : '-') + ' 秒'
+                        + ' · 配置 ' + riEsc(d.totalItems != null ? d.totalItems : items.length) + ' 项'
+                        + (d.truncated ? '（仅显示前 ' + items.length + ' 项）' : '')
+                        + ' · 采集于 ' + riEsc(d.collectTime || '-');
+                }
+                if (!body) {
+                    return;
+                }
+                if (!items.length) {
+                    body.innerHTML = '<tr><td colspan="2" class="list-placeholder-cell">暂无可展示的配置项</td></tr>';
+                    return;
+                }
+                var html = '';
+                items.forEach(function (it) {
+                    var val = it.value != null && it.value !== '' ? String(it.value) : '-';
+                    html += '<tr>'
+                        + '<td><code>' + riEsc(it.key) + '</code></td>'
+                        + '<td style="word-break:break-all;">' + riEsc(val)
+                        + (it.sensitive ? ' <span class="text-tertiary" style="font-size:11px;">（已脱敏）</span>' : '')
+                        + '</td>'
+                        + '</tr>';
+                });
+                body.innerHTML = html;
+            });
+        })();
     })
 </script>
 </html>

@@ -264,6 +264,10 @@
         list.forEach(function (t) {
             var rowsText = (t.rows != null ? t.rows : '-') + ' / ' + (t.total != null ? t.total : '-');
             var note = t.error ? String(t.error) : (t.note || filterText(t.params));
+            // Wave74：任务进度百分比（后端 progress 字段；旧任务缺省按状态推导：SUCCESS→100，RUNNING→50，其余 0）
+            var progress = t.progress != null
+                ? Number(t.progress)
+                : (t.status === 'SUCCESS' ? 100 : (t.status === 'RUNNING' ? 50 : 0));
             // Wave71：重试次数上限（与后端 MAX_ATTEMPTS=3 一致），达上限显示提示不再给出重试按钮
             var retryAllowed = !t.attempts || Number(t.attempts) < 3;
             var action = t.status === 'SUCCESS'
@@ -278,7 +282,8 @@
                 + (t.attempts ? ' <span class="text-tertiary" style="font-size:10px;">×' + esc(t.attempts) + '</span>' : '')
                 + '</td>'
                 + '<td><span class="badge ' + badgeFor(TASK_STATUS_BADGE, t.status) + '">'
-                + esc(TASK_STATUS_LABEL[t.status] || t.status || '-') + '</span></td>'
+                + esc(TASK_STATUS_LABEL[t.status] || t.status || '-') + '</span>'
+                + ' <span class="text-tertiary al-task-progress" style="font-size:11px;">' + progress + '%</span></td>'
                 + '<td>' + esc(t.operator || '-') + '</td>'
                 + '<td class="text-tertiary" style="font-size:12px;white-space:nowrap;">' + esc(t.createdAt || '-') + '</td>'
                 + '<td>' + esc(rowsText) + '</td>'

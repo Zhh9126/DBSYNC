@@ -49,6 +49,12 @@ public class AuditExportTaskService {
     /** Wave71：单个任务最大尝试次数（execute 每次递增 attempts；达到上限后单条/批量重试均拒绝）。 */
     public static final int MAX_ATTEMPTS = 3;
 
+    /** Wave74：任务进度百分比（0 已创建待执行 / 30 执行中 / 80 数据已生成待写盘 / 100 已完成；失败归零）。 */
+    public static final int PROGRESS_CREATED = 0;
+    public static final int PROGRESS_RUNNING = 30;
+    public static final int PROGRESS_GENERATED = 80;
+    public static final int PROGRESS_DONE = 100;
+
     private static final String TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
 
     private final Logger logger = LoggerFactory.getLogger(getClass());
@@ -99,6 +105,7 @@ public class AuditExportTaskService {
         String id = "AET-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
         task.put("id", id);
         task.put("status", "PENDING");
+        task.put("progress", PROGRESS_CREATED);
         String op = trimToNull(operator);
         task.put("operator", op == null ? "unknown" : op);
         task.put("createdAt", now());
@@ -130,11 +137,15 @@ public class AuditExportTaskService {
         }
         task.put("attempts", task.getIntValue("attempts") + 1);
         task.put("status", "RUNNING");
+        task.put("progress", PROGRESS_RUNNING);
         task.put("startedAt", now());
         updateTask(task);
         try {
             JSONObject export = auditQueryService.exportAll(paramsOf(task), MAX_ROWS);
             String csv = export.getString("csv");
+            // Wave74：数据已生成，待写盘
+            task.put("progress", PROGRESS_GENERATED);
+            updateTask(task);
             Files.createDirectories(exportDir);
             Path file = exportDir.resolve(taskId + ".csv");
             Path tmp = file.resolveSibling(file.getFileName().toString() + ".tmp");
@@ -149,9 +160,11 @@ public class AuditExportTaskService {
                 task.put("note", "超过上限 " + MAX_ROWS + " 条，仅导出前 " + MAX_ROWS + " 条（共 " + total + " 条匹配）");
             }
             task.put("status", "SUCCESS");
+            task.put("progress", PROGRESS_DONE);
         } catch (Exception e) {
             logger.warn("audit export task {} failed: {}", taskId, e.getMessage());
             task.put("status", "FAILED");
+            task.put("progress", PROGRESS_CREATED);
             task.put("error", brief(e));
         }
         task.put("finishedAt", now());
@@ -169,6 +182,10 @@ public class AuditExportTaskService {
             for (int i = arr.size() - 1; i >= 0; i--) {
                 JSONObject o = arr.getJSONObject(i);
                 if (o != null) {
+                    // Wave74：旧任务无 progress 字段时按状态推导（SUCCESS→100，RUNNING→50，其余 0）
+                    if (!o.containsKey("progress")) {
+                        o.put("progress", progressOf(o));
+                    }
                     out.add(o);
                 }
             }
@@ -229,6 +246,10 @@ public class AuditExportTaskService {
         if (task == null) {
             throw new IllegalArgumentException("导出任务不存在：" + taskId);
         }
+        // Wave74：旧任务无 progress 字段时按状态推导
+        if (!task.containsKey("progress")) {
+            task.put("progress", progressOf(task));
+        }
         return task;
     }
 
@@ -250,6 +271,7 @@ public class AuditExportTaskService {
                     + " 次），请重新创建导出任务");
         }
         task.put("status", "PENDING");
+        task.put("progress", PROGRESS_CREATED);
         task.remove("startedAt");
         task.remove("finishedAt");
         task.remove("rows");
@@ -290,6 +312,7 @@ public class AuditExportTaskService {
                     continue;
                 }
                 task.put("status", "PENDING");
+                task.put("progress", PROGRESS_CREATED);
                 task.remove("startedAt");
                 task.remove("finishedAt");
                 task.remove("rows");
@@ -336,6 +359,18 @@ public class AuditExportTaskService {
     }
 
     /* ---------------- 内部 ---------------- */
+
+    /** Wave74：按状态推导进度百分比（旧任务缺 progress 字段时兜底；SUCCESS→100，RUNNING→50，其余 0）。 */
+    private static int progressOf(JSONObject task) {
+        String status = task == null ? null : task.getString("status");
+        if ("SUCCESS".equals(status)) {
+            return PROGRESS_DONE;
+        }
+        if ("RUNNING".equals(status)) {
+            return 50;
+        }
+        return PROGRESS_CREATED;
+    }
 
     private JSONObject findTask(String taskId) {
         if (taskId == null || taskId.trim().isEmpty()) {
