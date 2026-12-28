@@ -497,7 +497,7 @@
             if (!item) {
                 return;
             }
-            doPoster('/monitor/sync', {metaId: item.metaId || failReplayTableGroupId, messageId: item.id}, function (response) {
+            doPoster('/monitor/sync', {metaId: item.metaId || failReplayTaskId, messageId: item.id, migration: '1'}, function (response) { 
                 if (response && response.success) {
                     bootGrowl('重推成功：记录已重新写入目标库', 'success');
                     failReplayRows.splice(idx, 1);
@@ -537,7 +537,7 @@
                     return;
                 }
                 var item = failReplayRows[0];
-                doPoster('/monitor/sync', {metaId: item.metaId || failReplayTableGroupId, messageId: item.id}, function (response) {
+            doPoster('/monitor/sync', {metaId: item.metaId || failReplayTaskId, messageId: item.id, migration: '1'}, function (response) {
                     if (response && response.success) {
                         ok++;
                     } else {

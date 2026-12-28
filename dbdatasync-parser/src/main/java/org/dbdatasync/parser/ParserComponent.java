@@ -64,4 +64,15 @@ public interface ParserComponent {
      * @return
      */
     Result writeBatch(PluginContext pluginContext, Executor executor);
+
+    /**
+     * Wave90：整库迁移失败行重推直写（stub mapping + 表组命令 + connectorFactory.writer 单批同步写入，
+     * 不走 BufferActuatorRouter——整库迁移无通道绑定会被 generalBuffer 静默丢弃）。
+     *
+     * @param mapping    stub 映射（buildStubMapping 产物）
+     * @param tableGroup 表映射（含预构建 command）
+     * @param sourceRows 源行（BINLOG_DATA 反序列化）
+     * @return 写结果（失败行进 failData 由调用方判定成败）
+     */
+    Result writeReplay(Mapping mapping, TableGroup tableGroup, java.util.List<java.util.Map> sourceRows);
 }

@@ -786,3 +786,17 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 真机验证：修复后重推 1 行 failRows 50→49（明细真实删除 + Meta 失败数自减生效）；批量重推 50 行行内清空、0 JS 错误；biz 512 + parser 65 全量回归全绿（共 577 例）。
 - 已知遗留（Wave90 候选）：重推写入目标侧存在 BufferActuatorRouter 按 metaId 路由的深层问题——写确认回报成功但目标未落行（且删除先于写入生效），需深查 Router 的 metaId→通道映射。
 - 下一步（Wave90）：重推写入路由深查（BufferActuatorRouter metaId 通道映射与写确认时序）、Redis 源端读取能力评估、分片失败任务自动重跑策略、批量重推并发度（分批并行）。
+
+
+## 71. Wave90 交付（2026-12-29 03:30，数据安全修复）：重推直写链路重构（六层缺陷修复，端到端待闭环）
+
+- 发现与修复（重推写入链路六层缺陷）：
+  ① Router 静默丢：BufferActuatorRouter 按 metaId 绑定路由，整库迁移无通道 → generalBuffer pickers 空静默丢弃（写确认误报）——新增 ParserComponent.writeReplay（接口 + 实现：表组命令 + writer 单批直写，failData 判定成败）；
+  ② 连接销毁：任务结束连接池清理——Runner 新增 replayRow（stub + 直写）与 ensureMigrationConnections（重建源/目标连接）；
+  ③ sync 分支：DataSyncServiceImpl.sync 加 migration 参数分支（直写；链路场景原 Router 路径零回归）；
+  ④ 伪 Mapping 键：getTask 把任务行硬转 Mapping（targetConnectorId null → 连接键 null）——getBinlogData 回退表组 targetConnectorId + 任务 ID；H2 无 SchemaResolver 时 UTF-8 字符串兜底反序列化；
+  ⑤ 列限制：getData 的 fieldResolver 只取 DATA 列——新增 getDataFull 全列查询；
+  ⑥ failRows metaId 修正为 taskId（任务级 Meta ID）；前端重推传 migration=1。
+- 回归：biz 512 + parser 65 全量全绿（共 577 例，链路 sync 原路径零回归）；测试资产已清理。
+- 未竟（如实记录）：H2 端到端三要素（写入落库/明细删除/失败数自减）仍未闭环——sync 返回成功但三要素不变（尚有一层未定位：推断在 getBinlogData 的 tableGroup 参数源或 bytes 类型转换），Wave91 以加日志逐段定位后收口。
+- 下一步（Wave91）：重推端到端收口（getBinlogData tableGroup 参数源与 bytes 类型定位）、Redis 源端读取能力评估、分片失败任务自动重跑策略。

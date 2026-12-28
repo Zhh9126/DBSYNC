@@ -1483,3 +1483,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **一键批量重推**：弹窗「一键重推全部」按钮（串行逐行 /monitor/sync，成功行内移除、进度 i/N、完成汇总并自动刷新明细）；单行重推成功后 600ms 自动刷新 failTotal。
 - **假成功根因修复（重要缺陷）**：Wave88 用 tableGroupId 作 sync metaId → 表级 Meta 查不到 → getData 空分表空行 → sync「binlogData 空直接返回」= 假成功（不写入/不删除/不自减）。修复：failRows join Meta 表返回真实表级 Meta ID，重推用行自带 metaId——**明细删除与失败数自减真实生效**（实测 50→49）。
 - 遗留（下轮）：重推写入目标侧 BufferActuatorRouter metaId 路由深层问题（写确认成功但目标未落行）。biz 512 + parser 65 全量回归全绿（共 577 例）。
+
+
+---
+
+## 106. Wave90：重推直写链路重构（2026-12-29，数据安全修复）
+
+- **六层缺陷修复**：① Router 静默丢（整库迁移无通道绑定 → generalBuffer pickers 空丢弃）——新增 `ParserComponent.writeReplay` 直写；② 连接销毁——`ensureMigrationConnections` 重推前重建；③ `sync` 加 `migration` 分支（链路场景零回归）；④ 伪 Mapping 键 null——回退表组连接器；⑤ H2 无 SchemaResolver——UTF-8 兜底反序列化；⑥ getData 列限制——`getDataFull` 全列查询；failRows metaId 修正为 taskId。
+- biz 512 + parser 65 全量回归全绿（共 577 例）；H2 端到端三要素未完全闭环（尚有一层，Wave91 定位收口）。

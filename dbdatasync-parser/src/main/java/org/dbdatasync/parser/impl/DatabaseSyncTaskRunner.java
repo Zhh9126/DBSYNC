@@ -13,6 +13,7 @@ import org.dbdatasync.parser.MetaProfile;
 import org.dbdatasync.parser.ParserComponent;
 import org.dbdatasync.parser.ProfileComponent;
 import org.dbdatasync.parser.TableGroupProfile;
+import org.dbdatasync.parser.TaskProfile;
 import org.dbdatasync.parser.model.Connector;
 import org.dbdatasync.parser.model.FieldMapping;
 import org.dbdatasync.parser.model.Mapping;
@@ -96,6 +97,9 @@ public class DatabaseSyncTaskRunner {
 
     @Resource
     private ProfileComponent profileComponent;
+
+    @Resource
+    private TaskProfile taskProfile;
 
     @Resource
     private TableGroupProfile tableGroupProfile;
@@ -297,6 +301,49 @@ public class DatabaseSyncTaskRunner {
     }
 
     /**
+     * Wave90：整库迁移失败行重推（DataSyncServiceImpl.sync 委托）——构造 stub mapping 并经
+     * parserComponent.writeReplay 直写目标（迁移主链路写路径，不走 Router 避免 generalBuffer
+     * 静默丢弃）。
+     *
+     * @param taskId      迁移任务 ID（任务级 Meta ID，明细行所在分表键）
+     * @param tableGroupId 表映射 ID
+     * @param sourceRow   源行（BINLOG_DATA 反序列化，源字段名）
+     * @return true=写入成功（failData 空）；false=写入失败（失败明细保留由调用方处理）
+     */
+    /**
+     * Wave90：整库迁移失败行重推前的连接重建（getBinlogData 反序列化与直写均需源/目标实例；
+     * 任务结束后连接池已清理）。幂等：重复调用按 stub 键重建。
+     *
+     * @param taskId      迁移任务 ID（任务级 Meta ID）
+     * @param tableGroupId 表映射 ID
+     */
+    public void ensureMigrationConnections(String taskId, String tableGroupId) {
+        DatabaseSyncTask task = taskProfile.getTask(taskId, DatabaseSyncTask.class);
+        Assert.notNull(task, "任务不存在: " + taskId);
+        TableGroup group = tableGroupProfile.getTableGroup(tableGroupId);
+        Assert.notNull(group, "表映射不存在: " + tableGroupId);
+        connectInstances(buildStubMapping(task, group));
+    }
+
+    public boolean replayRow(String taskId, String tableGroupId, Map<String, Object> sourceRow) {
+        DatabaseSyncTask task = taskProfile.getTask(taskId, DatabaseSyncTask.class);
+        Assert.notNull(task, "任务不存在: " + taskId);
+        TableGroup group = tableGroupProfile.getTableGroup(tableGroupId);
+        Assert.notNull(group, "表映射不存在: " + tableGroupId);
+        Mapping stub = buildStubMapping(task, group);
+        // Wave90：任务结束后连接实例已销毁（池清理），重推前按 stub 重建源/目标连接
+        connectInstances(stub);
+        Result result = parserComponent.writeReplay(stub, group,
+                Collections.singletonList(sourceRow));
+        boolean ok = result != null && CollectionUtils.isEmpty(result.getFailData());
+        if (!ok) {
+            logger.warn("整库迁移失败行重推写入失败: taskId={}, tableGroupId={}, error={}",
+                    taskId, tableGroupId, result == null ? "无结果" : result.getError());
+        }
+        return ok;
+    }
+
+    /**
      * 数据阶段（可并发）：Parser 全量链路写入。表级子任务共享父任务启停信号。
      */
     private void copyTableData(DatabaseSyncTask task, Task rootTask, TableGroup group) {
@@ -306,8 +353,7 @@ public class DatabaseSyncTaskRunner {
         FullSplitPlanner.applyFullSplit(stub, group.getSourceTable(), task.getThreadNum());
         Task tableTask = rootTask.createTableTask(group.getId());
         Executor writeExecutor = Runnable::run;
-        parserComponent.execute(tableTask, stub, group, writeExecutor);
-    }
+        parserComponent.execute(tableTask, stub, group, writeExecutor);    }
 
     /**
      * Wave30：按 {@code task.threadNum} 做表级并发，异常逐表收集、不因一表失败取消其余表。

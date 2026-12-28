@@ -1192,6 +1192,57 @@ public class ParserComponentImpl implements ParserComponent {
         return context.getTargetFields() == null ? 0 : context.getTargetFields().size();
     }
 
+    /**
+     * Wave90：整库迁移失败行重推直写（供 DatabaseSyncTaskRunner.replayRow 调用）。
+     *
+     * <p>整库迁移无 mapping 通道，BufferActuatorRouter 按 metaId 绑定路由时落入
+     * generalBufferActuator 且 pickers 为空被<b>静默丢弃</b>（写确认误报成功）。
+     * 这里复用迁移主链路的写上下文构建（表组预构建命令 + connectorFactory.writer
+     * 单批同步写入），保证重推数据真实落库；返回写结果（失败行进 failData 由调用方判定）。</p>
+     */
+    public Result writeReplay(Mapping mapping, TableGroup group, List<Map> sourceRows) {
+        Assert.notEmpty(sourceRows, "重推行不能为空");
+        final Picker picker = new Picker(group);
+        final FullPluginContext context = new FullPluginContext();
+        String sourceInstanceId = ConnectorInstanceUtil.buildConnectorInstanceId(
+                mapping.getId(), mapping.getSourceConnectorId(), ConnectorInstanceUtil.SOURCE_SUFFIX);
+        String targetInstanceId = ConnectorInstanceUtil.buildConnectorInstanceId(
+                mapping.getId(), mapping.getTargetConnectorId(), ConnectorInstanceUtil.TARGET_SUFFIX);
+        context.setSourceConnectorInstance(connectorFactory.connect(sourceInstanceId));
+        context.setTargetConnectorInstance(connectorFactory.connect(targetInstanceId));
+        context.setEvent(ConnectorConstant.OPERTION_INSERT);
+        context.setCommand(group.getCommand());
+        context.setBatchSize(Math.max(1, mapping.getBatchNum()));
+        context.setPlugin(group.getPlugin());
+        context.setPluginExtInfo(group.getPluginExtInfo());
+        context.setForceUpdate(mapping.isForceUpdate());
+        context.setSourceTable(group.getSourceTable());
+        context.setTargetTable(group.getTargetTable());
+        context.setTargetFields(picker.getTargetFields());
+        context.setPageSize(mapping.getReadNum());
+        setRsaConfig(context);
+        ConnectorService sourceConnector = connectorFactory.getConnectorService(
+                context.getSourceConnectorInstance().getConfig());
+        picker.setSourceResolver(sourceConnector.getSchemaResolver());
+        pluginFactory.process(context, ProcessEnum.BEFORE);
+        try {
+            // 2、映射字段 + 3、参数转换 + 4、插件转换（与迁移主链路步骤一致）
+            List<Map> target = picker.pickTargetData(sourceRows);
+            ConvertUtil.convert(group.getConvert(), target);
+            context.setSourceList(sourceRows);
+            context.setTargetList(target);
+            pluginFactory.process(context, ProcessEnum.CONVERT);
+            // 5、写入目标（同步直写，写完即得成败）
+            Result result = writeBatch(context, Runnable::run);
+            result.setTableGroupId(group.getId());
+            result.setTargetTableGroupName(group.getTargetTable().getName());
+            pluginFactory.process(context, ProcessEnum.AFTER);
+            return result;
+        } finally {
+            // 重推单批不走 flush（结果由调用方判定：失败行保留失败明细等待人工 / 下轮处理）
+        }
+    }
+
     @Override
     public Result writeBatch(PluginContext context, Executor executor) {
         Result result = new Result();

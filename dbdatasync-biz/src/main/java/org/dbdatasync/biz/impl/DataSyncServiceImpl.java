@@ -26,6 +26,7 @@ import org.dbdatasync.parser.model.TableGroup;
 import org.dbdatasync.parser.util.ConnectorInstanceUtil;
 import org.dbdatasync.parser.TableGroupProfile;
 import org.dbdatasync.parser.MetaProfile;
+import org.dbdatasync.parser.impl.DatabaseSyncTaskRunner;
 import org.dbdatasync.sdk.connector.ConnectorInstance;
 import org.dbdatasync.sdk.constant.ConfigConstant;
 import org.dbdatasync.sdk.constant.ConnectorConstant;
@@ -68,6 +69,9 @@ public class DataSyncServiceImpl implements DataSyncService {
 
     @Resource
     private BufferActuatorRouterService bufferActuatorRouter;
+
+    @Resource
+    private DatabaseSyncTaskRunner databaseSyncTaskRunner;
 
     @Resource
     private ProfileComponent profileComponent;
@@ -136,14 +140,28 @@ public class DataSyncServiceImpl implements DataSyncService {
             return target;
         }
 
-        // 4、获取连接器服务
+        // 4、获取连接器服务（Wave90：整库迁移无真实 Mapping——getTask 会把任务行硬转伪 Mapping，
+        // 其 targetConnectorId 为空；回退取表组的 targetConnectorId 与任务 ID，连接键
+        // taskId|targetConnectorId|T 与 ensureMigrationConnections 重建的实例一致）
         Mapping mapping = profileComponent.getMapping(tableGroup.getTaskId());
-        String targetInstanceId = ConnectorInstanceUtil.buildConnectorInstanceId(mapping.getId(), mapping.getTargetConnectorId(), ConnectorInstanceUtil.TARGET_SUFFIX);
+        boolean realMapping = mapping != null && StringUtil.isNotBlank(mapping.getTargetConnectorId());
+        String targetConnectorId = realMapping ? mapping.getTargetConnectorId() : tableGroup.getTargetConnectorId();
+        String mappingKey = realMapping ? mapping.getId() : tableGroup.getTaskId();
+        String targetInstanceId = ConnectorInstanceUtil.buildConnectorInstanceId(mappingKey, targetConnectorId, ConnectorInstanceUtil.TARGET_SUFFIX);
         ConnectorInstance connectorInstance = connectorFactory.connect(targetInstanceId);
         ConnectorService sourceConnector = connectorFactory.getConnectorService(connectorInstance.getConfig());
         SchemaResolver schemaResolver = sourceConnector.getSchemaResolver();
         if (schemaResolver == null) {
-            logger.warn("反序列化失败，没有实现SchemaResolver");
+            // Wave90：H2 等连接器未实现 SchemaResolver 时按 UTF-8 字符串兜底反序列化
+            // （数值/字符串字段可用，写端绑参隐式转换；此前直接返回空 Map 导致重推假成功）
+            logger.warn("连接器未实现SchemaResolver，按字符串兜底反序列化: {}", targetConnectorId);
+            final Picker fallbackPicker = new Picker(tableGroup);
+            final Map<String, Field> fallbackFieldMap = fallbackPicker.getTargetFieldMap();
+            message.getRowMap().forEach((k, v) -> {
+                if (fallbackFieldMap.containsKey(k)) {
+                    target.put(k, v.toStringUtf8());
+                }
+            });
             return target;
         }
         // 5、反序列
@@ -180,13 +198,20 @@ public class DataSyncServiceImpl implements DataSyncService {
         String messageId = params.get("messageId");
         Assert.hasText(metaId, "The metaId is null.");
         Assert.hasText(messageId, "The messageId is null.");
+        // Wave90：整库迁移场景（migration=1，metaId=任务级 Meta ID）——getBinlogData 反序列化
+        // 也依赖源连接实例（任务结束后已销毁），须在取数前先按 stub 重建源/目标连接
+        boolean migration = "1".equals(params.get("migration")) || "true".equalsIgnoreCase(params.get("migration"));
 
-        Map row = getData(metaId, messageId);
+        // Wave90：迁移重推需全列（TABLE_GROUP_ID/TYPE/DATA）——getData 的 fieldResolver 只取 DATA 列
+        Map row = migration ? getDataFull(metaId, messageId) : getData(metaId, messageId);
+        String tableGroupId = row == null ? null : (String) row.get(ConfigConstant.DATA_TABLE_GROUP_ID);
+        if (migration && StringUtil.isNotBlank(tableGroupId)) {
+            databaseSyncTaskRunner.ensureMigrationConnections(metaId, tableGroupId);
+        }
         Map binlogData = getBinlogData(row, false);
         if (CollectionUtils.isEmpty(binlogData)) {
             return messageId;
         }
-        String tableGroupId = (String) row.get(ConfigConstant.DATA_TABLE_GROUP_ID);
         String event = (String) row.get(ConfigConstant.CONFIG_MODEL_TYPE);
         // 有修改同步值
         String retryDataParams = params.get("retryDataParams");
@@ -196,25 +221,37 @@ public class DataSyncServiceImpl implements DataSyncService {
         TableGroup tableGroup = tableGroupProfile.getTableGroup(tableGroupId);
         String sourceTableName = tableGroup.getSourceTable().getName();
 
-        // 转换为源字段
-        final Picker picker = new Picker(tableGroup);
-        List<Object> changedRow = picker.pickSourceData(tableGroup.getSourceTable().getColumn(), binlogData);
-        RowChangedEvent changedEvent = new RowChangedEvent(sourceTableName, event, changedRow, null, null);
+        // Wave90：整库迁移场景不走 Router——整库迁移无 mapping 通道绑定，Router 落入
+        // generalBufferActuator 且 pickers 为空被静默丢弃（写确认误报成功、删除先于写入
+        // 造成丢数据）。改走 Runner.replayRow 直写（stub mapping + parserComponent.writeReplay
+        // 同步单批写入），成败由 failData 判定（失败保留明细等待人工/下轮）
+        if (migration) {
+            boolean written = databaseSyncTaskRunner.replayRow(metaId, tableGroupId, binlogData);
+            if (!written) {
+                throw new IllegalStateException("重推写入失败，失败明细已保留，请检查目标库后重试");
+            }
+        } else {
+            // 链路同步场景保持原 Router 重放路径（可确认写入）
+            // 转换为源字段
+            final Picker picker = new Picker(tableGroup);
+            List<Object> changedRow = picker.pickSourceData(tableGroup.getSourceTable().getColumn(), binlogData);
+            RowChangedEvent changedEvent = new RowChangedEvent(sourceTableName, event, changedRow, null, null);
 
-        // Wave23：重放改为「可确认写入」。旧实现投递后无条件删除明细并自减 fail，
-        // 写入再次失败时会永久丢数据，这里必须等写入链路回报明确成功。
-        org.dbdatasync.sdk.replay.ReplayConfirmation.begin(metaId, messageId);
-        changedEvent.getChangedOffset().setReplayId(messageId);
-        boolean confirmed = false;
-        try {
-            bufferActuatorRouter.execute(metaId, changedEvent);
-            confirmed = org.dbdatasync.sdk.replay.ReplayConfirmation.awaitSuccess(metaId, messageId);
-        } finally {
-            org.dbdatasync.sdk.replay.ReplayConfirmation.end(metaId, messageId);
-        }
-        if (!confirmed) {
-            logger.warn("重放结果未确认，保留失败明细等待下一轮: metaId={}, messageId={}", metaId, messageId);
-            throw new IllegalStateException("重放写入结果未确认，失败明细已保留，请稍后重试");
+            // Wave23：重放改为「可确认写入」。旧实现投递后无条件删除明细并自减 fail，
+            // 写入再次失败时会永久丢数据，这里必须等写入链路回报明确成功。
+            org.dbdatasync.sdk.replay.ReplayConfirmation.begin(metaId, messageId);
+            changedEvent.getChangedOffset().setReplayId(messageId);
+            boolean confirmed = false;
+            try {
+                bufferActuatorRouter.execute(metaId, changedEvent);
+                confirmed = org.dbdatasync.sdk.replay.ReplayConfirmation.awaitSuccess(metaId, messageId);
+            } finally {
+                org.dbdatasync.sdk.replay.ReplayConfirmation.end(metaId, messageId);
+            }
+            if (!confirmed) {
+                logger.warn("重放结果未确认，保留失败明细等待下一轮: metaId={}, messageId={}", metaId, messageId);
+                throw new IllegalStateException("重放写入结果未确认，失败明细已保留，请稍后重试");
+            }
         }
         // 明细分表：从该任务分表(DBDataSync_task_detail_{taskId})删除该条同步数据
         Meta meta = metaProfile.getMeta(metaId);
@@ -246,6 +283,25 @@ public class DataSyncServiceImpl implements DataSyncService {
             // 执行同步是否成功
             bufferActuatorRouter.execute(meta.getId(), changedEvent);
         }
+    }
+
+    /**
+     * Wave90：全列明细行查询（迁移重推用——getData 的 fieldResolver 只取 DATA 列，
+     * 取不到 TABLE_GROUP_ID / TYPE；DATA 列无 resolver 时返回原始 byte[]）。
+     */
+    private Map getDataFull(String metaId, String messageId) {
+        Query query = new Query(1, 1);
+        Meta meta = metaProfile.getMeta(metaId);
+        String shardId = meta != null && StringUtil.isNotBlank(meta.getTaskId()) ? meta.getTaskId() : metaId;
+        query.setMetaId(shardId);
+        query.addFilter(ConfigConstant.CONFIG_MODEL_ID, messageId);
+        query.setType(StorageEnum.TASK_DETAIL);
+        Paging paging = storageService.query(query);
+        if (!CollectionUtils.isEmpty(paging.getData())) {
+            List<Map> data = (List<Map>) paging.getData();
+            return data.get(0);
+        }
+        return Collections.EMPTY_MAP;
     }
 
     private Map getData(String metaId, String messageId) {

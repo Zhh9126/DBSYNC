@@ -66,12 +66,13 @@ public class DefaultDatabaseSyncDetailService implements DatabaseSyncDetailServi
         int size = Math.max(1, Math.min(limit, 1000));
         // Wave88：逐行失败明细（可重试级与死信级统一来源 TASK_DETAIL，IS_SUCCESS=0）；
         // 排除表级汇总行（TYPE=DATABASE_SYNC，syncTaskTableMetaDetails 预建、终态也可能为 FAIL）。
-        // Wave89：join 表级 Meta 返回真实 metaId（dm.ID，其 TASK_ID=tableGroupId）——
-        // dataSyncService.sync 需要它能 getMeta 命中（用 tableGroupId 会查不到 Meta 落到空分表，
-        // 行空直接返回造成「假成功」：不写入、不删除、不自减）
-        String sql = "SELECT d.ID AS id, d.TYPE AS event, d.ERROR AS error, d.CREATE_TIME AS createTime, dm.ID AS metaId"
+        // Wave89（修正）：metaId 返回 taskId（任务级 Meta 的 ID 即 taskId）——sync 的 getData
+        // 按 meta.taskId 定位明细分表 DBDataSync_task_detail_{taskId}，传表级 Meta ID 或
+        // tableGroupId 均指向空分表（binlogData 空直接返回=假成功）。
+        // Wave90：配套 migration=1 走 Runner.replayRow 直写（Router 对整库迁移未绑定会静默丢）
+        String sql = "SELECT d.ID AS id, d.TYPE AS event, d.ERROR AS error, d.CREATE_TIME AS createTime, '"
+                + taskId + "' AS metaId"
                 + " FROM DBDataSync_task_detail_" + taskId + " d"
-                + " INNER JOIN DBDataSync_meta dm ON dm.TASK_ID = d.TABLE_GROUP_ID AND dm.IS_TASK_DETAIL = 1"
                 + " WHERE d.TABLE_GROUP_ID = ? AND d.IS_SUCCESS = 0 AND d.TYPE <> 'DATABASE_SYNC'"
                 + " ORDER BY d.CREATE_TIME DESC";
         List<Map<String, Object>> rows = storageService.queryList(
