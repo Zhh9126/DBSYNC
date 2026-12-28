@@ -1491,3 +1491,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - **六层缺陷修复**：① Router 静默丢（整库迁移无通道绑定 → generalBuffer pickers 空丢弃）——新增 `ParserComponent.writeReplay` 直写；② 连接销毁——`ensureMigrationConnections` 重推前重建；③ `sync` 加 `migration` 分支（链路场景零回归）；④ 伪 Mapping 键 null——回退表组连接器；⑤ H2 无 SchemaResolver——UTF-8 兜底反序列化；⑥ getData 列限制——`getDataFull` 全列查询；failRows metaId 修正为 taskId。
 - biz 512 + parser 65 全量回归全绿（共 577 例）；H2 端到端三要素未完全闭环（尚有一层，Wave91 定位收口）。
+
+
+---
+
+## 107. Wave91：重推端到端闭环收口（2026-12-29）
+
+- **根因**：表组 fieldMapping / command 均为运行期构建、不回写存储——任务结束后重推读到空值。
+- **三层兜底**：getBinlogData fieldMap 按源列；writeReplay 按源列构建同名列映射 + 按 stub 重建命令（内存态）。
+- **真机三要素全通**：单行重推 target 40→41 / failRows 20→19；批量 19 行全成功 → **target=60、SUM=3660 与源精确一致、failRows=0**。biz 512 + parser 65 全量回归全绿（共 577 例）。

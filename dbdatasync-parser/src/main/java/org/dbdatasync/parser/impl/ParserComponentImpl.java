@@ -1202,7 +1202,27 @@ public class ParserComponentImpl implements ParserComponent {
      */
     public Result writeReplay(Mapping mapping, TableGroup group, List<Map> sourceRows) {
         Assert.notEmpty(sourceRows, "重推行不能为空");
+        // Wave91：表组 fieldMapping 为运行期构建、未回写存储（重推时读到空）——按源表列
+        // 构建同名列映射兜底（内存态，不回写存储；与 DataSyncServiceImpl.getBinlogData 同策略）
+        if (CollectionUtils.isEmpty(group.getFieldMapping()) && group.getSourceTable() != null
+                && !CollectionUtils.isEmpty(group.getSourceTable().getColumn())) {
+            List<org.dbdatasync.parser.model.FieldMapping> fallbackMapping = new ArrayList<>();
+            for (org.dbdatasync.sdk.model.Field column : group.getSourceTable().getColumn()) {
+                org.dbdatasync.parser.model.FieldMapping m = new org.dbdatasync.parser.model.FieldMapping();
+                m.setSource(column);
+                m.setTarget(column);
+                fallbackMapping.add(m);
+            }
+            group.setFieldMapping(fallbackMapping);
+        }
         final Picker picker = new Picker(group);
+        // Wave91：表组 command 同为运行期构建、未回写存储（重推时读到空）——
+        // 按 stub 重建命令（getCommand 依赖兜底后的 fieldMapping）
+        Map<String, String> command = group.getCommand();
+        if (CollectionUtils.isEmpty(command)) {
+            command = getCommand(mapping, group);
+            group.setCommand(command);
+        }
         final FullPluginContext context = new FullPluginContext();
         String sourceInstanceId = ConnectorInstanceUtil.buildConnectorInstanceId(
                 mapping.getId(), mapping.getSourceConnectorId(), ConnectorInstanceUtil.SOURCE_SUFFIX);
@@ -1211,7 +1231,7 @@ public class ParserComponentImpl implements ParserComponent {
         context.setSourceConnectorInstance(connectorFactory.connect(sourceInstanceId));
         context.setTargetConnectorInstance(connectorFactory.connect(targetInstanceId));
         context.setEvent(ConnectorConstant.OPERTION_INSERT);
-        context.setCommand(group.getCommand());
+        context.setCommand(command);
         context.setBatchSize(Math.max(1, mapping.getBatchNum()));
         context.setPlugin(group.getPlugin());
         context.setPluginExtInfo(group.getPluginExtInfo());

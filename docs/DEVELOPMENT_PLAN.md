@@ -800,3 +800,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 回归：biz 512 + parser 65 全量全绿（共 577 例，链路 sync 原路径零回归）；测试资产已清理。
 - 未竟（如实记录）：H2 端到端三要素（写入落库/明细删除/失败数自减）仍未闭环——sync 返回成功但三要素不变（尚有一层未定位：推断在 getBinlogData 的 tableGroup 参数源或 bytes 类型转换），Wave91 以加日志逐段定位后收口。
 - 下一步（Wave91）：重推端到端收口（getBinlogData tableGroup 参数源与 bytes 类型定位）、Redis 源端读取能力评估、分片失败任务自动重跑策略。
+
+
+## 72. Wave91 交付（2026-12-29 04:00，重推闭环收口）：fieldMapping / command 运行期兜底，端到端三要素真机全通
+
+- 根因（Wave90 遗留收口）：表组 fieldMapping 与 command 均为运行期构建、不回写存储（JSON 中 fieldMapping=[]、表组表无命令列）——任务结束/重启后重推读到空值。
+- 三层修复：① getBinlogData fieldMap 空按源表列兜底（BinlogMap 键=源列名，正常与 SchemaResolver 兜底分支同策略）；② writeReplay fieldMapping 空按源表列构建同名列映射（内存态，Picker/writer fields 依赖）；③ writeReplay 命令空按 stub 重建（getCommand）。定位：临时日志三段递进实证（fieldMapKeys=[] → writer fields empty → 执行SQL不能为空），清理后交付。
+- 真机端到端三要素全通：单行重推 target 40→41、failRows 20→19；批量重推 19 行全成功，最终 target=60、SUM(AMOUNT)=3660 精确一致、failRows=0（真实删除+自减）。
+- biz 512 + parser 65 全量回归全绿（共 577 例）；测试资产已清理。
+- 下一步（Wave92）：Redis 源端读取能力评估（矩阵已知限制项）、分片失败任务自动重跑策略、重推场景 Playwright 前端联动回归（批量按钮 + 三要素刷新）。

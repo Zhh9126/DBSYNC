@@ -157,6 +157,13 @@ public class DataSyncServiceImpl implements DataSyncService {
             logger.warn("连接器未实现SchemaResolver，按字符串兜底反序列化: {}", targetConnectorId);
             final Picker fallbackPicker = new Picker(tableGroup);
             final Map<String, Field> fallbackFieldMap = fallbackPicker.getTargetFieldMap();
+            if (fallbackFieldMap.isEmpty() && tableGroup.getSourceTable() != null
+                    && !CollectionUtils.isEmpty(tableGroup.getSourceTable().getColumn())) {
+                // Wave91：同上——fieldMapping 未持久化时按源表列兜底
+                for (Field sourceField : tableGroup.getSourceTable().getColumn()) {
+                    fallbackFieldMap.put(sourceField.getName(), sourceField);
+                }
+            }
             message.getRowMap().forEach((k, v) -> {
                 if (fallbackFieldMap.containsKey(k)) {
                     target.put(k, v.toStringUtf8());
@@ -167,6 +174,14 @@ public class DataSyncServiceImpl implements DataSyncService {
         // 5、反序列
         final Picker picker = new Picker(tableGroup);
         final Map<String, Field> fieldMap = picker.getTargetFieldMap();
+        if (fieldMap.isEmpty() && tableGroup.getSourceTable() != null
+                && !CollectionUtils.isEmpty(tableGroup.getSourceTable().getColumn())) {
+            // Wave91：表组 fieldMapping 为运行期构建、未回写存储（持久化 JSON 中为空）——
+            // 重推反序列化按源表列兜底（BinlogMap 的键即源数据行键 = 源列名，类型为源类型）
+            for (Field sourceField : tableGroup.getSourceTable().getColumn()) {
+                fieldMap.put(sourceField.getName(), sourceField);
+            }
+        }
         message.getRowMap().forEach((k, v) -> {
             if (fieldMap.containsKey(k)) {
                 try {
