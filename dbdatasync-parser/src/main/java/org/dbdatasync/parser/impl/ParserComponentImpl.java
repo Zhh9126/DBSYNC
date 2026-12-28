@@ -805,6 +805,12 @@ public class ParserComponentImpl implements ParserComponent {
         // injectRangeCondition 始终生成 2 个占位符 [start, end]，即使 inclusiveEnd 也绑 2 个）
         final List<Object> rangePrefix = Arrays.asList(start, end);
 
+        // Wave81：分片级写入失败统计——大面积失败（失败≥成功，几乎必为系统性错误如方言 / 连接）时
+        // 抛异常使分片失败（runSlices 不标记完成，重跑重读该分片）；少量行级失败仍走失败明细队列
+        // （既有可观测、可重推语义），避免行级个别失败导致整片重读造成大面积重复写入。
+        long okRows = 0L;
+        long failRows = 0L;
+
         for (; ; ) {
             if (!task.isRunning()) {
                 logger.warn("任务被中止:{}", metaId);
@@ -818,6 +824,13 @@ public class ParserComponentImpl implements ParserComponent {
             Result reader = connectorFactory.reader(context);
             List<Map> source = reader.getSuccessData();
             if (CollectionUtils.isEmpty(source)) {
+                // Wave81：读空退出前做写入一致性校验——若本分片大面积写失败，宁可让分片失败
+                // （重跑重读）也不标记完成（否则断点跳过 + 失败明细双轨下数据永远不再写入）。
+                if (failRows > 0 && failRows >= okRows) {
+                    throw new IllegalStateException(String.format(
+                            "分片写入大面积失败: 区间[%s~%s), 失败 %d 行 / 成功 %d 行（失败明细已记录；分片标记失败以便重跑重读）",
+                            start, end, failRows, okRows));
+                }
                 logger.info("完成分片全量任务:{} 区间[{}~{}) [{}] >> [{}]", metaId, start, end, sTableName, tTableName);
                 break;
             }
@@ -839,6 +852,9 @@ public class ParserComponentImpl implements ParserComponent {
 
             // 5、写入目标源
             Result result = writeBatch(context, executor);
+            // Wave81：累计本分片成功 / 失败行数（读空退出时做一致性校验）
+            okRows += result.getSuccessData() == null ? 0L : result.getSuccessData().size();
+            failRows += result.getFailData() == null ? 0L : result.getFailData().size();
 
             // 6、更新结果
             task.setPageIndex(task.getPageIndex() + 1);
