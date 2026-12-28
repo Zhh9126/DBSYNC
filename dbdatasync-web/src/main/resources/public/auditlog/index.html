@@ -91,8 +91,11 @@
 
     <section class="panel-card" style="margin-top:16px;">
         <div class="panel-head">
-            <h3 class="panel-title">异步导出任务 <span class="panel-sub">按筛选异步生成 CSV（最多 5000 条，保留最近 20 个任务）</span></h3>
+            <h3 class="panel-title">异步导出任务 <span class="panel-sub">按筛选异步生成 CSV（最多 5000 条，保留最近 20 个任务，已结束任务 7 天后自动清理）</span></h3>
             <div class="ticket-filters">
+                <button type="button" class="btn btn-default btn-sm" onclick="alClearTasks()" title="清理已结束（成功/失败）任务并删除其导出文件（排队中/生成中保留）">
+                    <i class="fa fa-trash-o" aria-hidden="true"></i> 清理已结束
+                </button>
                 <button type="button" class="btn btn-default btn-sm" onclick="alLoadTasks()">
                     <i class="fa fa-refresh" aria-hidden="true"></i> 刷新任务
                 </button>

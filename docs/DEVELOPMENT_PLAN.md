@@ -534,3 +534,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 修复：apple-theme.css 增加 .dash-grid .dash-span-12 { grid-column: span 12; min-width: 0; } 与 .stat-strip > .list-placeholder { grid-column: 1 / -1; }（占位提示横跨整行）；同步 target/classes/static/css/apple-theme.css（静态资源无需重启）。
 - 验证：Playwright 1600x960 视口实测 /text2-sql /sql-convert /schema-compare /compare-fix /sso-config 卡片宽 1328px（占满主内容区），语句生成与 SQL 转换结果卡片正常显示（1328/1294px），交互冒烟通过；无菜单变化（39 项）。
 - 下一步（Wave62）：数据追踪（行级变更轨迹）、登录/SSO 会话策略增强、LLM 流式取消、审计导出任务过期自动清理。
+
+
+## 41. Wave62 交付（2026-12-28 10:40，对标 NineData）：数据追踪、导出任务生命周期管理
+
+- 数据追踪 /data-tracking（菜单 39 → 40 项，侧栏【数据资产 → 数据追踪】）：DataTraceService 按关键词（表名/工单号/管道名，忽略大小写模糊）+ 来源（TICKET/ROLLBACK/ETL，空=全部）聚合数据变更时间线——SQL 工单（sqlText/id/title/database 命中，时间 executedAt→reviewedAt→createdAt，详情 SQL 摘要+执行信息）；回滚执行（operation-logs source=ROLLBACK，targetName/detail 命中或 targetName 属于命中工单关联）；ETL 运行（pipelineName/pipelineId/runId 命中）；按 time 降序，limit 默认 100 上限 300，返回 keyword/source/limit/total/count/sources/items；缺失/损坏文件容错；DataTraceController GET /data-tracking + POST /data-tracking/trace（source 非法 400，加入 RBAC 只读白名单）；新页面含关键词/来源/条数筛选与时间线表格。
+- 导出任务生命周期：AuditExportTaskService 新增 TASK_TTL_DAYS=7，list/create 清理超 7 天的 SUCCESS/FAILED 任务并删除 CSV（PENDING/RUNNING 保留）；clearFinished(which, canOperate)（all/SUCCESS/FAILED，只读 403，非法 which 400）；AuditLogController POST /audit-log/export-task-clear 返回 {removed}；审计页任务面板新增“清理已结束”按钮。
+- 测试 5 例全绿（数据追踪 3 + 任务生命周期 2），审计回归 16 例全绿（共 21 例）；部署后 /data-tracking 页面与 /data-tracking/trace 验证 200（source 非法 400）、/audit-log/export-task-clear 清理生效、菜单门禁 40/40。
+- 下一步（Wave63）：数据追踪支持导出 CSV / 关联跳转、登录/SSO 会话策略增强、LLM 流式取消、审计导出任务过期清理定时化。

@@ -1218,3 +1218,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **根因**：`apple-theme.css` 的 `.dash-grid`（12 列网格）只定义了 `dash-span-8` / `dash-span-4`，缺少 `.dash-span-12`，语句生成、SQL 转换、结构对比、差异修复、AI 配置、单点登录 6 个页面的整行卡片只占 1/12 列（窄竖条、文字逐字换行）。
 - **修复**：补充 `.dash-grid .dash-span-12 { grid-column: span 12; min-width: 0; }` 与 `.stat-strip > .list-placeholder { grid-column: 1 / -1; }`（占位提示横跨整行）；静态样式同步到 `target/classes`。
 - **验证**：Playwright 1600×960 视口实测上述页面卡片宽 1328px，生成/转换结果卡片正常显示，交互冒烟通过；菜单保持 39 项。
+
+
+---
+
+## 78. Wave62：数据追踪（/data-tracking）、审计导出任务生命周期管理（2026-12-28，对标 NineData）
+
+- **数据追踪 `/data-tracking`（菜单 40 项，侧栏【数据资产 → 数据追踪】）**：按关键词（表名/工单号/管道名，模糊）+ 来源（SQL 工单/回滚执行/ETL 运行）聚合数据变更时间线（`/data-tracking/trace` 只读白名单）；SQL 工单命中 SQL/ID/标题/库名，回滚执行按工单号关联，ETL 运行按管道名/ID/运行 ID；时间降序、limit 1-300，缺失/损坏数据源容错。
+- **导出任务生命周期**：新增 7 天 TTL 自动清理（list/create 时清理超期 SUCCESS/FAILED 任务并删 CSV，PENDING/RUNNING 保留）、`/audit-log/export-task-clear`（which=all/SUCCESS/FAILED，只读 403）与审计页“清理已结束”按钮。
+- 测试 5 例全绿（与回归共 21 例）；部署后验证页面、追踪接口与清理接口。

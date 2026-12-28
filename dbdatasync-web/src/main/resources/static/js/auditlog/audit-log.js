@@ -328,6 +328,24 @@
         });
     };
 
+    /* Wave62-A：清理已结束（成功/失败）导出任务并删除其导出文件（排队中/生成中保留） */
+    window.alClearTasks = function () {
+        if (typeof window.confirm === 'function'
+            && !window.confirm('将清理所有已完成/失败的任务并删除其导出文件，确定继续？')) {
+            return;
+        }
+        doPoster('/audit-log/export-task-clear', { which: 'all' }, function (res) {
+            if (res && res.success) {
+                if (typeof bootGrowl === 'function') {
+                    bootGrowl('已清理 ' + ((res.data && res.data.removed) || 0) + ' 个已结束任务', 'success');
+                }
+                alLoadTasks();
+            } else if (typeof bootGrowl === 'function') {
+                bootGrowl((res && res.message) || '清理失败', 'danger');
+            }
+        });
+    };
+
     var operatorInput = el('alOperator');
     if (operatorInput) {
         operatorInput.addEventListener('keydown', function (e) {

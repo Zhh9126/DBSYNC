@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page datatrace-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">数据追踪</h2>
+            <p class="ui-page-desc">按表名 / 工单号 / 管道名聚合数据变更时间线（SQL 工单 · 回滚执行 · ETL 运行）</p>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">追踪条件 <span class="panel-sub">关键词忽略大小写模糊匹配；来源留空=全部</span></h3>
+            </div>
+            <div class="panel-body">
+                <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+                    <div>
+                        <label class="form-label" for="dtKeyword">关键词</label>
+                        <input id="dtKeyword" type="search" class="form-input" style="width:300px;"
+                               placeholder="表名 / 工单号 / 管道名（模糊）" spellcheck="false"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="dtSource">来源</label>
+                        <select id="dtSource" class="form-input" style="width:150px;">
+                            <option value="">全部来源</option>
+                            <option value="TICKET">SQL 工单</option>
+                            <option value="ROLLBACK">回滚执行</option>
+                            <option value="ETL">ETL 运行</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="dtLimit">最大条数（1-300）</label>
+                        <input id="dtLimit" type="number" class="form-input" style="width:120px;"
+                               min="1" max="300" value="100"/>
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="window.dtQuery()">
+                        <i class="fa fa-search" aria-hidden="true"></i> 追踪
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card dash-span-12">
+            <div class="panel-head">
+                <h3 class="panel-title">变更时间线 <span class="panel-sub" id="dtSummary">等待查询…</span></h3>
+            </div>
+            <div class="panel-body flush">
+                <table class="table">
+                    <thead>
+                    <tr class="text-left">
+                        <th style="width:150px;">时间</th>
+                        <th style="width:100px;">来源</th>
+                        <th style="width:100px;">操作者</th>
+                        <th style="width:150px;">对象 / 引用</th>
+                        <th style="width:150px;">动作</th>
+                        <th style="width:90px;">状态</th>
+                        <th>详情</th>
+                    </tr>
+                    </thead>
+                    <tbody id="dtBody">
+                    <tr><td colspan="7" class="list-placeholder-cell">正在加载…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/datatrace/data-trace.js}"></script>
+</html>

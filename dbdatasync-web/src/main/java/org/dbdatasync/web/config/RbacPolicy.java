@@ -79,7 +79,8 @@ public class RbacPolicy {
             "/audit-log/export-task-get",
             "/audit-log/export-task-download",
             "/sso-config/get",
-            "/chat-dba/ask-stream");
+            "/chat-dba/ask-stream",
+            "/data-tracking/trace");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

@@ -183,6 +183,28 @@ public class AuditLogController extends BaseController {
         }
     }
 
+    /**
+     * 清理已结束的导出任务（Wave62-A）：which=all（默认）/ SUCCESS / FAILED；
+     * PENDING/RUNNING 始终保留；只读角色 403，which 非法 400；返回 {removed: 数量}。
+     */
+    @PostMapping("/export-task-clear")
+    @ResponseBody
+    public RestResult exportTaskClear(HttpServletRequest request) {
+        try {
+            int removed = auditExportTaskService.clearFinished(getParams(request).get("which"), canOperate());
+            JSONObject out = new JSONObject();
+            out.put("removed", removed);
+            return RestResult.restSuccess(out);
+        } catch (SecurityException e) {
+            return RestResult.restFail(e.getMessage(), 403);
+        } catch (IllegalArgumentException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("audit export task clear failed", e);
+            return RestResult.restFail("清理导出任务失败：" + e.getMessage());
+        }
+    }
+
     /** 异步导出任务详情。 */
     @PostMapping("/export-task-get")
     @ResponseBody

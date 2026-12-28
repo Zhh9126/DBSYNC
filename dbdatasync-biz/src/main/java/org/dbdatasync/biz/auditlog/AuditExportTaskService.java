@@ -43,6 +43,8 @@ public class AuditExportTaskService {
 
     public static final int MAX_TASKS = 20;
     public static final int MAX_ROWS = 5000;
+    /** Wave62-A：已完成/失败任务的保留天数（超期在 list / create 时自动清理，同时删除 CSV）。 */
+    public static final int TASK_TTL_DAYS = 7;
 
     private static final String TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
 
@@ -100,6 +102,7 @@ public class AuditExportTaskService {
         task.put("params", filterSummary(p));
         synchronized (lock) {
             JSONArray arr = loadSafe();
+            purgeExpired(arr);
             arr.add(task);
             trimAndWrite(arr);
         }
@@ -151,10 +154,13 @@ public class AuditExportTaskService {
         updateTask(task);
     }
 
-    /** 任务列表（最新在前，最多 20 条）。 */
+    /** 任务列表（最新在前，最多 20 条；Wave62-A：查询前顺带清理超过 TTL 天的已结束任务）。 */
     public List<JSONObject> list() {
         synchronized (lock) {
             JSONArray arr = loadSafe();
+            if (purgeExpired(arr)) {
+                trimAndWrite(arr);
+            }
             List<JSONObject> out = new ArrayList<JSONObject>();
             for (int i = arr.size() - 1; i >= 0; i--) {
                 JSONObject o = arr.getJSONObject(i);
@@ -164,6 +170,53 @@ public class AuditExportTaskService {
             }
             return out;
         }
+    }
+
+    /**
+     * 清理已结束任务（Wave62-A）：which=all（清 SUCCESS 与 FAILED）/ SUCCESS / FAILED（忽略大小写，空=all）；
+     * PENDING / RUNNING 始终保留；同时删除对应 CSV 文件。返回删除数量。
+     * 只读角色抛 SecurityException；which 非法抛 IllegalArgumentException。
+     */
+    public int clearFinished(String which, boolean canOperate) {
+        if (!canOperate) {
+            throw new SecurityException("当前账号为只读角色，无法清理导出任务");
+        }
+        String w = which == null ? "all" : which.trim();
+        if (w.isEmpty()) {
+            w = "all";
+        }
+        if (!"all".equalsIgnoreCase(w) && !"SUCCESS".equalsIgnoreCase(w) && !"FAILED".equalsIgnoreCase(w)) {
+            throw new IllegalArgumentException("which 仅支持 all / SUCCESS / FAILED");
+        }
+        boolean clearSuccess = !"FAILED".equalsIgnoreCase(w);
+        boolean clearFailed = !"SUCCESS".equalsIgnoreCase(w);
+        int removed = 0;
+        synchronized (lock) {
+            JSONArray arr = loadSafe();
+            for (int i = arr.size() - 1; i >= 0; i--) {
+                JSONObject t = arr.getJSONObject(i);
+                if (t == null) {
+                    continue;
+                }
+                String st = t.getString("status");
+                boolean isSuccess = st != null && "SUCCESS".equalsIgnoreCase(st);
+                boolean isFailed = st != null && "FAILED".equalsIgnoreCase(st);
+                if ((isSuccess && clearSuccess) || (isFailed && clearFailed)) {
+                    String id = t.getString("id");
+                    arr.remove(i);
+                    removed++;
+                    if (id != null && !id.isEmpty()) {
+                        try {
+                            Files.deleteIfExists(exportDir.resolve(id + ".csv"));
+                        } catch (Exception ignore) {
+                            // 清理文件失败忽略
+                        }
+                    }
+                }
+            }
+            trimAndWrite(arr);
+        }
+        return removed;
     }
 
     /** 任务详情（不存在抛 IllegalArgumentException）。 */
@@ -255,6 +308,58 @@ public class AuditExportTaskService {
                 }
             }
             trimAndWrite(arr);
+        }
+    }
+
+    /**
+     * 清理超期任务（Wave62-A，须在 lock 内调用）：createdAt 早于 TASK_TTL_DAYS 天且状态为 SUCCESS / FAILED 的任务移除，
+     * 并删除对应 CSV；PENDING / RUNNING 与 createdAt 无法解析的任务保留。返回是否有变更。
+     */
+    private boolean purgeExpired(JSONArray arr) {
+        if (arr == null || arr.isEmpty()) {
+            return false;
+        }
+        long cutoff = System.currentTimeMillis() - TASK_TTL_DAYS * 86400000L;
+        boolean changed = false;
+        for (int i = arr.size() - 1; i >= 0; i--) {
+            JSONObject t = arr.getJSONObject(i);
+            if (t == null) {
+                arr.remove(i);
+                changed = true;
+                continue;
+            }
+            String st = t.getString("status");
+            if (!"SUCCESS".equalsIgnoreCase(st) && !"FAILED".equalsIgnoreCase(st)) {
+                continue;
+            }
+            Long created = parseTime(t.getString("createdAt"));
+            if (created != null && created < cutoff) {
+                String id = t.getString("id");
+                arr.remove(i);
+                changed = true;
+                if (id != null && !id.isEmpty()) {
+                    try {
+                        Files.deleteIfExists(exportDir.resolve(id + ".csv"));
+                    } catch (Exception ignore) {
+                        // 清理文件失败忽略
+                    }
+                }
+            }
+        }
+        return changed;
+    }
+
+    private static Long parseTime(String text) {
+        String v = trimToNull(text);
+        if (v == null) {
+            return null;
+        }
+        try {
+            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat(TIME_PATTERN);
+            fmt.setLenient(false);
+            return fmt.parse(v).getTime();
+        } catch (Exception e) {
+            return null;
         }
     }
 
