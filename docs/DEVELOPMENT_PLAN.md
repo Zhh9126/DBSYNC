@@ -550,3 +550,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 导出任务过期清理定时化：AuditExportTaskService.purgeExpired 返回清理数量；新增 @Scheduled(fixedDelay=3600000) scheduledPurge() 每小时清理超 7 天的 SUCCESS/FAILED 任务并删除 CSV（PENDING/RUNNING 保留），返回本次清理数。
 - 测试 4 例全绿（追踪导出 3 + 定时清理 1），数据追踪/审计回归 14 例全绿（共 18 例）；部署后 /data-tracking/export 200（text/csv BOM 与表头正确、source 非法 HTTP 400）、页面含导出按钮、服务启动定时任务注册正常。
 - 下一步（Wave64）：登录/SSO 会话策略增强、LLM 流式取消、数据追踪事件关联跳转（工单/审计页）、系统配置项在线查看。
+
+
+## 43. Wave64 交付（2026-12-28 12:00，对标 NineData）：数据追踪事件关联跳转、SSO 会话安全策略只读摘要
+
+- 数据追踪事件关联跳转：时间线表格“对象 / 引用”列按来源渲染为链接——TICKET/ROLLBACK 点击 dtJump('SQL_TICKET') 经 doLoader 跳 /sql-ticket；ETL 点击 dtJump('ETL_PIPELINE') 跳 /etl-pipeline（hover 提示带对象名；无 doLoader 兜底 location.href）；表头加跳转说明。
+- 会话与安全策略只读摘要：新增 SessionPolicyService（session.timeout 解析支持裸秒/ms/s/m/h/d、非法回退 1800；sessionFixation=migrateSession、csrfEnabled=true、SSO enabled/provider/autoProvision/defaultRole）；SsoConfigController 新增 POST /sso-config/session-policy（合并 WebSecurityPolicy.isStrict() 与 WebAppConfig.MAXIMUM_SESSIONS=1，加入 RBAC 只读白名单；WebAppConfig.MAXIMUM_SESSIONS 改 public）；SSO 配置页新增“会话与安全策略”只读卡片。
+- 测试 3 例全绿（默认值、超时格式解析、SSO 状态反映），SSO 回归 33 例全绿（共 36 例）；部署后 /sso-config/session-policy 200 验证各字段、页面含策略卡片与数据追踪跳转链接。
+- 下一步（Wave65）：LLM 流式取消、系统配置项在线查看、数据追踪对象精确过滤联动（跳转携带筛选）、会话超时/并发策略可视化趋势。

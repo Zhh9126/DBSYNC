@@ -1,8 +1,12 @@
 package org.dbdatasync.web.controller.sso;
 
+import com.alibaba.fastjson2.JSONObject;
+import org.dbdatasync.biz.sso.SessionPolicyService;
 import org.dbdatasync.biz.sso.SsoConfigService;
 import org.dbdatasync.biz.vo.RestResult;
 import org.dbdatasync.web.config.RbacPolicy;
+import org.dbdatasync.web.config.WebAppConfig;
+import org.dbdatasync.web.config.WebSecurityPolicy;
 import org.dbdatasync.web.controller.BaseController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +38,12 @@ public class SsoConfigController extends BaseController {
     @Resource
     private SsoConfigService ssoConfigService;
 
+    @Resource
+    private SessionPolicyService sessionPolicyService;
+
+    @Resource
+    private WebSecurityPolicy webSecurityPolicy;
+
     @GetMapping({ "", "/index" })
     public String index(ModelMap model) {
         return "ssoconfig/index";
@@ -56,6 +66,24 @@ public class SsoConfigController extends BaseController {
     @ResponseBody
     public RestResult test() {
         return run(() -> ssoConfigService.test());
+    }
+
+    /**
+     * 会话与安全策略只读摘要（Wave64-B，已加入 RBAC 白名单）：
+     * 会话超时（秒/原始值）、最大并发会话、会话固定防护、CSRF、严格模式、单点登录与自动开通状态。
+     */
+    @PostMapping("/session-policy")
+    @ResponseBody
+    public RestResult sessionPolicy() {
+        try {
+            JSONObject p = sessionPolicyService.policy();
+            p.put("strictMode", webSecurityPolicy.isStrict());
+            p.put("maxConcurrentSessions", WebAppConfig.MAXIMUM_SESSIONS);
+            return RestResult.restSuccess(p);
+        } catch (Exception e) {
+            logger.error("session policy query failed", e);
+            return RestResult.restFail("会话与安全策略查询失败：" + e.getMessage());
+        }
     }
 
     private interface Action {

@@ -61,7 +61,7 @@ public class WebAppConfig extends WebSecurityConfigurerAdapter implements Authen
     /**
      * 每个帐号允许同时登录会话数, 默认同一个帐号只能在一个地方登录
      */
-    private static final int MAXIMUM_SESSIONS = 1;
+    public static final int MAXIMUM_SESSIONS = 1;
 
     @Resource
     private UserConfigService userConfigService;

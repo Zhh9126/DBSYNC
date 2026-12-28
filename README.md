@@ -1236,3 +1236,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **数据追踪 CSV 导出 `/data-tracking/export`**：复用关键词/来源/limit 过滤（最多 300 条），UTF-8 BOM + 中文来源标签 + 字段转义，text/csv 附件下载（只读白名单；source 非法 400 JSON）；数据追踪页新增“导出 CSV”按钮。
 - **导出任务定时清理**：`AuditExportTaskService.scheduledPurge()` 每小时间隔清理超 7 天 SUCCESS/FAILED 任务并删 CSV（PENDING/RUNNING 保留），返回清理数。
 - 测试 4 例全绿（与回归共 18 例）；部署后验证导出与定时清理注册。
+
+
+---
+
+## 80. Wave64：数据追踪事件关联跳转、SSO 会话与安全策略只读摘要（2026-12-28，对标 NineData）
+
+- **数据追踪事件关联跳转 `/data-tracking`**：时间线“对象 / 引用”列按来源渲染为链接——SQL 工单 / 回滚执行跳 `/sql-ticket`，ETL 运行跳 `/etl-pipeline`（doLoader 加载，兜底 location.href）。
+- **会话与安全策略只读摘要 `/sso-config/session-policy`（只读白名单）**：返回会话超时（秒/原始值，支持裸秒/ms/s/m/h/d 后缀，非法回退 1800）、最大并发会话（1）、会话固定防护（migrateSession）、CSRF、严格模式、单点登录与自动开通状态；SSO 配置页新增“会话与安全策略”只读卡片。
+- 测试 3 例全绿（与回归共 36 例）；部署后验证策略接口与页面卡片。

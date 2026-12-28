@@ -48,11 +48,23 @@
             var key = String(it.source || '').toUpperCase();
             var badge = SOURCE_BADGE[key] || 'badge-outline';
             var label = SOURCE_LABEL[key] || (it.source || '-');
+            var ref = it.ref || '';
+            // Wave64-A：对象关联跳转（工单/回滚 → SQL 工单页；ETL → ETL 管道页）
+            var refHtml = esc(ref || '-');
+            if (ref && (key === 'TICKET' || key === 'ROLLBACK')) {
+                refHtml = '<a href="javascript:void(0)" onclick="window.dtJump(\'SQL_TICKET\')" '
+                    + 'style="color:#2563eb;text-decoration:underline;" title="跳转到 SQL 工单列表（对象：'
+                    + esc(ref) + '）">' + esc(ref) + '</a>';
+            } else if (ref && key === 'ETL') {
+                refHtml = '<a href="javascript:void(0)" onclick="window.dtJump(\'ETL_PIPELINE\')" '
+                    + 'style="color:#2563eb;text-decoration:underline;" title="跳转到 ETL 管道列表（管道/运行：'
+                    + esc(ref) + '）">' + esc(ref) + '</a>';
+            }
             html += '<tr>'
                 + '<td class="text-tertiary" style="font-size:12px;white-space:nowrap;">' + esc(it.time || '-') + '</td>'
                 + '<td><span class="badge ' + badge + '">' + esc(label) + '</span></td>'
                 + '<td>' + esc(it.operator || '-') + '</td>'
-                + '<td style="font-size:12px;">' + esc(it.ref || '-') + '</td>'
+                + '<td style="font-size:12px;">' + refHtml + '</td>'
                 + '<td>' + esc(it.action || '-') + '</td>'
                 + '<td>' + esc(it.status || '-') + '</td>'
                 + '<td class="text-tertiary" style="font-size:12px;word-break:break-all;">' + esc(it.detail || '-') + '</td>'
@@ -60,6 +72,20 @@
         });
         body.innerHTML = html;
     }
+
+    /* Wave64-A：事件对象关联跳转（工单/回滚 → SQL 工单页；ETL → ETL 管道页） */
+    window.dtJump = function (type) {
+        var url = type === 'ETL_PIPELINE' ? '/etl-pipeline' : '/sql-ticket';
+        try {
+            if (typeof doLoader === 'function') {
+                doLoader(url);
+            } else {
+                window.location.href = url;
+            }
+        } catch (e) {
+            window.location.href = url;
+        }
+    };
 
     window.dtQuery = function () {
         var params = {

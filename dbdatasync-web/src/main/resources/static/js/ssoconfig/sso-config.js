@@ -136,9 +136,48 @@
         });
     };
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', window.scLoad);
-    } else {
+    /* Wave64-B：会话与安全策略只读摘要（会话超时 / 并发会话 / 会话固定 / CSRF / 严格模式 / SSO 状态） */
+    function renderPolicy(p) {
+        var box = el('scPolicy');
+        if (!box) {
+            return;
+        }
+        if (!p) {
+            box.textContent = '暂无会话策略信息';
+            return;
+        }
+        var secs = p.sessionTimeoutSeconds != null ? p.sessionTimeoutSeconds : 0;
+        var mins = secs >= 60 ? '（约 ' + Math.round(secs / 60) + ' 分钟）' : '';
+        var html = '<div style="margin-bottom:6px;">会话超时 <b>' + esc(secs) + ' 秒</b>' + esc(mins)
+            + ' · 最大并发会话 <b>' + esc(p.maxConcurrentSessions != null ? p.maxConcurrentSessions : '-') + '</b>'
+            + ' · 会话固定防护 <b>' + esc(p.sessionFixation || '-') + '</b></div>'
+            + '<div>CSRF 防护 <b>' + (p.csrfEnabled ? '已启用' : '未启用') + '</b>'
+            + ' · 严格模式（web.security.strict） <b>' + (p.strictMode ? '开启' : '关闭') + '</b></div>'
+            + '<div style="margin-top:6px;">单点登录 <b>' + (p.ssoEnabled ? '已启用' : '未启用') + '</b>'
+            + '（' + esc(p.ssoProvider || '-') + '）'
+            + ' · 自动开通 <b>' + (p.autoProvision ? '开启' : '关闭') + '</b>'
+            + '（默认角色 ' + esc(p.defaultRole || '-') + '）</div>';
+        box.innerHTML = html;
+    }
+
+    window.scLoadPolicy = function () {
+        doPoster('/sso-config/session-policy', {}, function (res) {
+            if (res && res.success) {
+                renderPolicy(res.data || {});
+            } else {
+                renderPolicy(null);
+            }
+        });
+    };
+
+    function init() {
         window.scLoad();
+        window.scLoadPolicy();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
     }
 })();
