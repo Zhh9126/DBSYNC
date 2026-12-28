@@ -17,6 +17,7 @@
         <module>dbdatasync-connector-duckdb</module>
         <module>dbdatasync-connector-elasticsearch</module>
         <module>dbdatasync-connector-file</module>
+        <module>dbdatasync-connector-gaussdb</module>
         <module>dbdatasync-connector-h2</module>
         <module>dbdatasync-connector-http</module>
         <module>dbdatasync-connector-kafka</module>
@@ -25,6 +26,7 @@
         <module>dbdatasync-connector-mysql</module>
         <module>dbdatasync-connector-oceanbase</module>
         <module>dbdatasync-connector-oceanbase-oracle</module>
+        <module>dbdatasync-connector-opengauss</module>
         <module>dbdatasync-connector-oracle</module>
         <module>dbdatasync-connector-postgresql</module>
         <module>dbdatasync-connector-redis</module>

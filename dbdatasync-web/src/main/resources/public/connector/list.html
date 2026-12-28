@@ -39,6 +39,32 @@
         </table>
         <div class="blank-block"></div>
 
+        <!-- Wave78：数据库支持能力矩阵（只读，与运行时连接器注册实时校验） -->
+        <div class="card-header">
+            <h3 class="card-title">数据库支持矩阵 <span class="text-tertiary" style="font-size:12px;font-weight:normal;" id="capSummary"></span></h3>
+        </div>
+        <div class="text-tertiary" style="font-size:12px;margin-bottom:8px;">
+            源 / 目标 / 全量 / 增量（CDC）/ 结构迁移能力全景，覆盖同构与异构迁移同步路径
+        </div>
+        <table class="table">
+            <thead>
+            <tr>
+                <th>类型</th>
+                <th>类别</th>
+                <th>作源</th>
+                <th>作目标</th>
+                <th>全量</th>
+                <th>增量 CDC</th>
+                <th>结构迁移</th>
+                <th>说明</th>
+            </tr>
+            </thead>
+            <tbody id="capabilityBody">
+            <tr><td colspan="8" class="list-placeholder-cell">正在加载…</td></tr>
+            </tbody>
+        </table>
+        <div class="blank-block"></div>
+
     </div>
 </div>
 
@@ -96,6 +122,57 @@ $(document).ready(function() {
     PageRefreshManager.register(() => {
         pagination.doSearch({'searchKey': searchInput.getValue()}, pagination.currentPage);
     });
+
+    // Wave78：数据库支持能力矩阵（只读）
+    (function loadCapability() {
+        function capEsc(v) {
+            return String(v == null ? '' : v)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+        function mark(b) {
+            return b ? '<span style="color:#16a34a;">✓</span>' : '<span class="text-tertiary">—</span>';
+        }
+        var body = document.getElementById('capabilityBody');
+        var sum = document.getElementById('capSummary');
+        if (!body || typeof doPoster !== 'function') {
+            return;
+        }
+        doPoster('/connector/capability', {}, function (response) {
+            if (!response || response.success !== true || !response.data) {
+                body.innerHTML = '<tr><td colspan="8" class="list-placeholder-cell">能力矩阵加载失败</td></tr>';
+                return;
+            }
+            var d = response.data;
+            var items = d.items || [];
+            if (sum) {
+                var parts = [];
+                var cs = d.categorySummary || {};
+                Object.keys(cs).forEach(function (k) {
+                    parts.push(k + ' ' + cs[k]);
+                });
+                sum.textContent = '（共 ' + (d.total || items.length) + ' 种：' + parts.join(' · ') + '）';
+            }
+            if (!items.length) {
+                body.innerHTML = '<tr><td colspan="8" class="list-placeholder-cell">暂无数据</td></tr>';
+                return;
+            }
+            var html = '';
+            items.forEach(function (it) {
+                html += '<tr>'
+                    + '<td>' + capEsc(it.type) + '</td>'
+                    + '<td>' + capEsc(it.category) + '</td>'
+                    + '<td>' + mark(it.source) + '</td>'
+                    + '<td>' + mark(it.target) + '</td>'
+                    + '<td>' + mark(it.fullSync) + '</td>'
+                    + '<td>' + mark(it.cdc) + '</td>'
+                    + '<td>' + mark(it.schemaSync) + '</td>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + capEsc(it.note || '') + '</td>'
+                    + '</tr>';
+            });
+            body.innerHTML = html;
+        });
+    })();
 });
 
 // 复制连接

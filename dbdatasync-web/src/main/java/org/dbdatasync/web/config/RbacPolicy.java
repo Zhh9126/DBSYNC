@@ -86,7 +86,8 @@ public class RbacPolicy {
             "/llm-config/usage",
             "/llm-config/usage/export",
             "/llm-config/usage/trend",
-            "/llm-config/usage/trend/export");
+            "/llm-config/usage/trend/export",
+            "/connector/capability");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

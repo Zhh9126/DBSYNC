@@ -680,3 +680,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 数据追踪快捷筛选收藏：data-trace.js 新增快捷筛选下拉（dtFavSelect）与“存为收藏 / 删除收藏”按钮；当前关键词 / 来源以命名收藏（≤30 字）保存到 localStorage dbsync_dt_favorites（最多 10 个，来源白名单校验）；下拉选择即回填并触发查询，删除需 confirm。
 - 测试 4 例全绿（空趋势 CSV 表头/行数/合计、当日与 3 天前数据逐行与 usageTrend 一致且窗口外不计入、days=3/30 行数、days 0/-1/31/100 拒绝），LLM 等回归 13 例全绿（共 17 例）；Playwright 实测 /llm-config 导出趋势与 /data-tracking 收藏保存/应用/删除联动 0 JS 错误。
 - 下一步（Wave78）：审计导出任务进度刷新轮询提示、运行参数一键复制键值、LLM 用量趋势图 SVG 悬浮明细优化、数据追踪收藏重命名。
+
+
+## 59. Wave78 交付（2026-12-28 18:50，对标 NineData 数据源支持面）：openGauss / GaussDB 连接器、数据库支持能力矩阵
+
+- openGauss / GaussDB 连接器：新增 dbdatasync-connector-opengauss 与 dbdatasync-connector-gaussdb 模块（OpenGaussConnector / GaussDBConnector extends PostgreSQLConnector，兼容 PostgreSQL 线协议复用 PG 驱动直连，元数据 / 全量读写 / 结构迁移 / 数据对比与 PG 完全一致；log 逻辑复制增量未验证返回 null、仅 Timing 定时轮询，与 TiDB 处理一致）；SPI 注册 + 聚合 pom / connector-base 依赖接入运行时；连接管理类型下拉 22 → 24 种。
+- 数据库支持能力矩阵：biz/connector/ConnectorCapabilityService（24 库型静态矩阵，关系型 13 / 分析型 4 / NoSQL 3 / 消息 2 / 文件 1 / 接口 1；log 型 Listener 计 CDC、仅 Timing 轮询不计），matrix() 与 SPI 注册交叉校验（matrixOnly / noMatrix 应空，防虚报 / 遗漏）；ConnectorController 新增 POST /connector/capability（只读白名单）；连接管理页新增「数据库支持矩阵」卡片（摘要 + 24 行表格）；手册新增 3.3 节。
+- 测试 4 例全绿（openGauss / GaussDB 类型继承与监听策略 2 + biz 矩阵 SPI 对齐与自洽 2），Wave74/75/77 回归 12 例全绿（共 16 例）；部署后实测 /connector/capability 24 项 matrixOnly/noMatrix 均空、添加连接下拉 24 种、Playwright 实测矩阵卡片渲染正确 0 JS 错误。
+- 下一步（Wave79，数据迁移同步深化方向）：openGauss/GaussDB 真机实操（第 19 章补录）、DB2 / GBase / Hive / HANA 等更多库型连接器（视驱动可得性）、异构全量迁移性能优化（批量大小 / 并行分片调优）、更多 CDC 通道验证（OceanBaseOracle log / openGauss 逻辑复制）。

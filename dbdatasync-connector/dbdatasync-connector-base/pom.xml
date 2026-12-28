@@ -54,6 +54,13 @@
             <version>${project.parent.version}</version>
         </dependency>
 
+        <!-- DBDataSync-connector-gaussdb -->
+        <dependency>
+            <groupId>org.ghi</groupId>
+            <artifactId>DBDataSync-connector-gaussdb</artifactId>
+            <version>${project.parent.version}</version>
+        </dependency>
+
         <!-- DBDataSync-connector-h2 -->
         <dependency>
             <groupId>org.ghi</groupId>
@@ -93,6 +100,13 @@
         <dependency>
             <groupId>org.ghi</groupId>
             <artifactId>DBDataSync-connector-oceanbase-oracle</artifactId>
+            <version>${project.parent.version}</version>
+        </dependency>
+
+        <!-- DBDataSync-connector-opengauss -->
+        <dependency>
+            <groupId>org.ghi</groupId>
+            <artifactId>DBDataSync-connector-opengauss</artifactId>
             <version>${project.parent.version}</version>
         </dependency>
 

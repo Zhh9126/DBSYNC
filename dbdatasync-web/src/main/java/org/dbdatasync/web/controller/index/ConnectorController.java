@@ -1,6 +1,7 @@
 package org.dbdatasync.web.controller.index;
 
 import org.dbdatasync.biz.ConnectorService;
+import org.dbdatasync.biz.connector.ConnectorCapabilityService;
 import org.dbdatasync.biz.vo.RestResult;
 import org.dbdatasync.web.controller.BaseController;
 
@@ -51,6 +52,24 @@ public class ConnectorController extends BaseController {
 
     @Resource
     private ConnectorService connectorService;
+
+    @Resource
+    private ConnectorCapabilityService connectorCapabilityService;
+
+    /**
+     * Wave78：数据库支持能力矩阵（只读，加入 RBAC 白名单）：24 个库型的源 / 目标 / 全量 / 增量 /
+     * 结构能力与运行时 SPI 注册交叉校验（matrixOnly 与 noMatrix 均应为空）。
+     */
+    @PostMapping("/capability")
+    @ResponseBody
+    public RestResult capability() {
+        try {
+            return RestResult.restSuccess(connectorCapabilityService.matrix());
+        } catch (Exception e) {
+            logger.error("数据库能力矩阵查询失败", e);
+            return RestResult.restFail("数据库能力矩阵查询失败：" + e.getMessage());
+        }
+    }
 
     @GetMapping("/list")
     public String pageList(HttpServletRequest request, ModelMap model) {

@@ -1376,3 +1376,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 用量趋势 CSV 导出 `/llm-config/usage/trend/export`（只读白名单）**：`days` 1-30（默认 7），UTF-8 BOM CSV（表头「日期,调用次数,成功,失败」+ 连续日期逐行 + 合计行；非法 400 JSON）；AI 配置页趋势区间旁“导出趋势”按钮按当前区间导出。
 - **数据追踪快捷筛选收藏**：关键词 / 来源以命名收藏保存到 localStorage `dbsync_dt_favorites`（最多 10 个），下拉选择即回填并查询，可确认删除。
 - 测试 4 例全绿（与回归共 17 例）；部署后验证接口与页面交互（Playwright 0 JS 错误）。
+
+
+---
+
+## 94. Wave78：openGauss / GaussDB 连接器、数据库支持能力矩阵（2026-12-28，对标 NineData 数据源支持面）
+
+- **openGauss / GaussDB 连接器**：两个新模块 `dbdatasync-connector-opengauss` / `dbdatasync-connector-gaussdb`（`extends PostgreSQLConnector`，兼容 PG 线协议复用 PG 驱动直连；全量 / 结构 / 对比与 PG 一致，增量仅定时轮询），连接管理类型下拉 22 → 24 种。
+- **数据库支持能力矩阵**：`POST /connector/capability`（只读白名单）返回 24 库型（关系型 13 · 分析型 4 · NoSQL 3 · 消息 2 · 文件 1 · 接口 1）的源 / 目标 / 全量 / 增量 CDC / 结构迁移能力，并与运行时 SPI 注册交叉校验（matrixOnly / noMatrix 均应为空）；连接管理页底部「数据库支持矩阵」卡片展示。
+- 测试 4 例全绿（与回归共 16 例）；部署后验证 24 类型注册、矩阵接口与页面渲染（Playwright 0 JS 错误）。
