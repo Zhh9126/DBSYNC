@@ -67,11 +67,11 @@ public class SsoLoginService {
         return cfg != null && cfg.getBooleanValue("autoProvision");
     }
 
-    /** Wave57-A：自动开通默认角色（user 或 viewer，默认 viewer；其它值一律按 viewer）。 */
+    /** Wave57-A：自动开通默认角色（user 或 viewer，默认 viewer；Wave58-B：operator 为 user 别名；其它值一律按 viewer）。 */
     public String defaultRole() {
         JSONObject cfg = ssoConfigService.raw();
         String role = cfg == null ? "" : trim(cfg.getString("defaultRole")).toLowerCase();
-        return "user".equals(role) ? "user" : "viewer";
+        return ("user".equals(role) || "operator".equals(role)) ? "user" : "viewer";
     }
 
     /**

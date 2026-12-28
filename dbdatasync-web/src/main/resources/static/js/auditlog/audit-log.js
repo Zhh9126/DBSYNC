@@ -100,6 +100,69 @@
             } else {
                 render([]);
             }
+            window.alLoadStats();
+        });
+    };
+
+    /* Wave58-A：统计摘要（随当前筛选条件聚合：总数 / 来源分布 / 状态分布 / 操作者 Top10 / 最近 7 天） */
+    function renderStats(st) {
+        var box = el('alStats');
+        if (!box) {
+            return;
+        }
+        if (!st) {
+            box.textContent = '暂无统计数据';
+            return;
+        }
+        var html = '<div style="margin-bottom:6px;">共 <b>' + esc(st.total != null ? st.total : 0) + '</b> 条';
+        var byStatus = st.byStatus || [];
+        if (byStatus.length) {
+            html += ' · ';
+            byStatus.forEach(function (s, i) {
+                if (i > 0) {
+                    html += ' / ';
+                }
+                html += esc(s.label || s.key) + ' <b>' + esc(s.count) + '</b>';
+            });
+        }
+        html += '</div>';
+        var bySource = st.bySource || [];
+        if (bySource.length) {
+            html += '<div style="margin-bottom:6px;">来源：';
+            bySource.forEach(function (s) {
+                html += '<span class="badge badge-outline" style="margin-right:6px;">'
+                    + esc(s.label || s.key) + ' ' + esc(s.count) + '</span>';
+            });
+            html += '</div>';
+        }
+        var topOps = st.topOperators || [];
+        if (topOps.length) {
+            html += '<div>操作者 Top' + topOps.length + '：';
+            topOps.forEach(function (o) {
+                html += '<span class="badge badge-outline" style="margin-right:6px;">'
+                    + esc(o.operator) + ' ' + esc(o.count) + '</span>';
+            });
+            html += '</div>';
+        }
+        var byDay = st.byDay || [];
+        if (byDay.length) {
+            html += '<div style="margin-top:6px;">最近日期：';
+            byDay.forEach(function (d) {
+                html += '<span class="badge badge-outline" style="margin-right:6px;">'
+                    + esc(d.date) + ' ' + esc(d.count) + '</span>';
+            });
+            html += '</div>';
+        }
+        box.innerHTML = html;
+    }
+
+    window.alLoadStats = function () {
+        doPoster('/audit-log/stats', currentFilterParams(), function (res) {
+            if (res && res.success) {
+                renderStats(res.data || {});
+            } else {
+                renderStats(null);
+            }
         });
     };
 

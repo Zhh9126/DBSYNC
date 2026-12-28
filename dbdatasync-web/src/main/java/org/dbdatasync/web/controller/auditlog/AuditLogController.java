@@ -63,6 +63,20 @@ public class AuditLogController extends BaseController {
         }
     }
 
+    /** 审计统计摘要（Wave58-A：随当前筛选条件聚合 total / 来源 / 状态 / 操作者 Top10 / 最近 7 天日期分布，只读白名单端点）。 */
+    @PostMapping("/stats")
+    @ResponseBody
+    public RestResult stats(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(auditQueryService.stats(getParams(request)));
+        } catch (IllegalArgumentException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("操作审计统计失败", e);
+            return RestResult.restFail("操作审计统计失败：" + e.getMessage());
+        }
+    }
+
     /**
      * 审计记录 CSV 导出（Wave50-A；Wave51-B 增强）：遵循当前筛选条件，BOM 头 + 中文标签 + 字段转义，
      * 文件下载；新增时间窗格式校验与 page/pageSize 分页（非法参数返回 400 JSON），

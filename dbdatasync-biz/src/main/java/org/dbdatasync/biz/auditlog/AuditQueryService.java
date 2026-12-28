@@ -17,9 +17,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * 操作审计查询中心（Wave38-C）：聚合 ETL 运行历史（data/etl-pipeline-runs.json）
@@ -75,6 +77,108 @@ public class AuditQueryService {
             return new ArrayList<>(out.subList(0, limit));
         }
         return out;
+    }
+
+    /**
+     * 审计统计摘要（Wave58-A）：筛选条件与 {@link #query} 完全一致（operator/action/source/status/时间窗），
+     * 聚合返回：{total, bySource:[{key,label,count}], byStatus:[{key,label,count}],
+     * topOperators:[{operator,count}], byDay:[{date,count}]}。
+     * bySource/byStatus/topOperators 按次数降序（并列按 key 升序），topOperators 最多 10 个；
+     * byDay 按日期升序，最多取最近 7 个有数据的日期（time 前 10 位 yyyy-MM-dd）。非法时间窗抛 IllegalArgumentException。
+     */
+    public JSONObject stats(Map<String, String> params) {
+        Map<String, String> p = params == null
+                ? new HashMap<String, String>() : new HashMap<String, String>(params);
+        validateExportWindow(p.get("beginTime"), p.get("endTime"));
+        List<JSONObject> all = collect(p);
+        JSONObject out = new JSONObject();
+        out.put("total", all.size());
+        Map<String, Integer> sourceCount = new LinkedHashMap<String, Integer>();
+        Map<String, Integer> statusCount = new LinkedHashMap<String, Integer>();
+        Map<String, Integer> operatorCount = new LinkedHashMap<String, Integer>();
+        Map<String, Integer> dayCount = new TreeMap<String, Integer>();
+        for (JSONObject o : all) {
+            String source = safe(o.getString("source")).toUpperCase(Locale.ROOT);
+            if (!source.isEmpty()) {
+                bump(sourceCount, source);
+            }
+            String status = safe(o.getString("status")).toUpperCase(Locale.ROOT);
+            if (!status.isEmpty()) {
+                bump(statusCount, status);
+            }
+            String operator = safe(o.getString("operator"));
+            if (!operator.isEmpty()) {
+                bump(operatorCount, operator);
+            }
+            String time = safe(o.getString("time"));
+            if (time.length() >= 10) {
+                bump(dayCount, time.substring(0, 10));
+            }
+        }
+        JSONArray bySource = new JSONArray();
+        for (Map.Entry<String, Integer> e : sortedCounts(sourceCount)) {
+            JSONObject item = new JSONObject();
+            item.put("key", e.getKey());
+            item.put("label", sourceText(e.getKey()));
+            item.put("count", e.getValue());
+            bySource.add(item);
+        }
+        out.put("bySource", bySource);
+        JSONArray byStatus = new JSONArray();
+        for (Map.Entry<String, Integer> e : sortedCounts(statusCount)) {
+            JSONObject item = new JSONObject();
+            item.put("key", e.getKey());
+            item.put("label", statusText(e.getKey()));
+            item.put("count", e.getValue());
+            byStatus.add(item);
+        }
+        out.put("byStatus", byStatus);
+        JSONArray topOperators = new JSONArray();
+        int opLimit = 0;
+        for (Map.Entry<String, Integer> e : sortedCounts(operatorCount)) {
+            if (opLimit >= 10) {
+                break;
+            }
+            JSONObject item = new JSONObject();
+            item.put("operator", e.getKey());
+            item.put("count", e.getValue());
+            topOperators.add(item);
+            opLimit++;
+        }
+        out.put("topOperators", topOperators);
+        JSONArray byDay = new JSONArray();
+        for (Map.Entry<String, Integer> e : dayCount.entrySet()) {
+            JSONObject item = new JSONObject();
+            item.put("date", e.getKey());
+            item.put("count", e.getValue());
+            byDay.add(item);
+        }
+        if (byDay.size() > 7) {
+            JSONArray tail = new JSONArray();
+            for (int i = byDay.size() - 7; i < byDay.size(); i++) {
+                tail.add(byDay.get(i));
+            }
+            byDay = tail;
+        }
+        out.put("byDay", byDay);
+        return out;
+    }
+
+    private static void bump(Map<String, Integer> counts, String key) {
+        Integer old = counts.get(key);
+        counts.put(key, old == null ? 1 : old + 1);
+    }
+
+    private static List<Map.Entry<String, Integer>> sortedCounts(Map<String, Integer> counts) {
+        List<Map.Entry<String, Integer>> list = new ArrayList<Map.Entry<String, Integer>>(counts.entrySet());
+        list.sort(new Comparator<Map.Entry<String, Integer>>() {
+            @Override
+            public int compare(Map.Entry<String, Integer> a, Map.Entry<String, Integer> b) {
+                int c = b.getValue().compareTo(a.getValue());
+                return c != 0 ? c : a.getKey().compareTo(b.getKey());
+            }
+        });
+        return list;
     }
 
     /** 合并 + 过滤（operator 模糊 / action 模糊（Wave56-B）/ 时间窗闭区间 / 来源 / 状态（Wave55-A））+ 按 time 降序（无条数上限，供 query 截断与导出分页共用）。 */

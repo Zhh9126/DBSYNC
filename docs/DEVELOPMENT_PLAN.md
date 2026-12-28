@@ -502,3 +502,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - SSO 配置页 OIDC 参数区新增“自动开通未开通账号”开关与“自动开通默认角色”下拉。
 - 测试 6 例全绿（配置默认/保存/非法角色、登录服务读取、addSsoUser 角色限制绝不 admin、幂等不提升既有角色、空白拒绝），SSO 回归 41 例全绿（共 47 例）；部署后本地 mock IdP 实测 autoProvision 关闭拒绝 / 开启 defaultRole=viewer 自动开通并登录成功、审计出现自动开通与单点登录记录，实测后删除测试账号并关闭自动开通。
 - 下一步（Wave58）：数据追踪（行级变更轨迹）、审计按操作者去重统计、LLM 流式超时/中断降级优化、SSO 自动开通默认角色额外支持 operator 别名映射。
+
+
+## 37. Wave58 交付（2026-12-28 09:20，对标 NineData）：审计统计摘要、defaultRole operator 别名
+
+- 审计统计摘要 /audit-log/stats（加入 RBAC 只读白名单）：AuditQueryService.stats 按与 query 一致的筛选条件（operator/action/source/status/时间窗，时间窗非法抛 400）聚合 total、bySource[{key,label,count}]（中文标签、次数降序并列按 key 升序）、byStatus[{key,label,count}]、topOperators[{operator,count}]（次数降序前 10）、byDay[{date,count}]（日期升序最近 7 个有数据日期）；AuditLogController 新增 POST /audit-log/stats；审计页新增“统计摘要”卡片（共 N 条 + 状态分布 / 来源徽标 / 操作者 Top / 最近日期），随查询筛选条件实时刷新。
+- SSO 自动开通 defaultRole 支持 operator 别名：SsoConfigService.save/loadLocked 将 operator 归一为 user（保存/读取兼容旧文件），SsoLoginService.defaultRole() 对 operator 返回 user；非法角色（如 admin）仍 400。
+- 测试 7 例全绿（审计统计 3 + defaultRole 别名 4），审计/导出/SSO 回归 23 例全绿（共 30 例）；部署后 /audit-log/stats 验证 200 与各聚合字段、status=FAILED 继承、非法时间窗 400、页面含统计摘要卡片、/sso-config/save defaultRole=operator 回显 user。
+- 下一步（Wave59）：数据追踪（行级变更轨迹）、LLM 流式超时/中断降级优化、审计统计按日期趋势导出、登录/SSO 会话策略增强。

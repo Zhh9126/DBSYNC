@@ -128,6 +128,10 @@ public class SsoConfigService {
         if (defaultRole.isEmpty()) {
             defaultRole = "viewer";
         }
+        if ("operator".equals(defaultRole)) {
+            // Wave58-B：operator 为 user 的别名（RBAC 中 user 账号即 operator 权限）
+            defaultRole = "user";
+        }
         if (!"user".equals(defaultRole) && !"viewer".equals(defaultRole)) {
             throw new IllegalArgumentException("defaultRole 仅支持 user 或 viewer");
         }
@@ -315,7 +319,8 @@ public class SsoConfigService {
             cfg.put("stripDomain", raw.getBooleanValue("stripDomain"));
             cfg.put("autoProvision", raw.getBooleanValue("autoProvision"));
             String defaultRole = trimToNull(raw.getString("defaultRole"));
-            cfg.put("defaultRole", "user".equalsIgnoreCase(defaultRole) ? "user" : "viewer");
+            cfg.put("defaultRole", ("user".equalsIgnoreCase(defaultRole) || "operator".equalsIgnoreCase(defaultRole))
+                    ? "user" : "viewer");
             copyIfPresent(raw, cfg, "ldapUrl");
             copyIfPresent(raw, cfg, "ldapBaseDn");
             String filter = trimToNull(raw.getString("ldapUserFilter"));

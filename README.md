@@ -1182,3 +1182,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **SSO 自动开通策略 `/sso-config`**：新增 `autoProvision`（默认 false）与 `defaultRole`（`user` / `viewer`，默认 viewer，非法 400）；开启后 `GET /sso/callback` 对未开通的映射用户名自动调用 `UserConfigService.addSsoUser` 创建账号（角色仅 user/viewer，绝不 admin；随机密码仅存哈希；已存在不提升权限），并写操作审计（CONFIG / SSO 自动开通用户），关闭时保持“未在平台开通”拒绝。
 - SSO 配置页 OIDC 参数区新增“自动开通未开通账号”开关与“自动开通默认角色”下拉。
 - 测试 6 例全绿（与回归共 47 例）；部署后本地 mock IdP 实测自动开通闭环并清理测试账号。
+
+
+---
+
+## 74. Wave58：审计统计摘要（/audit-log/stats）、defaultRole 支持 operator 别名（2026-12-28，对标 NineData）
+
+- **审计统计摘要 `/audit-log/stats`**：按当前筛选条件聚合 total、来源分布、状态分布、操作者 Top10、最近 7 天日期分布（中文标签，次数降序）；审计页新增“统计摘要”卡片并随查询实时刷新；只读白名单端点。
+- **defaultRole 支持 operator 别名**：SSO 自动开通保存/读取均把 `operator` 归一为 `user`，非法角色仍拒绝。
+- 测试 7 例全绿（与回归共 30 例）；部署后验证统计摘要各字段、筛选继承、时间窗 400 与 operator 别名回显。

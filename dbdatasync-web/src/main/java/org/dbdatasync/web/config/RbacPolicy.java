@@ -73,6 +73,7 @@ public class RbacPolicy {
             "/data-archive/schedule/get",
             "/data-archive/history",
             "/audit-log/export",
+            "/audit-log/stats",
             "/audit-log/export-task-list",
             "/audit-log/export-task-get",
             "/audit-log/export-task-download",
