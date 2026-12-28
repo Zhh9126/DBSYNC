@@ -1155,6 +1155,43 @@ public class ParserComponentImpl implements ParserComponent {
         }
     }
 
+    /**
+     * Wave82：SQL Server 每语句参数上限 2100（batch 行数 × 每行参数即列数），超限语句直接报错
+     * （异构宽表 + 大 batchNum 场景）；按 {@value #SQLSERVER_SAFE_PARAMS} 预留余量自动下调批行数。
+     * 其余库型不限制（MySQL packet 由 max_allowed_packet 服务端约束，Oracle / Dameng 等无此硬限）。
+     */
+    static final int SQLSERVER_SAFE_PARAMS = 2000;
+
+    /** SQL Server 批行数上限：2000 / 写入列数（最小 1）；非 SqlServer 或列数未知返回 0 = 不限制 */
+    static int capFor(String targetType, int columns) {
+        if (targetType == null || !"SqlServer".equalsIgnoreCase(targetType) || columns <= 0) {
+            return 0;
+        }
+        return Math.max(1, SQLSERVER_SAFE_PARAMS / columns);
+    }
+
+    /** 生效批大小：超过目标库上限时自动下调（只影响本批切分粒度，写入语义不变，不改任务配置值） */
+    static int effectiveBatchSize(int configured, String targetType, int columns) {
+        int cap = capFor(targetType, columns);
+        return cap > 0 && configured > cap ? cap : configured;
+    }
+
+    private static String targetConnectorType(PluginContext context) {
+        try {
+            ConnectorInstance instance = context.getTargetConnectorInstance();
+            if (instance == null || instance.getConfig() == null) {
+                return null;
+            }
+            return String.valueOf(instance.getConfig().getConnectorType());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static int columnsOf(PluginContext context) {
+        return context.getTargetFields() == null ? 0 : context.getTargetFields().size();
+    }
+
     @Override
     public Result writeBatch(PluginContext context, Executor executor) {
         Result result = new Result();
@@ -1164,7 +1201,12 @@ public class ParserComponentImpl implements ParserComponent {
             return result;
         }
 
-        int batchSize = context.getBatchSize();
+        // Wave82：写端批大小按目标类型自适应上限（SQL Server 每语句最多 2100 参数）
+        int batchSize = effectiveBatchSize(context.getBatchSize(), targetConnectorType(context), columnsOf(context));
+        if (batchSize < context.getBatchSize()) {
+            logger.info("Wave82：写批大小超过目标库参数上限自动下调: {} -> {}（目标 [{}]，写入列数 {}）",
+                    context.getBatchSize(), batchSize, targetConnectorType(context), columnsOf(context));
+        }
         List<Map> targetList = context.getTargetList();
         int total = targetList.size();
         // Wave24：线程池线程不继承 ThreadLocal，捕获父线程任务 ID 后在子任务内显式 set/clear

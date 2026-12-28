@@ -715,3 +715,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 真机三段式验证（H2 文件源 500 行 → 目标故意缺列制造全批写失败）：① 失败场景分片大面积失败抛异常、任务失败、0 分片标记完成；② 同任务再次启动「分片已完成，跳过」0 次、分片重新执行；③ 目标结构修复后重跑 4 分片全部完成、COUNT=500、SUM(AMOUNT)=1,252,500 与源精确一致。
 - parser 分片回归 43 例全绿（Wave79 8 例 + FullSplitLogicTest / SampleSplitTest / Wave31SliceBreakpointTest）；测试资产（任务/连接器/文件）已清理。
 - 下一步（Wave82）：分片进度展示细化（每表分片数 / 完成分片数）、写端批参数按目标类型自适应上限（SqlServer 2100 参数 / MySQL packet）、SQLite 连接器方言审计（同为文件库）、失败明细重推入口与分片失败联动提示。
+
+
+## 63. Wave82 交付（2026-12-28 21:10，异构写入保护）：写端批大小按目标类型自适应上限
+
+- 写端批大小自适应：ParserComponentImpl.writeBatch 接入 effectiveBatchSize（capFor / effectiveBatchSize 静态纯函数 + targetConnectorType / columnsOf 取值）——SQL Server 每语句最多 2100 参数（batch 行数 × 列数），超限直接报错；按 2000 预留余量自动下调批行数（cap = 2000 / 列数，最小 1），下调只影响本批切分粒度、不改任务配置值并记 INFO 日志；非 SqlServer / 列数未知不限制（MySQL packet 服务端约束，Oracle/Dameng 无此硬限）。
+- 测试 3 例全绿（SQL Server 按列数计算上限与大小写不敏感、非 SqlServer/null/非法列数不限制、超限下调与极端 cap 不产生 0 批），parser 分片回归 43 例全绿（共 46 例）；H2 写路径真机回归 200 行 4 分片 COUNT=200 正确、无上限类型不触发下调、任务完成。
+- 手册 6.1 调优建议补充 SQL Server 批自适应说明；基线 Wave82，门禁 40/40 通过。
+- 下一步（Wave83）：分片进度展示细化（每表分片数 / 完成分片数）、SQLite 连接器方言审计（同为文件库）、失败明细重推入口与分片失败联动提示、Oracle 目标批绑定变量上限审计（Oracle 每语句也有限制）。
