@@ -155,6 +155,55 @@ public class LlmGatewayService {
         return out;
     }
 
+    /**
+     * Wave72：LLM 用量统计 CSV 导出（UTF-8 BOM，长表）：表头「分节,键,调用次数,成功,失败」，
+     * 依次输出 汇总（全部）、按模型（byModel）、按日（byDay）各节；字段含逗号/引号/换行时双引号包裹并双写引号。
+     */
+    public static String usageExportCsv() {
+        JSONObject st = usageStats();
+        StringBuilder sb = new StringBuilder();
+        sb.append('\uFEFF');
+        sb.append("分节,键,调用次数,成功,失败\r\n");
+        sb.append("汇总,全部,").append(st.getLongValue("totalCalls")).append(',')
+                .append(st.getLongValue("successCalls")).append(',')
+                .append(st.getLongValue("failedCalls")).append("\r\n");
+        JSONArray models = st.getJSONArray("byModel");
+        if (models != null) {
+            for (int i = 0; i < models.size(); i++) {
+                JSONObject m = models.getJSONObject(i);
+                if (m == null) {
+                    continue;
+                }
+                sb.append("按模型,").append(csvField(m.getString("model"))).append(',')
+                        .append(m.getLongValue("calls")).append(',')
+                        .append(m.getLongValue("success")).append(',')
+                        .append(m.getLongValue("failed")).append("\r\n");
+            }
+        }
+        JSONArray days = st.getJSONArray("byDay");
+        if (days != null) {
+            for (int i = 0; i < days.size(); i++) {
+                JSONObject d = days.getJSONObject(i);
+                if (d == null) {
+                    continue;
+                }
+                sb.append("按日,").append(csvField(d.getString("date"))).append(',')
+                        .append(d.getLongValue("calls")).append(',')
+                        .append(d.getLongValue("success")).append(',')
+                        .append(d.getLongValue("failed")).append("\r\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String csvField(String value) {
+        String v = value == null ? "" : value;
+        if (v.indexOf(',') >= 0 || v.indexOf('"') >= 0 || v.indexOf('\n') >= 0 || v.indexOf('\r') >= 0) {
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        }
+        return v;
+    }
+
     /** Wave70：重置 LLM 用量统计（全部计数器归零并清空按模型分布与最近错误）。 */
     public static void resetUsageStats() {
         CHAT_CALLS.set(0);

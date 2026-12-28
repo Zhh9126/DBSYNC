@@ -615,3 +615,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 审计导出任务最大尝试次数：AuditExportTaskService 新增 MAX_ATTEMPTS=3，execute 每次递增 attempts；retry 对 attempts≥3 抛 400「该任务重试次数已达上限（3 次），请重新创建导出任务」；retryAllFailed 跳过达上限任务；审计页任务 ID 显示尝试次数（×N），达上限显示“已达重试上限”。
 - 测试 4 例全绿（按日当日差值/上限 7 与升序、重置清空 byDay、达上限拒绝与批量跳过、单条重试递增 attempts 至 3），LLM/审计回归 15 例全绿（共 19 例）；部署后 /llm-config/usage 含 byDay、达上限任务重试返回 400 文案、页面含尝试次数与近 7 天展示、启动无 ERROR。
 - 下一步（Wave72）：系统配置项在线查看、导出任务创建进度百分比、LLM 用量导出 CSV、数据追踪导出联动按当前排序。
+
+
+## 51. Wave72 交付（2026-12-28 18:30，对标 NineData）：LLM 用量 CSV 导出、数据追踪时间线排序
+
+- LLM 用量 CSV 导出：LlmGatewayService.usageExportCsv() 输出 UTF-8 BOM 长表（表头 分节,键,调用次数,成功,失败；汇总/按模型/按日 各节，字段转义）；LlmConfigController 新增 POST /llm-config/usage/export（text/csv 附件 RFC5987 中文文件名，加入 RBAC 只读白名单）；LLM 配置页新增“导出用量”按钮。
+- 数据追踪时间线排序：DataTraceService.trace / exportCsv 新增 4 参重载（order=asc 升序，其余默认 desc，忽略大小写；返回含 order 字段），旧 3 参保持默认降序兼容；Controller /trace 与 /export 透传 order；页面新增“排序”下拉并携带到查询与导出。
+- 测试 4 例全绿（LLM 导出 2 + 数据追踪排序 2），LLM/数据追踪回归 16 例全绿（共 20 例）；部署后 /llm-config/usage/export 200 text/csv BOM 与表头、/data-tracking/trace order=asc 返回 order=asc、页面含导出用量按钮与排序下拉、启动无 ERROR。
+- 下一步（Wave73）：系统配置项在线查看、导出任务创建进度百分比、数据追踪排序记忆、LLM 用量分场景统计。

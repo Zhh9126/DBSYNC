@@ -65,6 +65,14 @@ public class DataTraceService {
      * @throws IllegalArgumentException source 非法
      */
     public JSONObject trace(String keyword, String source, int limit) {
+        return trace(keyword, source, limit, "");
+    }
+
+    /**
+     * Wave72：同 {@link #trace(String, String, int)} 并支持排序方向：order=asc 按 time 升序，
+     * 其余默认 desc 降序（忽略大小写）。
+     */
+    public JSONObject trace(String keyword, String source, int limit, String order) {
         String kw = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
         String src = source == null ? "" : source.trim().toUpperCase(Locale.ROOT);
         if (!src.isEmpty() && !"TICKET".equals(src) && !"ROLLBACK".equals(src) && !"ETL".equals(src)) {
@@ -186,10 +194,12 @@ public class DataTraceService {
             }
         }
 
+        final boolean asc = "asc".equalsIgnoreCase(order == null ? "" : order.trim());
         all.sort(new Comparator<JSONObject>() {
             @Override
             public int compare(JSONObject a, JSONObject b) {
-                return safe(b.getString("time")).compareTo(safe(a.getString("time")));
+                int c = safe(b.getString("time")).compareTo(safe(a.getString("time")));
+                return asc ? -c : c;
             }
         });
         int total = all.size();
@@ -198,6 +208,7 @@ public class DataTraceService {
         JSONObject out = new JSONObject();
         out.put("keyword", kw);
         out.put("source", src);
+        out.put("order", asc ? "asc" : "desc");
         out.put("limit", cap);
         out.put("total", total);
         out.put("count", items.size());
@@ -217,7 +228,12 @@ public class DataTraceService {
      * source 非法抛 IllegalArgumentException。
      */
     public String exportCsv(String keyword, String source, int limit) {
-        JSONObject out = trace(keyword, source, limit);
+        return exportCsv(keyword, source, limit, "");
+    }
+
+    /** Wave72：同 {@link #exportCsv(String, String, int)} 并透传排序方向 order（asc 升序，其余默认降序）。 */
+    public String exportCsv(String keyword, String source, int limit, String order) {
+        JSONObject out = trace(keyword, source, limit, order);
         JSONArray items = out.getJSONArray("items");
         StringBuilder sb = new StringBuilder();
         sb.append('\uFEFF');

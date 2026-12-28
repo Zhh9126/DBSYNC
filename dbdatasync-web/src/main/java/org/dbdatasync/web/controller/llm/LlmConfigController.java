@@ -10,6 +10,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
@@ -20,6 +23,11 @@ import org.springframework.web.bind.annotation.ResponseBody;
 
 import javax.annotation.Resource;
 import javax.servlet.http.HttpServletRequest;
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Map;
 
 /** LLM 配置管理（Wave47-B）：页面编辑动态配置 + 网关连接测试。 */
@@ -101,6 +109,23 @@ public class LlmConfigController extends BaseController {
             LlmGatewayService.resetUsageStats();
             return LlmGatewayService.usageStats();
         });
+    }
+
+    /**
+     * LLM 用量 CSV 导出（Wave72：只读，加入 RBAC 白名单）：汇总 / 按模型 / 按日长表，
+     * UTF-8 BOM，text/csv 附件下载（RFC5987 中文文件名）。
+     */
+    @PostMapping("/usage/export")
+    @ResponseBody
+    public ResponseEntity<byte[]> usageExport() throws UnsupportedEncodingException {
+        String csv = LlmGatewayService.usageExportCsv();
+        String stamp = new SimpleDateFormat("yyyyMMddHHmmss").format(new Date());
+        String encoded = URLEncoder.encode("LLM用量-" + stamp + ".csv", "UTF-8").replace("+", "%20");
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType("text/csv;charset=UTF-8"));
+        headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment; filename=\"llm-usage-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+        return ResponseEntity.ok().headers(headers).body(csv.getBytes(StandardCharsets.UTF_8));
     }
 
     private String brief(Exception e) {

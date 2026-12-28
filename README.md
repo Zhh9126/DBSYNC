@@ -1308,3 +1308,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 用量按日统计 `/llm-config/usage`**：`usageStats()` 新增 `byDay`（最近 7 个有数据日期、日期升序，含 calls/success/failed）；配置页“LLM 用量”行显示“近 7 天”摘要；重置同时清空按日统计。
 - **导出任务最大尝试次数**：`MAX_ATTEMPTS=3`，执行递增 `attempts`；达上限的 FAILED 任务单条重试返回 400、批量重试跳过；任务列表显示尝试次数（×N）与“已达重试上限”。
 - 测试 4 例全绿（与回归共 19 例）；部署后验证 byDay 与重试上限。
+
+
+---
+
+## 88. Wave72：LLM 用量 CSV 导出、数据追踪时间线排序（2026-12-28，对标 NineData）
+
+- **LLM 用量 CSV 导出 `/llm-config/usage/export`（只读白名单）**：UTF-8 BOM 长表（分节/键/调用次数/成功/失败），含汇总、按模型、按日各节与字段转义；配置页新增“导出用量”按钮。
+- **数据追踪时间线排序 `/data-tracking`**：`order=asc` 时间升序、其余默认降序（忽略大小写），查询与 CSV 导出统一继承；页面新增“排序”下拉。
+- 测试 4 例全绿（与回归共 20 例）；部署后验证导出与排序。

@@ -156,6 +156,7 @@
         var params = {
             keyword: el('dtKeyword') ? el('dtKeyword').value.trim() : '',
             source: el('dtSource') ? el('dtSource').value : '',
+            order: el('dtOrder') ? el('dtOrder').value : '',
             limit: el('dtLimit') ? el('dtLimit').value : '100'
         };
         doPoster('/data-tracking/trace', params, function (res) {
@@ -178,6 +179,9 @@
         }
         f.elements.keyword.value = el('dtKeyword') ? el('dtKeyword').value.trim() : '';
         f.elements.source.value = el('dtSource') ? el('dtSource').value : '';
+        if (f.elements.order) {
+            f.elements.order.value = el('dtOrder') ? el('dtOrder').value : '';
+        }
         f.elements.limit.value = '300';
         f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/data-tracking/export';
         f.submit();

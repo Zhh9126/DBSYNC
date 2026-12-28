@@ -116,6 +116,21 @@
         });
     };
 
+    /* Wave72：导出 LLM 用量 CSV（汇总 / 按模型 / 按日，动态表单 POST 文件下载） */
+    window.lcExportUsage = function () {
+        var f = document.createElement('form');
+        f.method = 'post';
+        f.style.display = 'none';
+        f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/llm-config/usage/export';
+        document.body.appendChild(f);
+        f.submit();
+        setTimeout(function () {
+            if (f.parentNode) {
+                f.parentNode.removeChild(f);
+            }
+        }, 500);
+    };
+
     window.lcLoad = function () {
         doPoster('/llm-config/get', {}, function (res) {
             if (res && res.success) {

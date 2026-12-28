@@ -51,7 +51,8 @@ public class DataTraceController extends BaseController {
         try {
             Map<String, String> p = getParams(request);
             int limit = parseLimit(p.get("limit"));
-            return RestResult.restSuccess(dataTraceService.trace(p.get("keyword"), p.get("source"), limit));
+            return RestResult.restSuccess(dataTraceService.trace(p.get("keyword"), p.get("source"), limit,
+                    p.get("order")));
         } catch (IllegalArgumentException e) {
             return RestResult.restFail(e.getMessage(), 400);
         } catch (Exception e) {
@@ -69,7 +70,8 @@ public class DataTraceController extends BaseController {
     public ResponseEntity<byte[]> export(HttpServletRequest request) {
         try {
             Map<String, String> p = getParams(request);
-            String csv = dataTraceService.exportCsv(p.get("keyword"), p.get("source"), parseLimit(p.get("limit")));
+            String csv = dataTraceService.exportCsv(p.get("keyword"), p.get("source"),
+                    parseLimit(p.get("limit")), p.get("order"));
             String stamp = new SimpleDateFormat("yyyyMMddHHmmss").format(new Date());
             String encoded = URLEncoder.encode("数据追踪-" + stamp + ".csv", "UTF-8").replace("+", "%20");
             HttpHeaders headers = new HttpHeaders();

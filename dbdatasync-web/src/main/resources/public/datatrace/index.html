@@ -31,6 +31,13 @@
                         </select>
                     </div>
                     <div>
+                        <label class="form-label" for="dtOrder">排序</label>
+                        <select id="dtOrder" class="form-input" style="width:130px;">
+                            <option value="desc">最新在前</option>
+                            <option value="asc">最早在前</option>
+                        </select>
+                    </div>
+                    <div>
                         <label class="form-label" for="dtLimit">最大条数（1-300）</label>
                         <input id="dtLimit" type="number" class="form-input" style="width:120px;"
                                min="1" max="300" value="100"/>
@@ -73,6 +80,7 @@
     <form id="dtExportForm" method="post" style="display:none;">
         <input type="hidden" name="keyword" value=""/>
         <input type="hidden" name="source" value=""/>
+        <input type="hidden" name="order" value=""/>
         <input type="hidden" name="limit" value=""/>
     </form>
 </div>
