@@ -335,14 +335,55 @@
             };
         }
 
+        /**
+         * Wave95：failTotal 变化高亮——查询前快照当前行失败数，渲染后对比，
+         * 变化的单元格绿色闪烁 1.6s（重推 / 任务推进后即时可见）。
+         */
+        function snapshotFailTotals() {
+            var map = {};
+            document.querySelectorAll('#detail-result-table .ds-fail-cell').forEach(function (cell) {
+                var tr = cell.closest('tr');
+                var key = tr && tr.cells && tr.cells[1] ? tr.cells[1].innerText.trim() : null;
+                if (key) {
+                    map[key] = cell.getAttribute('data-fail-value');
+                }
+            });
+            return map;
+        }
+
+        function flashFailTotalChanges(prevMap) {
+            if (!prevMap) {
+                return;
+            }
+            document.querySelectorAll('#detail-result-table .ds-fail-cell').forEach(function (cell) {
+                var tr = cell.closest('tr');
+                var key = tr && tr.cells && tr.cells[1] ? tr.cells[1].innerText.trim() : null;
+                if (!key || !(key in prevMap)) {
+                    return;
+                }
+                if (String(prevMap[key]) !== String(cell.getAttribute('data-fail-value'))) {
+                    cell.style.transition = 'background-color 1.6s ease';
+                    cell.style.backgroundColor = 'rgba(22, 163, 74, 0.35)';
+                    setTimeout(function () {
+                        cell.style.backgroundColor = 'transparent';
+                    }, 1600);
+                }
+            });
+        }
+
         function triggerSearch() {
             // Wave83：每次查询前刷新分片进度（任务可能正在运行）；Wave86：查询后恢复轮询
+            // Wave95：failTotal 变化高亮（查询前快照，渲染后对比闪烁）
+            var prevFailTotals = snapshotFailTotals();
             loadSliceProgress(currentTaskId, function (map) {
                 sliceProgressMap = map;
                 updateSliceBadges();
                 scheduleSlicePolling();
             });
             resultPagination.doSearch(buildSearchParams(), 1);
+            setTimeout(function () {
+                flashFailTotalChanges(prevFailTotals);
+            }, 400);
         }
 
         function initFilterSelect(selector) {
@@ -591,7 +632,7 @@
                     + '<td>' + escapeHtml(row.targetTable || '-') + '</td>'
                     + '<td>' + sourceTotal + '</td>'
                     + '<td>' + (row.successTotal != null ? row.successTotal : '-') + '</td>'
-                    + '<td>' + formatFailTotal(row.failTotal) + '</td>'
+                    + '<td class="ds-fail-cell" data-fail-value="' + escapeHtml(String(row.failTotal == null ? '' : row.failTotal)) + '">' + formatFailTotal(row.failTotal) + '</td>'
                     + '<td class="ds-slice-badge-cell">' + formatSliceProgress(sliceProgressMap, row) + '</td>'
                     + '<td>' + formatDate(row.updateTime || '') + '</td>'
                     + '<td><button type="button" class="table-action-btn view diff-detail-btn" title="查看详情" onclick="showMigrationDetail(\'' + detailId.replace(/'/g, '') + '\')"><i class="fa fa-eye"></i></button>'

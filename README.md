@@ -1525,3 +1525,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **根因**：明细 failTotal 显示来源是**表级 Meta 行** FAIL（join TABLE_GROUP_ID），重推自减只减**任务级行**——数据层分裂导致显示不刷新。
 - **修复**：sync 删除段查表级 Meta 行（`findTableLevelMetaId`）同步 `fail(-1)` 双自减。
 - **真机闭环**：单行重推 failTotal 10→9；批量 9 行后 failTotal=0、failRows=0、target=30、SUM=930 精确一致——明细失败数随每次重推实时下降。biz 512 例回归全绿。
+
+
+---
+
+## 111. Wave95：明细失败数变化高亮动画、磁盘清理（2026-12-29）
+
+- **failTotal 变化高亮**：重推/任务推进后行内失败数变化即绿色闪烁 1.6s（`ds-fail-cell` + 快照对比，纯 JS 内联样式）。
+- **磁盘治理**：清理 /tmp 临时与系统日志（释放约 300M，可用 1.5G）。
+- **分片自动重跑评估结论**：不建议默认自动重跑（根因未修复时浪费资源）——现有闭环（失败分片不标记完成 + 进度展示 + 失败行重推）已完整。
+- Playwright 验证：data-fail-value 10→9、绿色闪烁 + transition 生效、0 JS 错误；biz 512 例回归全绿。

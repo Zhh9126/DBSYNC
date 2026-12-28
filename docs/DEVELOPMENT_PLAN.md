@@ -835,3 +835,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 修复：sync 删除段新增 findTableLevelMetaId（pageScanMetas 扫 IS_TASK_DETAIL=1 行命中 TASK_ID=tableGroupId），表级 Meta 行同步 fail(-1)（双自减）；前端已有的 scheduleDetailRefresh → triggerSearch 重查即显示正确值。
 - 真机闭环（H2 源 30 行含 10 行 NULL 失败）：单行重推 failTotal 10→9、failRows 10→9、target 20→21；批量 9 行后 failTotal=0、failRows=0、target=30、SUM=930 精确一致。biz 512 例全量回归全绿；测试资产已清理。
 - 下一步（Wave95）：分片失败任务自动重跑策略、openGauss/GaussDB 真机实操（视数据源可达性）、DB2/GBase 连接器评估、明细页 failTotal 变化时局部动画提示。
+
+
+## 76. Wave95 交付（2026-12-29 08:20，交互反馈 + 运维治理）：明细失败数变化高亮动画、磁盘清理
+
+- 明细失败数变化高亮（database-sync-detail.js）：failTotal 单元格 ds-fail-cell + data-fail-value；triggerSearch 前 snapshotFailTotals 快照，渲染后 400ms 对比 flashFailTotalChanges——变化单元格绿色背景（rgba(22,163,74,0.35)）+ 1.6s transition 渐隐（纯 JS 内联样式）。
+- 磁盘治理（响应 98% 满盘）：清理 /tmp 临时（pytest 173M、源码包 28M、旧备份、测试元数据，释放约 300M，可用 1.2G→1.5G）+ journalctl 滚动 + /var/log/messages 截断 50M。
+- 分片失败自动重跑评估结论（不建议默认自动重跑）：失败根因未修复时反复重跑浪费资源；维持现状——Wave81 失败分片不标记完成（人工重跑不丢数据）+ Wave86 进度展示 + Wave88-94 失败行重推闭环已完整。
+- Playwright 验证：H2 失败 10 行重推 1 行后 data-fail-value 10→9、单元格绿色闪烁 + transition 生效、0 JS 错误；biz 512 例回归全绿；测试资产已清理。
+- 下一步（Wave96）：openGauss/GaussDB 真机实操（视数据源可达性）、DB2/GBase 连接器评估（视驱动可得性）、任务详情页失败行批量重推后的进度反馈优化、磁盘持续治理（.m2 清理策略）。
