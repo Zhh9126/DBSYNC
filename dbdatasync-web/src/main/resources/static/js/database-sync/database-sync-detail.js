@@ -133,6 +133,101 @@
         }
     }
 
+    /**
+     * Wave87：失败明细重推弹窗——按明细行目标表过滤链路健康死信（/link-health/deadLetters，
+     * status=0 失败明细），逐行提供「重推」按钮（/link-health/deadLetters/replay，
+     * 复用 Wave27 死信重放闭环），成功后行内移除并提示。
+     */
+    var failReplayModal = null;
+    var failReplayRows = [];
+
+    function frEsc(v) {
+        return String(v == null ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function frRenderBody() {
+        if (!failReplayRows.length) {
+            return '<div class="text-center" style="padding:18px;">'
+                + '<p class="text-gray-400">未找到该表关联的失败明细</p>'
+                + '<p class="text-gray-400" style="font-size:12px;">（可能已重放成功；可到【智能运维 → 链路健康】查看全部死信）</p></div>';
+        }
+        var html = '<table class="table"><thead><tr>'
+            + '<th style="width:120px;">目标表</th><th style="width:90px;">事件</th>'
+            + '<th class="width60p">错误信息</th><th style="width:150px;">时间</th><th style="width:80px;">操作</th>'
+            + '</tr></thead><tbody>';
+        failReplayRows.forEach(function (item, idx) {
+            html += '<tr id="fr-row-' + idx + '">'
+                + '<td>' + frEsc(item.targetTableName || '-') + '</td>'
+                + '<td>' + frEsc(item.event || '-') + '</td>'
+                + '<td><div class="table-cell-scroll text-sm">' + frEsc(item.error || '-') + '</div></td>'
+                + '<td>' + frEsc(item.createTime || '-') + '</td>'
+                + '<td><button type="button" class="table-action-btn view" title="重推该失败行到目标库"'
+                + ' onclick="window.frReplay(' + idx + ')"><i class="fa fa-repeat"></i></button></td>'
+                + '</tr>';
+        });
+        html += '</tbody></table>';
+        return html;
+    }
+
+    window.frReplay = function (idx) {
+        var item = failReplayRows[idx];
+        if (!item) {
+            return;
+        }
+        doPoster('/link-health/deadLetters/replay', {metaId: item.metaId, messageId: item.id}, function (response) {
+            if (response && response.success) {
+                bootGrowl('重放成功：记录已重新同步', 'success');
+                failReplayRows.splice(idx, 1);
+                var body = document.getElementById('failReplayBody');
+                if (body) {
+                    body.innerHTML = frRenderBody();
+                }
+            } else {
+                bootGrowl('重放失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    function showFailReplayModal(row) {
+        if (failReplayModal) {
+            failReplayModal.close();
+            failReplayModal = null;
+        }
+        failReplayRows = [];
+        var targetTable = row.targetTable || '';
+        failReplayModal = showConfirm({
+            title: '失败明细重推 · ' + (targetTable || '未知表'),
+            icon: 'warning',
+            size: 'max',
+            position: 'center',
+            body: '<div id="failReplayBody" class="text-center" style="padding:18px;">'
+                + '<i class="fa fa-refresh fa-spin"></i> 正在查询失败明细…</div>',
+            confirmText: '关闭',
+            showCancel: false,
+            onConfirm: function () {
+                failReplayModal = null;
+            }
+        });
+        doPoster('/link-health/deadLetters', {status: '0', pageNum: '1', pageSize: '200'}, function (response) {
+            var body = document.getElementById('failReplayBody');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success || !response.data) {
+                body.innerHTML = '<div class="text-center text-gray-400" style="padding:18px;">失败明细查询失败'
+                    + frEsc(response && response.message ? '：' + response.message : '') + '</div>';
+                return;
+            }
+            var rows = (response.data.data || response.data.rows) || [];
+            failReplayRows = rows.filter(function (item) {
+                return item && item.metaId != null && (item.targetTableName || '') === targetTable;
+            });
+            body.innerHTML = frRenderBody();
+        });
+    }
+
     function showMigrationDetail(detailId, migrationDetailCache) {
         var row = migrationDetailCache[detailId];
         if (!row) {
@@ -377,6 +472,16 @@
             showMigrationDetail(detailId, migrationDetailCache);
         };
 
+        // Wave87：失败明细重推入口（明细行 failTotal>0 的重推按钮）
+        window.showFailReplay = function (detailId) {
+            var row = migrationDetailCache[detailId];
+            if (!row) {
+                bootGrowl('未找到详情数据', 'warning');
+                return;
+            }
+            showFailReplayModal(row);
+        };
+
         var resultPagination = new PaginationManager({
             requestUrl: '/database-sync/searchResult',
             tableBodySelector: '#detail-result-table',
@@ -410,9 +515,13 @@
                     + '<td>' + sourceTotal + '</td>'
                     + '<td>' + (row.successTotal != null ? row.successTotal : '-') + '</td>'
                     + '<td>' + formatFailTotal(row.failTotal) + '</td>'
-                    + '<td>' + formatSliceProgress(sliceProgressMap, row) + '</td>'
+                    + '<td class="ds-slice-badge-cell">' + formatSliceProgress(sliceProgressMap, row) + '</td>'
                     + '<td>' + formatDate(row.updateTime || '') + '</td>'
-                    + '<td><button type="button" class="table-action-btn view diff-detail-btn" title="查看详情" onclick="showMigrationDetail(\'' + detailId.replace(/'/g, '') + '\')"><i class="fa fa-eye"></i></button></td>'
+                    + '<td><button type="button" class="table-action-btn view diff-detail-btn" title="查看详情" onclick="showMigrationDetail(\'' + detailId.replace(/'/g, '') + '\')"><i class="fa fa-eye"></i></button>'
+                    + ((Number(row.failTotal) || 0) > 0
+                        ? '<button type="button" class="table-action-btn view" title="查看失败明细并重推（链路健康死信重放）" onclick="window.showFailReplay(' + detailId.replace(/[^a-zA-Z0-9_-]/g, '') + ')"><i class="fa fa-repeat"></i></button>'
+                        : '')
+                    + '</td>'
                     + '</tr>';
             },
             emptyHtml: '<td colspan="12" class="text-center"><i class="fa fa-database empty-icon"></i>'
