@@ -91,6 +91,7 @@
             action: el('alAction') ? el('alAction').value.trim() : '',
             source: el('alSource') ? el('alSource').value : '',
             status: el('alStatus') ? el('alStatus').value : '',
+            order: el('alOrder') ? el('alOrder').value : '',
             beginTime: normalizeTime(el('alBegin') ? el('alBegin').value : ''),
             endTime: normalizeTime(el('alEnd') ? el('alEnd').value : '')
         };
@@ -201,6 +202,7 @@
         f.elements.status.value = el('alStatus') ? el('alStatus').value : '';
         f.elements.beginTime.value = normalizeTime(el('alBegin') ? el('alBegin').value : '');
         f.elements.endTime.value = normalizeTime(el('alEnd') ? el('alEnd').value : '');
+        f.elements.order.value = el('alOrder') ? el('alOrder').value : '';
         f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/audit-log/export';
         f.submit();
     };
@@ -215,6 +217,7 @@
             action: el('alAction') ? el('alAction').value.trim() : '',
             source: el('alSource') ? el('alSource').value : '',
             status: el('alStatus') ? el('alStatus').value : '',
+            order: el('alOrder') ? el('alOrder').value : '',
             beginTime: normalizeTime(el('alBegin') ? el('alBegin').value : ''),
             endTime: normalizeTime(el('alEnd') ? el('alEnd').value : '')
         };
@@ -261,7 +264,9 @@
             var note = t.error ? String(t.error) : (t.note || filterText(t.params));
             var action = t.status === 'SUCCESS'
                 ? '<button type="button" class="btn btn-info btn-sm" onclick="alDownloadTask(\'' + esc(t.id) + '\')">下载</button>'
-                : '-';
+                : (t.status === 'FAILED'
+                    ? '<button type="button" class="btn btn-warning btn-sm" onclick="alRetryTask(\'' + esc(t.id) + '\')">重试</button>'
+                    : '-');
             html += '<tr>'
                 + '<td style="font-size:12px;">' + esc(t.id || '-') + '</td>'
                 + '<td><span class="badge ' + badgeFor(TASK_STATUS_BADGE, t.status) + '">'
@@ -306,6 +311,21 @@
         f.elements.id.value = id;
         f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/audit-log/export-task-download';
         f.submit();
+    };
+
+    /* Wave60-A：失败任务重试（重置为排队中并重新执行） */
+    window.alRetryTask = function (id) {
+        doPoster('/audit-log/export-task-retry', { id: id }, function (res) {
+            if (res && res.success) {
+                if (typeof bootGrowl === 'function') {
+                    bootGrowl('已重新提交导出任务', 'success');
+                }
+                alLoadTasks();
+                setTimeout(alLoadTasks, 800);
+            } else if (typeof bootGrowl === 'function') {
+                bootGrowl((res && res.message) || '重试失败', 'danger');
+            }
+        });
     };
 
     var operatorInput = el('alOperator');

@@ -67,7 +67,7 @@ public class AuditQueryService {
      * beginTime/endTime 闭区间（yyyy-MM-dd HH:mm:ss 字符串比较，
      * ETL 按 startedAt、工单按 createdAt）、source（ETL/SQL_TICKET/LOGIN/CONFIG/CONNECTOR/ROLLBACK，空=全部）、
      * status（Wave55-A：SUCCESS/FAILED/PENDING/APPROVED/REJECTED/EXECUTED/CANCELLED 等，忽略大小写精确匹配，空=全部）、
-     * limit（默认 100 上限 500）。结果按 time 降序返回。
+     * order（Wave60-B：asc=按 time 升序，其余默认 desc 降序）、limit（默认 100 上限 500）。结果按 time 排序返回。
      */
     public List<JSONObject> query(Map<String, String> params) {
         Map<String, String> p = params == null ? Collections.<String, String>emptyMap() : params;
@@ -238,7 +238,7 @@ public class AuditQueryService {
         return list;
     }
 
-    /** 合并 + 过滤（operator 模糊 / action 模糊（Wave56-B）/ 时间窗闭区间 / 来源 / 状态（Wave55-A））+ 按 time 降序（无条数上限，供 query 截断与导出分页共用）。 */
+    /** 合并 + 过滤（operator 模糊 / action 模糊（Wave56-B）/ 时间窗闭区间 / 来源 / 状态（Wave55-A））+ 按 time 排序（order=asc 升序，默认降序；无条数上限，供 query 截断与导出分页共用）。 */
     private List<JSONObject> collect(Map<String, String> p) {
         String operator = trimToNull(p.get("operator"));
         String action = trimToNull(p.get("action"));
@@ -285,10 +285,13 @@ public class AuditQueryService {
             out.add(entry);
         }
 
+        // Wave60-B：排序方向（order=asc 时间升序、其余默认 desc 降序，忽略大小写）
+        final boolean asc = "asc".equalsIgnoreCase(trimToNull(p.get("order")));
         out.sort(new Comparator<JSONObject>() {
             @Override
             public int compare(JSONObject a, JSONObject b) {
-                return safe(b.getString("time")).compareTo(safe(a.getString("time")));
+                int c = safe(b.getString("time")).compareTo(safe(a.getString("time")));
+                return asc ? -c : c;
             }
         });
         return out;

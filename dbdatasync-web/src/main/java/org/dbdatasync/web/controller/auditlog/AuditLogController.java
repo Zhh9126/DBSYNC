@@ -166,6 +166,23 @@ public class AuditLogController extends BaseController {
         }
     }
 
+    /** 失败导出任务重试（Wave60-A：仅 FAILED 可重试，只读角色 403，状态/任务非法 400）。 */
+    @PostMapping("/export-task-retry")
+    @ResponseBody
+    public RestResult exportTaskRetry(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(
+                    auditExportTaskService.retry(getParams(request).get("id"), canOperate()));
+        } catch (SecurityException e) {
+            return RestResult.restFail(e.getMessage(), 403);
+        } catch (IllegalArgumentException e) {
+            return RestResult.restFail(e.getMessage(), 400);
+        } catch (Exception e) {
+            logger.error("audit export task retry failed", e);
+            return RestResult.restFail("重试导出任务失败：" + e.getMessage());
+        }
+    }
+
     /** 异步导出任务详情。 */
     @PostMapping("/export-task-get")
     @ResponseBody

@@ -518,3 +518,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - LLM 流式总时长保护：LlmGatewayService 新增 STREAM_MAX_DURATION_MILLIS=60000 与 4 参 chatStream(…, maxDurationMillis)（>0 超过总时长抛 SocketTimeoutException「LLM 流式响应超过最大时长 …ms」，<=0 不限制），3 参重载委托默认 60 秒；控制层沿用 IOException 分支（未输出前降级 final、输出后发 error）。
 - 测试 7 例全绿（统计导出/days 4 + 流式总时长 3），审计/LLM 回归 17 例全绿（共 24 例）；部署后实测 /audit-log/stats/export 200（BOM/表头/各节行正确、status=FAILED 继承）、days 非法 400、页面含导出统计按钮。
 - 下一步（Wave60）：数据追踪（行级变更轨迹）、登录/SSO 会话策略增强（会话超时/并发会话提示）、审计导出任务失败重试、LLM 流式取消。
+
+
+## 39. Wave60 交付（2026-12-28 10:20，对标 NineData）：导出任务失败重试、审计查询排序
+
+- 审计异步导出任务失败重试：AuditExportTaskService.retry(taskId, canOperate)（只读抛 SecurityException；仅 FAILED 可重试，其它状态抛 IllegalArgumentException；重置 PENDING 并清除 startedAt/finishedAt/rows/total/size/note/error，记录 retriedAt 后重新提交单线程执行器；原筛选参数与 order 保留）；AuditLogController 新增 POST /audit-log/export-task-retry（只读 403、状态/任务非法 400）；审计页任务列表 FAILED 行显示“重试”按钮并刷新。
+- 审计查询排序方向：AuditQueryService.collect 新增 order 参数（asc 时间升序，其余默认 desc 降序，忽略大小写），query/exportPage/exportAll/exportCsv/异步导出任务统一继承；filterSummary 增加 order 字段；审计页新增“排序”下拉（最新在前 / 最早在前），查询、同步导出、异步导出、统计导出均携带。
+- 测试 3 例全绿（重试成功重跑与参数保留、非失败/不存在/只读拒绝、asc/desc 与导出继承），审计回归 15 例全绿（共 18 例）；部署后实测 order=asc/desc 首条时间、FAILED 任务重试重跑为 SUCCESS、SUCCESS 任务重试 400、页面含排序下拉与重试按钮。
+- 下一步（Wave61）：数据追踪（行级变更轨迹）、登录/SSO 会话策略增强、LLM 流式取消、审计导出任务自动清理过期任务。

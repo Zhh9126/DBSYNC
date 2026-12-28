@@ -1200,3 +1200,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **审计统计导出与 days 参数**：`/audit-log/stats` 支持 `days`（1-90，默认 7）控制日期分布条数；新增 `/audit-log/stats/export` 长表 CSV 导出（分节/键/标签/数量，UTF-8 BOM，遵循当前筛选与 days，只读白名单），审计页新增“导出统计 CSV”按钮。
 - **LLM 流式总时长保护**：`LlmGatewayService.chatStream` 默认 60 秒总时长上限，超时抛 `SocketTimeoutException`（<=0 不限制），防止慢速滴流无限占用连接。
 - 测试 7 例全绿（与回归共 24 例）；部署后验证统计导出 CSV 与 days 参数校验。
+
+
+---
+
+## 76. Wave60：审计导出任务失败重试、审计查询排序（2026-12-28，对标 NineData）
+
+- **异步导出任务失败重试 `/audit-log/export-task-retry`**：仅 FAILED 任务可重试（重置排队并清除上次执行痕迹、保留筛选与 order、记录 retriedAt 后重新执行），只读角色拒绝；审计页任务列表 FAILED 行新增“重试”按钮。
+- **审计查询排序 `order=asc|desc`**：asc 按时间升序、其余默认降序（忽略大小写），查询与各类导出/异步任务统一继承；审计页新增“排序”下拉。
+- 测试 3 例全绿（与回归共 18 例）；部署后验证重试重跑与排序生效。

@@ -175,6 +175,39 @@ public class AuditExportTaskService {
         return task;
     }
 
+    /**
+     * 失败任务重试（Wave60-A）：仅 FAILED 状态可重试（其它状态抛 IllegalArgumentException），
+     * 重置为 PENDING 并清除上次执行痕迹（startedAt/finishedAt/rows/total/size/note/error），
+     * 记录 retriedAt 后重新提交执行器并立即返回任务；只读角色抛 SecurityException。
+     */
+    public JSONObject retry(String taskId, boolean canOperate) {
+        if (!canOperate) {
+            throw new SecurityException("当前账号为只读角色，无法重试导出任务");
+        }
+        JSONObject task = get(taskId);
+        if (!"FAILED".equals(task.getString("status"))) {
+            throw new IllegalArgumentException("仅失败任务可重试（当前状态：" + task.getString("status") + "）");
+        }
+        task.put("status", "PENDING");
+        task.remove("startedAt");
+        task.remove("finishedAt");
+        task.remove("rows");
+        task.remove("total");
+        task.remove("size");
+        task.remove("note");
+        task.remove("error");
+        task.put("retriedAt", now());
+        updateTask(task);
+        final String id = task.getString("id");
+        executor.submit(new Runnable() {
+            @Override
+            public void run() {
+                execute(id);
+            }
+        });
+        return task;
+    }
+
     /** 下载任务 CSV（任务须 SUCCESS 且文件存在，否则抛 IllegalArgumentException）。 */
     public byte[] download(String taskId) {
         JSONObject task = get(taskId);
@@ -275,6 +308,7 @@ public class AuditExportTaskService {
         out.put("source", cut(p.get("source")));
         out.put("beginTime", cut(p.get("beginTime")));
         out.put("endTime", cut(p.get("endTime")));
+        out.put("order", "asc".equalsIgnoreCase(p.get("order")) ? "asc" : "desc");
         return out;
     }
 

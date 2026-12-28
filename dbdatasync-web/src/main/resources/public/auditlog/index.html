@@ -60,6 +60,10 @@
                     <option value="EXECUTED">已执行</option>
                     <option value="CANCELLED">已取消</option>
                 </select>
+                <select id="alOrder" class="form-input" aria-label="按时间排序" title="按时间排序（Wave60）">
+                    <option value="desc">最新在前</option>
+                    <option value="asc">最早在前</option>
+                </select>
                 <input id="alBegin" class="form-input" type="datetime-local" title="开始时间" aria-label="开始时间">
                 <input id="alEnd" class="form-input" type="datetime-local" title="结束时间" aria-label="结束时间">
                 <button type="button" class="btn btn-info btn-sm" onclick="alQuery()">查询</button>
@@ -121,6 +125,7 @@
     <input type="hidden" name="status" value=""/>
     <input type="hidden" name="beginTime" value=""/>
     <input type="hidden" name="endTime" value=""/>
+    <input type="hidden" name="order" value=""/>
 </form>
 <form id="alTaskDownloadForm" method="post" style="display:none;">
     <input type="hidden" name="id" value=""/>
