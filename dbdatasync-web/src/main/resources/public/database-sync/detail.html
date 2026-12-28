@@ -36,10 +36,15 @@
                 <button class="btn btn-outline" onclick="backIndexPage()">
                     <i class="fa fa-reply"></i> 返回列表
                 </button>
-            </div>
-        </div>
+</div>
+</div>
 
-        <table class="table">
+<!-- Wave86：分片进度状态提示条（运行中自动轮询 / 全部完成 / 无分片说明） -->
+<div class="text-tertiary" id="detailSliceStatus" style="font-size:12px;margin-bottom:8px;">
+    <i class="fa fa-info-circle" aria-hidden="true"></i> 正在获取分片进度…
+</div>
+
+<table class="table">
             <thead>
             <tr>
                 <th class="width50px"></th>

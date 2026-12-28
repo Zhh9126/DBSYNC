@@ -1447,3 +1447,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **SQLiteConnector.getMetaInfo 覆写**：xerial JDBC 对不存在的表抛 `Table not found`（其它驱动返回空集）——捕获并返回空列 MetaInfo，目标表缺失（自动建表场景）不再误报。
 - **H2 源 DDL 类型归一**：`CHARACTER VARYING`→`VARCHAR`、`CHARACTER`→`CHAR`、`DOUBLE PRECISION`→`DOUBLE` 等 SQL 标准名归一为跨库通用名；SQLite 字符串类型补注册标准变体（防御）。
 - 测试新增 6 例全绿（biz 512 + parser 65 全量全绿，共 596 例）；真机 H2(300 行)→SQLite 覆盖写：4 分片并发、COUNT=300、SUM=496,650 精确一致——**SQLite 双向闭环完成**。
+
+
+---
+
+## 102. Wave86：分片进度自动轮询与状态提示条（2026-12-28，迁移透明化）
+
+- **自动轮询**：任务运行中（有未完成分片）详情页每 3 秒刷新分片进度并就地更新徽标（不重拉明细表）；全部完成自动停止；筛选/翻页后恢复。
+- **状态提示条**：运行中「分片迁移进行中 N/M（每 3 秒自动刷新）」、完成绿色「全部 N 个分片表已完成」、无分片串行说明。
+- 纯前端增强（无新接口）；Playwright 实测终态渲染、轮询停止、0 JS 错误。

@@ -161,6 +161,23 @@
      * Wave83：任务分片进度（只读 /database-sync/sliceProgress）：每表分片总数 / 已完成分片数。
      * 按 源表->目标表 join 明细行；无分片的表显示串行状态。
      */
+    /**
+     * Wave86：分片进度徽标渲染（纯函数，供明细行与轮询就地更新共用）。
+     */
+    function renderSliceProgress(item) {
+        if (item.sliced) {
+            var done = Number(item.doneSlices) || 0;
+            var total = Number(item.totalSlices) || 0;
+            var cls = done >= total && total > 0 ? 'badge-success' : 'badge-info';
+            return '<span class="badge ' + cls + '" title="断点页码 ' + escapeHtml(String(item.pageIndex == null ? '-' : item.pageIndex))
+                + '，游标 ' + escapeHtml(String(item.cursor || '-')) + '">' + done + '/' + total + '</span>';
+        }
+        if (item.done) {
+            return '<span class="badge badge-success">已完成</span>';
+        }
+        return '<span class="text-gray-400">串行</span>';
+    }
+
     function loadSliceProgress(taskId, callback) {
         if (!taskId) {
             callback({});
@@ -179,21 +196,13 @@
     }
 
     function formatSliceProgress(sliceMap, row) {
-        var item = sliceMap[(row.sourceTable || '') + '->' + (row.targetTable || '')];
+        var key = (row.sourceTable || '') + '->' + (row.targetTable || '');
+        var item = sliceMap[key];
         if (!item) {
             return '<span class="text-gray-400">-</span>';
         }
-        if (item.sliced) {
-            var done = Number(item.doneSlices) || 0;
-            var total = Number(item.totalSlices) || 0;
-            var cls = done >= total && total > 0 ? 'badge-success' : 'badge-info';
-            return '<span class="badge ' + cls + '" title="断点页码 ' + escapeHtml(String(item.pageIndex == null ? '-' : item.pageIndex))
-                + '，游标 ' + escapeHtml(String(item.cursor || '-')) + '">' + done + '/' + total + '</span>';
-        }
-        if (item.done) {
-            return '<span class="badge badge-success">已完成</span>';
-        }
-        return '<span class="text-gray-400">串行</span>';
+        return '<span class="ds-slice-badge" data-slice-key="' + escapeHtml(key) + '">'
+            + renderSliceProgress(item) + '</span>';
     }
 
     function initDatabaseSyncerDetailPage() {
@@ -237,9 +246,11 @@
         }
 
         function triggerSearch() {
-            // Wave83：每次查询前刷新分片进度（任务可能正在运行）
+            // Wave83：每次查询前刷新分片进度（任务可能正在运行）；Wave86：查询后恢复轮询
             loadSliceProgress(currentTaskId, function (map) {
                 sliceProgressMap = map;
+                updateSliceBadges();
+                scheduleSlicePolling();
             });
             resultPagination.doSearch(buildSearchParams(), 1);
         }
@@ -257,10 +268,101 @@
         initFilterSelect('#detailStatusFilter');
 
         // Wave83：分片进度数据（每次查询前刷新，与明细行 join）
+        // Wave86：运行中任务自动轮询（3 秒）+ 状态提示条
         var sliceProgressMap = {};
-        loadSliceProgress(currentTaskId, function (map) {
-            sliceProgressMap = map;
-        });
+        var slicePollTimer = null;
+
+        function sliceBadgeCells() {
+            return document.querySelectorAll('#detail-result-table .ds-slice-badge');
+        }
+
+        function updateSliceBadges() {
+            Array.prototype.forEach.call(sliceBadgeCells(), function (cell) {
+                var key = cell.getAttribute('data-slice-key');
+                var item = sliceProgressMap[key];
+                if (!item) {
+                    return;
+                }
+                cell.innerHTML = renderSliceProgress(item);
+            });
+            updateSliceStatusBar();
+        }
+
+        function updateSliceStatusBar() {
+            var bar = document.getElementById('detailSliceStatus');
+            if (!bar) {
+                return;
+            }
+            var running = 0;
+            var finished = 0;
+            var slicedTables = 0;
+            Object.keys(sliceProgressMap).forEach(function (key) {
+                var item = sliceProgressMap[key];
+                if (!item || !item.sliced) {
+                    return;
+                }
+                slicedTables++;
+                var done = Number(item.doneSlices) || 0;
+                var total = Number(item.totalSlices) || 0;
+                if (total > 0 && done >= total) {
+                    finished++;
+                } else {
+                    running++;
+                }
+            });
+            if (running > 0) {
+                bar.innerHTML = '<i class="fa fa-refresh fa-spin" aria-hidden="true"></i> 分片迁移进行中：'
+                    + slicedTables + ' 个分片表，已完成 ' + finished + ' 个（每 3 秒自动刷新进度）';
+                bar.style.color = '';
+            } else if (slicedTables > 0) {
+                bar.innerHTML = '<i class="fa fa-check-circle-o" aria-hidden="true"></i> 全部 '
+                    + slicedTables + ' 个分片表已完成（分片断点与明细实时同源）';
+                bar.style.color = '#16a34a';
+            } else {
+                bar.innerHTML = '<i class="fa fa-info-circle" aria-hidden="true"></i> 本任务无分片表（串行迁移，进度见明细行状态）';
+                bar.style.color = '';
+            }
+        }
+
+        function hasPendingSlices() {
+            var pending = false;
+            Object.keys(sliceProgressMap).forEach(function (key) {
+                var item = sliceProgressMap[key];
+                if (item && item.sliced
+                        && (Number(item.totalSlices) || 0) > (Number(item.doneSlices) || 0)) {
+                    pending = true;
+                }
+            });
+            return pending;
+        }
+
+        function scheduleSlicePolling() {
+            if (slicePollTimer) {
+                clearTimeout(slicePollTimer);
+                slicePollTimer = null;
+            }
+            if (!hasPendingSlices()) {
+                updateSliceStatusBar();
+                return;
+            }
+            slicePollTimer = setTimeout(function () {
+                loadSliceProgress(currentTaskId, function (map) {
+                    sliceProgressMap = map;
+                    updateSliceBadges();
+                    scheduleSlicePolling();
+                });
+            }, 3000);
+        }
+
+        function startSliceProgress() {
+            loadSliceProgress(currentTaskId, function (map) {
+                sliceProgressMap = map;
+                updateSliceStatusBar();
+                scheduleSlicePolling();
+            });
+        }
+
+        startSliceProgress();
 
         var typeTextMap = {
             rowData: '数据迁移',

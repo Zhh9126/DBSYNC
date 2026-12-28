@@ -751,3 +751,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 真机实测 H2 文件源（300 行）→ SQLite 目标（覆盖写整库迁移）：4 分片并发、任务完成、COUNT=300、SUM=496,650 精确一致、抽样行正确、PRAGMA 显示 NAME VARCHAR(64)（归一生效）——与 Wave84 共同构成 SQLite 双向闭环。
 - 测试：新增 6 例全绿（H2 归一 3 + SQLite 类型 3），连接器回归 13 例、biz 512 + parser 65 全量全绿（共 596 例）；测试资产已清理。
 - 下一步（Wave86）：失败明细重推入口与分片失败联动提示、任务运行中详情页分片进度自动轮询、Redis 源端读取能力评估（矩阵已知限制项）、MySQL/Dameng 目标方向真机实测（视数据源可达性）。
+
+
+## 67. Wave86 交付（2026-12-28 23:10，迁移透明化增强）：分片进度自动轮询与状态提示条
+
+- database-sync-detail.js 重构：renderSliceProgress 纯函数 + formatSliceProgress 产出带 data-slice-key 的 .ds-slice-badge 容器（Wave83 徽标功能不变，支持就地更新）。
+- 自动轮询：任务运行中（存在未完成分片，hasPendingSlices）每 3 秒调用 /database-sync/sliceProgress 就地更新徽标（updateSliceBadges 按 data-slice-key join，不重拉明细表）；全部完成或无分片自动停止；筛选/翻页后恢复轮询；页面重载自动清理旧定时器。
+- 状态提示条（#detailSliceStatus，明细表上方）：运行中「分片迁移进行中：N 个分片表已完成 M 个（每 3 秒自动刷新）」、完成绿色「全部 N 个分片表已完成（分片断点与明细实时同源）」、无分片串行说明。
+- 纯前端增强（无新接口、菜单保持 40）；Playwright 实测 H2 8000 行 4 分片任务：状态条绿色终态、徽标 4/4、轮询正确停止（15 秒观察无重复请求）、0 JS 错误；测试资产已清理。
+- 下一步（Wave87）：失败明细重推入口（订正校验已有 DiffItem 重推，评估数据迁移失败行联动）、Redis 源端读取能力评估、MySQL/Dameng 目标真机实测（视数据源可达性）、分片失败任务自动重跑策略评估。
