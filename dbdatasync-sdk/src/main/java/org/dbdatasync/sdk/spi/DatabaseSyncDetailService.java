@@ -26,6 +26,18 @@ public interface DatabaseSyncDetailService {
     Paging result(Map<String, String> params);
 
     /**
+     * Wave88：按表映射查询逐行失败明细（TASK_DETAIL 中 IS_SUCCESS=FAIL 的行）。
+     * <p>可重试级与死信级失败行统一来源；行 id 即 {@code dataSyncService.sync(metaId=tableGroupId, messageId=id)}
+     * 的重推入参。供迁移详情页失败重推弹窗使用。</p>
+     *
+     * @param taskId       迁移任务 ID（明细分表键）
+     * @param tableGroupId 表映射 ID（过滤列 TABLE_GROUP_ID）
+     * @param limit        返回上限（1~1000，越界取边界）
+     * @return 行列表 [{id, event, error, createTime}]（按时间倒序）
+     */
+    java.util.List<java.util.Map<String, Object>> failRows(String taskId, String tableGroupId, int limit);
+
+    /**
      * 按任务表映射对齐明细行（每种开启的迁移类型一行）：缺则预建、重复则去重、孤儿则删除。
      * <p>默认状态为未运行（READY）。
      *

@@ -416,6 +416,14 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
+     */
+    @Override
+    public List<Map<String, Object>> failRows(String taskId, String tableGroupId, int limit) {
+        return databaseSyncDetailService.failRows(taskId, tableGroupId, limit);
+    }
+
+    /**
      * Wave83：由表组与进度快照构建分片进度条目（静态纯函数，可单测）。
      * 分片键格式 {@code 组ID#s+下标}（ParserComponentImpl.sliceProgressKey）；
      * 无分片键的表为串行路径（sliced=false，按表级 done 展示）。

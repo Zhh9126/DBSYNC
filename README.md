@@ -1465,3 +1465,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **重推按钮 + 失败重推弹窗**：明细行 `failTotal>0` 出现「重推」按钮 → 按目标表过滤链路健康死信（`/link-health/deadLetters`）逐行展示 → 行内「重推」调 `/link-health/deadLetters/replay`（Wave27 死信重放：BINLOG_DATA 反序列化重写目标），成功行内移除。
 - 死信级（永久故障）失败可直接行内重推；可重试级失败显示引导（链路健康页）——逐行 id 批量重推为下轮候选。
 - 纯前端（复用既有接口）；Playwright 实测缺列失败任务：按钮/弹窗/空态引导/0 JS 错误全部正确。
+
+
+---
+
+## 104. Wave88：逐行失败明细查询与可重试级失败行重推（2026-12-29，失败处理闭环补齐）
+
+- **`POST /database-sync/failRows`（只读白名单）**：按表映射查 TASK_DETAIL 逐行失败明细（排除表级汇总行，返回 `{id, event, error, createTime}`，limit 1~1000）——可重试级与死信级统一来源。
+- **失败重推弹窗升级**：改用 failRows（Wave87 死信过滤方案仅覆盖死信级）；行 id 直接调 `POST /monitor/sync`（BINLOG_DATA 反序列化重写 + 可确认写入 + 失败数自减），成功行内移除。
+- **真机闭环**：H2 源 150 行含 50 行 NULL + 目标 NOT NULL → failRows 50 行（完整错误标签）→ Playwright 弹窗渲染 → 修复目标后重推 1 行成功行内移除（49 行）、0 JS 错误。biz 512 + parser 65 全量回归全绿（共 577 例）。

@@ -768,3 +768,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 边界说明：死信级（永久故障）失败可直接行内重推；可重试级失败行（如本场景目标缺列的瞬时/可重试故障）不进 MONITOR 死信列表（只在 TASK_DETAIL 明细），弹窗显示引导——逐行 id 查询 + 表级批量重推为 Wave88 候选。
 - 纯前端增强（复用既有接口、菜单保持 40）；Playwright 实测 H2 缺列失败任务（failTotal=200）：10 行重推按钮出现、弹窗 API 查询正常、空态引导正确、0 JS 错误；测试资产已清理。
 - 下一步（Wave88）：可重试级失败行重推（逐行明细 id 查询接口 + 表级批量重推 /monitor/sync 联动）、Redis 源端读取能力评估、分片失败任务自动重跑策略、MySQL/Dameng 目标真机实测（视数据源可达性）。
+
+
+## 69. Wave88 交付（2026-12-29 01:20，失败处理闭环补齐）：逐行失败明细查询与可重试级失败行重推
+
+- 新增只读接口 POST /database-sync/failRows（taskId + tableGroupId + limit 默认 200，RBAC 白名单）：DefaultDatabaseSyncDetailService（SqlQuery 参数化，分表名与 ID 白名单校验，IS_SUCCESS=0 AND TYPE<>'DATABASE_SYNC' 排除表级汇总行，时间倒序 limit 1~1000）+ biz 透传 + Controller；返回 [{id, event, error, createTime}]。
+- 详情页失败重推弹窗改用 failRows 数据源（Wave87 的 MONITOR 死信过滤仅覆盖死信级；现在可重试级与死信级统一覆盖）：行 id 直接作为 POST /monitor/sync（metaId=tableGroupId）重推入参（BINLOG_DATA 反序列化重写 + Wave23 可确认写入 + 删明细行自减失败数）；弹窗「共 N 行失败」计数；成功行内移除；migrationDetailCache 补存 taskId/tableGroupId。
+- 真机闭环（H2 源 150 行含 50 行 NULL、目标 name NOT NULL → 50 行级失败）：failRows 返回 50 行（DEAD_LETTER 完整错误）；Playwright 弹窗 50 行渲染、修复目标约束后重推 1 行成功行内移除（49）、0 JS 错误。biz 512 + parser 65 全量回归全绿（共 577 例）。
+- 已知细节：明细行 failTotal 显示在重推后存在 Meta 失败数与表级行 FAIL 列的刷新时差（核心通路已验证：行删除/自减已执行）；批量重推（一键全部）为下轮候选。
+- 下一步（Wave89）：弹窗一键批量重推（表级全部失败行）、failTotal 显示与 Meta 自减的刷新一致性、Redis 源端读取能力评估、分片失败任务自动重跑策略。

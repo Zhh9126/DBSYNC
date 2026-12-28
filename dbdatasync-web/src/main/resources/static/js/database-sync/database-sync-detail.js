@@ -134,12 +134,16 @@
     }
 
     /**
-     * Wave87：失败明细重推弹窗——按明细行目标表过滤链路健康死信（/link-health/deadLetters，
-     * status=0 失败明细），逐行提供「重推」按钮（/link-health/deadLetters/replay，
-     * 复用 Wave27 死信重放闭环），成功后行内移除并提示。
+     * Wave88：失败明细重推弹窗——改用 /database-sync/failRows（TASK_DETAIL 逐行失败明细，
+     * 可重试级与死信级统一来源）：按明细行 tableGroupId 查询，行 id 直接作为
+     * POST /monitor/sync（metaId=tableGroupId, messageId=行id）的重推入参
+     * （dataSyncService.sync 从 BINLOG_DATA 反序列化重写目标，Wave23 可确认写入），
+     * 成功后行内移除并提示；无失败行时显示空态。
      */
     var failReplayModal = null;
     var failReplayRows = [];
+    var failReplayTaskId = '';
+    var failReplayTableGroupId = '';
 
     function frEsc(v) {
         return String(v == null ? '' : v)
@@ -151,15 +155,16 @@
         if (!failReplayRows.length) {
             return '<div class="text-center" style="padding:18px;">'
                 + '<p class="text-gray-400">未找到该表关联的失败明细</p>'
-                + '<p class="text-gray-400" style="font-size:12px;">（可能已重放成功；可到【智能运维 → 链路健康】查看全部死信）</p></div>';
+                + '<p class="text-gray-400" style="font-size:12px;">（可能已全部重推成功；链路级死信可到【智能运维 → 链路健康】处理）</p></div>';
         }
-        var html = '<table class="table"><thead><tr>'
-            + '<th style="width:120px;">目标表</th><th style="width:90px;">事件</th>'
+        var html = '<div class="text-tertiary" style="font-size:12px;margin-bottom:6px;">共 '
+            + failReplayRows.length + ' 行失败（重推成功后自动从列表移除，任务失败数同步自减）</div>'
+            + '<table class="table"><thead><tr>'
+            + '<th style="width:90px;">事件</th>'
             + '<th class="width60p">错误信息</th><th style="width:150px;">时间</th><th style="width:80px;">操作</th>'
             + '</tr></thead><tbody>';
         failReplayRows.forEach(function (item, idx) {
             html += '<tr id="fr-row-' + idx + '">'
-                + '<td>' + frEsc(item.targetTableName || '-') + '</td>'
                 + '<td>' + frEsc(item.event || '-') + '</td>'
                 + '<td><div class="table-cell-scroll text-sm">' + frEsc(item.error || '-') + '</div></td>'
                 + '<td>' + frEsc(item.createTime || '-') + '</td>'
@@ -176,16 +181,16 @@
         if (!item) {
             return;
         }
-        doPoster('/link-health/deadLetters/replay', {metaId: item.metaId, messageId: item.id}, function (response) {
+        doPoster('/monitor/sync', {metaId: failReplayTableGroupId, messageId: item.id}, function (response) {
             if (response && response.success) {
-                bootGrowl('重放成功：记录已重新同步', 'success');
+                bootGrowl('重推成功：记录已重新写入目标库', 'success');
                 failReplayRows.splice(idx, 1);
                 var body = document.getElementById('failReplayBody');
                 if (body) {
                     body.innerHTML = frRenderBody();
                 }
             } else {
-                bootGrowl('重放失败：' + ((response && response.message) || '未知错误'), 'danger');
+                bootGrowl('重推失败：' + ((response && response.message) || '未知错误'), 'danger');
             }
         });
     };
@@ -196,6 +201,8 @@
             failReplayModal = null;
         }
         failReplayRows = [];
+        failReplayTaskId = row.taskId || '';
+        failReplayTableGroupId = row.tableGroupId || '';
         var targetTable = row.targetTable || '';
         failReplayModal = showConfirm({
             title: '失败明细重推 · ' + (targetTable || '未知表'),
@@ -210,20 +217,25 @@
                 failReplayModal = null;
             }
         });
-        doPoster('/link-health/deadLetters', {status: '0', pageNum: '1', pageSize: '200'}, function (response) {
+        if (!failReplayTaskId || !failReplayTableGroupId) {
+            var body0 = document.getElementById('failReplayBody');
+            if (body0) {
+                body0.innerHTML = '<div class="text-center text-gray-400" style="padding:18px;">'
+                    + '该明细行缺少任务 / 表映射信息，无法重推</div>';
+            }
+            return;
+        }
+        doPoster('/database-sync/failRows', {taskId: failReplayTaskId, tableGroupId: failReplayTableGroupId, limit: '200'}, function (response) {
             var body = document.getElementById('failReplayBody');
             if (!body) {
                 return;
             }
-            if (!response || !response.success || !response.data) {
+            if (!response || !response.success) {
                 body.innerHTML = '<div class="text-center text-gray-400" style="padding:18px;">失败明细查询失败'
                     + frEsc(response && response.message ? '：' + response.message : '') + '</div>';
                 return;
             }
-            var rows = (response.data.data || response.data.rows) || [];
-            failReplayRows = rows.filter(function (item) {
-                return item && item.metaId != null && (item.targetTableName || '') === targetTable;
-            });
+            failReplayRows = Array.isArray(response.data) ? response.data : [];
             body.innerHTML = frRenderBody();
         });
     }
@@ -501,6 +513,8 @@
                 var detailId = row.id != null ? String(row.id) : ('detail_' + index);
                 migrationDetailCache[detailId] = {
                     type: typeCode,
+                    taskId: currentTaskId,
+                    tableGroupId: row.tableGroupId || '',
                     sourceTable: row.sourceTable || '',
                     targetTable: row.targetTable || '',
                     content: row.content || ''

@@ -8,6 +8,7 @@ import org.dbdatasync.biz.DatabaseSyncService;
 import org.dbdatasync.biz.vo.DatabaseSyncTaskVO;
 import org.dbdatasync.biz.vo.RestResult;
 import org.dbdatasync.common.enums.CommonTaskStatusEnum;
+import org.dbdatasync.common.util.NumberUtil;
 import org.dbdatasync.web.controller.BaseController;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -290,6 +291,25 @@ public class DatabaseSyncController extends BaseController {
     public RestResult sliceProgress(HttpServletRequest request) {
         try {
             return RestResult.restSuccess(databaseSyncService.sliceProgress(getParams(request).get("taskId")));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
+     * Wave88：按表映射查询逐行失败明细（只读，加入 RBAC 白名单）：TASK_DETAIL 中 IS_SUCCESS=FAIL
+     * 的行（可重试级与死信级统一来源）；行 id 用于 POST /monitor/sync（metaId=tableGroupId）重推。
+     */
+    @PostMapping("/failRows")
+    @ResponseBody
+    public RestResult failRows(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            String taskId = params.get("taskId");
+            String tableGroupId = params.get("tableGroupId");
+            int limit = NumberUtil.toInt(params.get("limit"), 200);
+            return RestResult.restSuccess(databaseSyncService.failRows(taskId, tableGroupId, limit));
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());

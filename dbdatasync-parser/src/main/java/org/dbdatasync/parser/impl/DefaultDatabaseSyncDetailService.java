@@ -14,6 +14,7 @@ import org.dbdatasync.sdk.enums.StorageEnum;
 import org.dbdatasync.sdk.model.DatabaseSyncTask;
 import org.dbdatasync.sdk.spi.DatabaseSyncDetailService;
 import org.dbdatasync.sdk.storage.StorageService;
+import org.dbdatasync.sdk.storage.SqlQuery;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -53,6 +54,26 @@ public class DefaultDatabaseSyncDetailService implements DatabaseSyncDetailServi
         int pageNum = parseInt(params.get("pageNum"), 1);
         int pageSize = parseInt(params.get("pageSize"), 10);
         return taskDetailProfile.queryResults(TaskDetailQuery.of(taskId).setPage(pageNum, pageSize));
+    }
+
+    @Override
+    public List<Map<String, Object>> failRows(String taskId, String tableGroupId, int limit) {
+        Assert.hasText(taskId, "任务ID不能为空");
+        Assert.hasText(tableGroupId, "表映射ID不能为空");
+        // 分表名与 ID 均做白名单校验（防 SQL 注入拼接）
+        Assert.isTrue(taskId.matches("[0-9A-Za-z_\\-]{1,64}"), "任务ID格式非法");
+        Assert.isTrue(tableGroupId.matches("[0-9A-Za-z_\\-]{1,64}"), "表映射ID格式非法");
+        int size = Math.max(1, Math.min(limit, 1000));
+        // Wave88：逐行失败明细（可重试级与死信级统一来源 TASK_DETAIL，IS_SUCCESS=0）；
+        // 行 id 即 dataSyncService.sync(metaId=tableGroupId, messageId=id) 的重推入参。
+        // 排除表级汇总行（TYPE=DATABASE_SYNC，syncTaskTableMetaDetails 预建、终态也可能为 FAIL）
+        String sql = "SELECT d.ID AS id, d.TYPE AS event, d.ERROR AS error, d.CREATE_TIME AS createTime"
+                + " FROM DBDataSync_task_detail_" + taskId + " d"
+                + " WHERE d.TABLE_GROUP_ID = ? AND d.IS_SUCCESS = 0 AND d.TYPE <> 'DATABASE_SYNC'"
+                + " ORDER BY d.CREATE_TIME DESC";
+        List<Map<String, Object>> rows = storageService.queryList(
+                SqlQuery.of(sql, tableGroupId).page(1, size));
+        return rows == null ? new ArrayList<>() : rows;
     }
 
     @Override

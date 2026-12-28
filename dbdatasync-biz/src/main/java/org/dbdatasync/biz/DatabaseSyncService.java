@@ -122,6 +122,16 @@ public interface DatabaseSyncService {
     java.util.List<java.util.Map<String, Object>> sliceProgress(String taskId);
 
     /**
+     * Wave88：按表映射查询逐行失败明细（TASK_DETAIL IS_SUCCESS=FAIL 行，供详情页失败重推）。
+     *
+     * @param taskId       迁移任务 ID
+     * @param tableGroupId 表映射 ID
+     * @param limit        返回上限（1~1000）
+     * @return 行列表 [{id, event, error, createTime}]（时间倒序）
+     */
+    java.util.List<java.util.Map<String, Object>> failRows(String taskId, String tableGroupId, int limit);
+
+    /**
      * 迁移阶段推进：schedule → full → increment → validate → switchover。
      * <p>阶段持久化到任务级 Meta.SNAPSHOT（migrationStage），不随任务配置导出；
      * 到达 fswitchover 后再推进返回提示（链已完成）。</p>
