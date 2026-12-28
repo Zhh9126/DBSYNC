@@ -76,6 +76,15 @@
             });
             text += ' · 按模型：' + parts.join('、');
         }
+        // Wave71：按日用量分布（最近 7 个有数据日期，最新在后）
+        var byDay = u.byDay || [];
+        if (byDay.length) {
+            var dayParts = [];
+            byDay.forEach(function (d) {
+                dayParts.push(d.date + ' ' + d.calls + ' 次');
+            });
+            text += ' · 近 7 天：' + dayParts.join('、');
+        }
         box.textContent = text;
     }
 

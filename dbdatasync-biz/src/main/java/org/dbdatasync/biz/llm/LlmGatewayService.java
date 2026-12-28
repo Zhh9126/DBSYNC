@@ -94,6 +94,8 @@ public class LlmGatewayService {
     private static final AtomicReference<String> LAST_ERROR = new AtomicReference<String>("");
     /** Wave70：按模型维度统计（model -> [calls, success, failed]）。 */
     private static final ConcurrentHashMap<String, long[]> MODEL_CALLS = new ConcurrentHashMap<String, long[]>();
+    /** Wave71：按日用量统计（yyyy-MM-dd -> [calls, success, failed]）。 */
+    private static final ConcurrentHashMap<String, long[]> DAILY_CALLS = new ConcurrentHashMap<String, long[]>();
 
     /**
      * Wave69/Wave70：LLM 用量统计快照（进程内累计，静态以便覆盖所有实例与探针）：
@@ -132,6 +134,24 @@ public class LlmGatewayService {
             }
         }
         out.put("byModel", byModel);
+        // Wave71：按日用量分布（最近 7 个有数据的日期，按日期升序）
+        JSONArray byDay = new JSONArray();
+        synchronized (DAILY_CALLS) {
+            List<Map.Entry<String, long[]>> dayEntries = new ArrayList<Map.Entry<String, long[]>>(
+                    DAILY_CALLS.entrySet());
+            dayEntries.sort((a, b) -> a.getKey().compareTo(b.getKey()));
+            int startIdx = Math.max(0, dayEntries.size() - 7);
+            for (int i = startIdx; i < dayEntries.size(); i++) {
+                Map.Entry<String, long[]> e = dayEntries.get(i);
+                JSONObject d = new JSONObject();
+                d.put("date", e.getKey());
+                d.put("calls", e.getValue()[0]);
+                d.put("success", e.getValue()[1]);
+                d.put("failed", e.getValue()[2]);
+                byDay.add(d);
+            }
+        }
+        out.put("byDay", byDay);
         return out;
     }
 
@@ -147,6 +167,9 @@ public class LlmGatewayService {
         LAST_ERROR.set("");
         synchronized (MODEL_CALLS) {
             MODEL_CALLS.clear();
+        }
+        synchronized (DAILY_CALLS) {
+            DAILY_CALLS.clear();
         }
     }
 
@@ -184,6 +207,21 @@ public class LlmGatewayService {
                 stat[1]++;
             } else {
                 stat[2]++;
+            }
+        }
+        // Wave71：按日累计
+        String dayKey = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
+        synchronized (DAILY_CALLS) {
+            long[] dayStat = DAILY_CALLS.get(dayKey);
+            if (dayStat == null) {
+                dayStat = new long[3];
+                DAILY_CALLS.put(dayKey, dayStat);
+            }
+            dayStat[0]++;
+            if (ok) {
+                dayStat[1]++;
+            } else {
+                dayStat[2]++;
             }
         }
     }

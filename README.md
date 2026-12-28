@@ -1299,3 +1299,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 用量按模型拆分与重置 `/llm-config`**：`usageStats()` 新增 `byModel`（model → calls/success/failed，按调用次数降序）；新增 `POST /llm-config/usage/reset`（只读角色 403）清零全部统计；配置页“LLM 用量”行显示按模型分布并新增“重置用量”按钮。
 - **数据追踪 ETL 对象定位预填 `/data-tracking`**：ETL 事件跳转 `/etl-pipeline` 后按 `data-id` 或名称文本匹配管道列表项并点击选中，直接查看对应管道运行历史。
 - 测试 2 例全绿（与回归共 16 例）；部署后验证 byModel 字段与重置接口。
+
+
+---
+
+## 87. Wave71：LLM 用量按日统计、审计导出任务最大尝试次数（2026-12-28，对标 NineData）
+
+- **LLM 用量按日统计 `/llm-config/usage`**：`usageStats()` 新增 `byDay`（最近 7 个有数据日期、日期升序，含 calls/success/failed）；配置页“LLM 用量”行显示“近 7 天”摘要；重置同时清空按日统计。
+- **导出任务最大尝试次数**：`MAX_ATTEMPTS=3`，执行递增 `attempts`；达上限的 FAILED 任务单条重试返回 400、批量重试跳过；任务列表显示尝试次数（×N）与“已达重试上限”。
+- 测试 4 例全绿（与回归共 19 例）；部署后验证 byDay 与重试上限。

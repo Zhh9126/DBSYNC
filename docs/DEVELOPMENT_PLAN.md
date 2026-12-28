@@ -607,3 +607,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 数据追踪 ETL 对象定位预填：dtJump('ETL_PIPELINE', ref) 加载 /etl-pipeline 后轮询 #etlList .etl-list-item（约 2 秒），按 data-id 优先、名称文本其次匹配并点击选中查看运行历史。
 - 测试 2 例全绿（按模型分布 4 模型计数与降序、重置清零全部字段与 byModel），LLM 等回归 14 例全绿（共 16 例）；部署后 /llm-config/usage 含 byModel、/llm-config/usage/reset 200 清零后 usage 全 0、页面含重置按钮与按模型展示、data-trace JS 含 etlList 定位、启动无 ERROR。
 - 下一步（Wave71）：系统配置项在线查看、LLM 用量按日统计（近 7 天）、导出任务创建进度百分比、数据追踪导出联动按当前筛选排序。
+
+
+## 50. Wave71 交付（2026-12-28 17:50，对标 NineData）：LLM 用量按日统计、审计导出任务最大尝试次数
+
+- LLM 用量按日统计：LlmGatewayService 新增 DAILY_CALLS（yyyy-MM-dd → [calls, success, failed]），recordCall 按当天累计；usageStats() 新增 byDay（最近 7 个有数据日期、日期升序）；resetUsageStats 同时清空 byDay；配置页“LLM 用量”行追加“近 7 天”摘要。
+- 审计导出任务最大尝试次数：AuditExportTaskService 新增 MAX_ATTEMPTS=3，execute 每次递增 attempts；retry 对 attempts≥3 抛 400「该任务重试次数已达上限（3 次），请重新创建导出任务」；retryAllFailed 跳过达上限任务；审计页任务 ID 显示尝试次数（×N），达上限显示“已达重试上限”。
+- 测试 4 例全绿（按日当日差值/上限 7 与升序、重置清空 byDay、达上限拒绝与批量跳过、单条重试递增 attempts 至 3），LLM/审计回归 15 例全绿（共 19 例）；部署后 /llm-config/usage 含 byDay、达上限任务重试返回 400 文案、页面含尝试次数与近 7 天展示、启动无 ERROR。
+- 下一步（Wave72）：系统配置项在线查看、导出任务创建进度百分比、LLM 用量导出 CSV、数据追踪导出联动按当前排序。

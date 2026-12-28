@@ -262,13 +262,19 @@
         list.forEach(function (t) {
             var rowsText = (t.rows != null ? t.rows : '-') + ' / ' + (t.total != null ? t.total : '-');
             var note = t.error ? String(t.error) : (t.note || filterText(t.params));
+            // Wave71：重试次数上限（与后端 MAX_ATTEMPTS=3 一致），达上限显示提示不再给出重试按钮
+            var retryAllowed = !t.attempts || Number(t.attempts) < 3;
             var action = t.status === 'SUCCESS'
                 ? '<button type="button" class="btn btn-info btn-sm" onclick="alDownloadTask(\'' + esc(t.id) + '\')">下载</button>'
                 : (t.status === 'FAILED'
-                    ? '<button type="button" class="btn btn-warning btn-sm" onclick="alRetryTask(\'' + esc(t.id) + '\')">重试</button>'
+                    ? (retryAllowed
+                        ? '<button type="button" class="btn btn-warning btn-sm" onclick="alRetryTask(\'' + esc(t.id) + '\')">重试</button>'
+                        : '<span class="text-tertiary" style="font-size:11px;">已达重试上限</span>')
                     : '-');
             html += '<tr>'
-                + '<td style="font-size:12px;">' + esc(t.id || '-') + '</td>'
+                + '<td style="font-size:12px;">' + esc(t.id || '-')
+                + (t.attempts ? ' <span class="text-tertiary" style="font-size:10px;">×' + esc(t.attempts) + '</span>' : '')
+                + '</td>'
                 + '<td><span class="badge ' + badgeFor(TASK_STATUS_BADGE, t.status) + '">'
                 + esc(TASK_STATUS_LABEL[t.status] || t.status || '-') + '</span></td>'
                 + '<td>' + esc(t.operator || '-') + '</td>'

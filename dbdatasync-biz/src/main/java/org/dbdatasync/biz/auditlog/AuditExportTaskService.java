@@ -46,6 +46,8 @@ public class AuditExportTaskService {
     public static final int MAX_ROWS = 5000;
     /** Wave62-A：已完成/失败任务的保留天数（超期在 list / create 时自动清理，同时删除 CSV）。 */
     public static final int TASK_TTL_DAYS = 7;
+    /** Wave71：单个任务最大尝试次数（execute 每次递增 attempts；达到上限后单条/批量重试均拒绝）。 */
+    public static final int MAX_ATTEMPTS = 3;
 
     private static final String TIME_PATTERN = "yyyy-MM-dd HH:mm:ss";
 
@@ -126,6 +128,7 @@ public class AuditExportTaskService {
         if (task == null || "SUCCESS".equals(task.getString("status"))) {
             return;
         }
+        task.put("attempts", task.getIntValue("attempts") + 1);
         task.put("status", "RUNNING");
         task.put("startedAt", now());
         updateTask(task);
@@ -242,6 +245,10 @@ public class AuditExportTaskService {
         if (!"FAILED".equals(task.getString("status"))) {
             throw new IllegalArgumentException("仅失败任务可重试（当前状态：" + task.getString("status") + "）");
         }
+        if (task.getIntValue("attempts") >= MAX_ATTEMPTS) {
+            throw new IllegalArgumentException("该任务重试次数已达上限（" + MAX_ATTEMPTS
+                    + " 次），请重新创建导出任务");
+        }
         task.put("status", "PENDING");
         task.remove("startedAt");
         task.remove("finishedAt");
@@ -276,6 +283,10 @@ public class AuditExportTaskService {
             for (int i = 0; i < arr.size(); i++) {
                 JSONObject task = arr.getJSONObject(i);
                 if (task == null || !"FAILED".equals(task.getString("status"))) {
+                    continue;
+                }
+                // Wave71：达到最大尝试次数的失败任务不参与批量重试
+                if (task.getIntValue("attempts") >= MAX_ATTEMPTS) {
                     continue;
                 }
                 task.put("status", "PENDING");
