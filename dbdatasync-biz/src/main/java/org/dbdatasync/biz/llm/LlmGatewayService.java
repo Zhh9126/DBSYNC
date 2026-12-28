@@ -96,6 +96,10 @@ public class LlmGatewayService {
     private static final ConcurrentHashMap<String, long[]> MODEL_CALLS = new ConcurrentHashMap<String, long[]>();
     /** Wave71：按日用量统计（yyyy-MM-dd -> [calls, success, failed]）。 */
     private static final ConcurrentHashMap<String, long[]> DAILY_CALLS = new ConcurrentHashMap<String, long[]>();
+    /** Wave73：按场景用量统计（scene -> [calls, success, failed]；默认 chat / stream，探针 probe，语句生成 text2sql）。 */
+    private static final ConcurrentHashMap<String, long[]> SCENE_CALLS = new ConcurrentHashMap<String, long[]>();
+    /** Wave73：线程内场景标记（调用方 setScene/clearScene 指定，未设置按 chat/stream 兜底）。 */
+    private static final ThreadLocal<String> CURRENT_SCENE = new ThreadLocal<String>();
 
     /**
      * Wave69/Wave70：LLM 用量统计快照（进程内累计，静态以便覆盖所有实例与探针）：
@@ -152,12 +156,29 @@ public class LlmGatewayService {
             }
         }
         out.put("byDay", byDay);
+        // Wave73：按场景用量分布（按 calls 降序）
+        JSONArray byScene = new JSONArray();
+        synchronized (SCENE_CALLS) {
+            List<Map.Entry<String, long[]>> sceneEntries = new ArrayList<Map.Entry<String, long[]>>(
+                    SCENE_CALLS.entrySet());
+            sceneEntries.sort((a, b) -> Long.compare(b.getValue()[0], a.getValue()[0]));
+            for (Map.Entry<String, long[]> e : sceneEntries) {
+                JSONObject sc = new JSONObject();
+                sc.put("scene", e.getKey());
+                sc.put("calls", e.getValue()[0]);
+                sc.put("success", e.getValue()[1]);
+                sc.put("failed", e.getValue()[2]);
+                byScene.add(sc);
+            }
+        }
+        out.put("byScene", byScene);
         return out;
     }
 
     /**
      * Wave72：LLM 用量统计 CSV 导出（UTF-8 BOM，长表）：表头「分节,键,调用次数,成功,失败」，
-     * 依次输出 汇总（全部）、按模型（byModel）、按日（byDay）各节；字段含逗号/引号/换行时双引号包裹并双写引号。
+     * 依次输出 汇总（全部）、按场景（byScene，Wave73 起）、按模型（byModel）、按日（byDay）各节；
+     * 字段含逗号/引号/换行时双引号包裹并双写引号。
      */
     public static String usageExportCsv() {
         JSONObject st = usageStats();
@@ -167,6 +188,19 @@ public class LlmGatewayService {
         sb.append("汇总,全部,").append(st.getLongValue("totalCalls")).append(',')
                 .append(st.getLongValue("successCalls")).append(',')
                 .append(st.getLongValue("failedCalls")).append("\r\n");
+        JSONArray scenes = st.getJSONArray("byScene");
+        if (scenes != null) {
+            for (int i = 0; i < scenes.size(); i++) {
+                JSONObject sc = scenes.getJSONObject(i);
+                if (sc == null) {
+                    continue;
+                }
+                sb.append("按场景,").append(csvField(sc.getString("scene"))).append(',')
+                        .append(sc.getLongValue("calls")).append(',')
+                        .append(sc.getLongValue("success")).append(',')
+                        .append(sc.getLongValue("failed")).append("\r\n");
+            }
+        }
         JSONArray models = st.getJSONArray("byModel");
         if (models != null) {
             for (int i = 0; i < models.size(); i++) {
@@ -220,9 +254,35 @@ public class LlmGatewayService {
         synchronized (DAILY_CALLS) {
             DAILY_CALLS.clear();
         }
+        synchronized (SCENE_CALLS) {
+            SCENE_CALLS.clear();
+        }
     }
 
-    private static void recordCall(boolean stream, long startAt, boolean ok, String error, String useModel) {
+    /** Wave73：设置当前线程的用量场景标记（调用方使用后须在 finally 中 clearScene）。 */
+    public static void setScene(String scene) {
+        if (scene == null || scene.trim().isEmpty()) {
+            CURRENT_SCENE.remove();
+        } else {
+            CURRENT_SCENE.set(scene.trim().toLowerCase(java.util.Locale.ROOT));
+        }
+    }
+
+    /** Wave73：清除当前线程的用量场景标记。 */
+    public static void clearScene() {
+        CURRENT_SCENE.remove();
+    }
+
+    private static String currentScene(String fallback) {
+        String s = CURRENT_SCENE.get();
+        if (s == null || s.trim().isEmpty()) {
+            return fallback;
+        }
+        return s.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private static void recordCall(boolean stream, long startAt, boolean ok, String error, String useModel,
+                                   String scene) {
         if (stream) {
             STREAM_CALLS.incrementAndGet();
         } else {
@@ -271,6 +331,22 @@ public class LlmGatewayService {
                 dayStat[1]++;
             } else {
                 dayStat[2]++;
+            }
+        }
+        // Wave73：按场景累计
+        String sceneKey = notBlank(scene) ? scene.trim().toLowerCase(java.util.Locale.ROOT)
+                : (stream ? "stream" : "chat");
+        synchronized (SCENE_CALLS) {
+            long[] sceneStat = SCENE_CALLS.get(sceneKey);
+            if (sceneStat == null) {
+                sceneStat = new long[3];
+                SCENE_CALLS.put(sceneKey, sceneStat);
+            }
+            sceneStat[0]++;
+            if (ok) {
+                sceneStat[1]++;
+            } else {
+                sceneStat[2]++;
             }
         }
     }
@@ -340,10 +416,10 @@ public class LlmGatewayService {
                 throw new IllegalStateException("LLM 调用失败 HTTP " + status + "：" + snippet(body));
             }
             String content = extractContent(body);
-            recordCall(false, startAt, true, null, useModel);
+            recordCall(false, startAt, true, null, useModel, currentScene("chat"));
             return content;
         } catch (IOException | RuntimeException e) {
-            recordCall(false, startAt, false, brief(e), useModel);
+            recordCall(false, startAt, false, brief(e), useModel, currentScene("chat"));
             throw e;
         } finally {
             conn.disconnect();
@@ -443,7 +519,7 @@ public class LlmGatewayService {
             err = brief(e);
             throw e;
         } finally {
-            recordCall(true, startAt, ok, err, useModel);
+            recordCall(true, startAt, ok, err, useModel, currentScene("stream"));
             conn.disconnect();
         }
     }
@@ -470,6 +546,7 @@ public class LlmGatewayService {
         // Wave67：探针使用智能诊断场景模型（chatModel，空回退主模型），验证真实流式路径
         final String sceneModel = chatModel();
         out.put("model", sceneModel);
+        setScene("probe");
         try {
             long limit = maxDurationMillis <= 0 ? STREAM_PROBE_MAX_DURATION_MILLIS : maxDurationMillis;
             chatStream("你是连通性测试助手，请用非常简短的文字回答。", "请回复 OK", delta -> {
@@ -486,6 +563,7 @@ public class LlmGatewayService {
             out.put("ok", false);
             out.put("error", brief(e));
         } finally {
+            clearScene();
             out.put("deltas", deltas[0]);
             out.put("chars", chars[0]);
             out.put("sample", sample.toString());

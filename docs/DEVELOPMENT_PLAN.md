@@ -623,3 +623,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 数据追踪时间线排序：DataTraceService.trace / exportCsv 新增 4 参重载（order=asc 升序，其余默认 desc，忽略大小写；返回含 order 字段），旧 3 参保持默认降序兼容；Controller /trace 与 /export 透传 order；页面新增“排序”下拉并携带到查询与导出。
 - 测试 4 例全绿（LLM 导出 2 + 数据追踪排序 2），LLM/数据追踪回归 16 例全绿（共 20 例）；部署后 /llm-config/usage/export 200 text/csv BOM 与表头、/data-tracking/trace order=asc 返回 order=asc、页面含导出用量按钮与排序下拉、启动无 ERROR。
 - 下一步（Wave73）：系统配置项在线查看、导出任务创建进度百分比、数据追踪排序记忆、LLM 用量分场景统计。
+
+
+## 52. Wave73 交付（2026-12-28 19:10，对标 NineData）：LLM 用量按场景统计、排序偏好记忆
+
+- LLM 用量按场景统计：LlmGatewayService 新增 SCENE_CALLS 与 ThreadLocal 场景标记（setScene/clearScene，未设置时单轮 chat、流式 stream 兜底）；Text2SqlService 标记 text2sql（finally 清理）、probeStream 标记 probe、ChatDbaService 默认 chat；usageStats() 新增 byScene（按 calls 降序）；usageExportCsv 新增“按场景”节；resetUsageStats 清空 byScene；配置页“LLM 用量”行追加按场景摘要。
+- 排序偏好记忆：数据追踪页（localStorage dbsync_dt_order）与审计页（dbsync_al_order）记住排序选择并在进入页面自动恢复，查询/导出时同步保存。
+- 测试 2 例全绿（ChatDba/Text2Sql/探针计入 chat/text2sql/probe 场景且导出含按场景节、重置清空 byScene 且无场景残留），LLM 等回归 20 例全绿（共 22 例）；部署后 /llm-config/usage 含 byScene、导出 CSV 含按场景节、页面 JS 含 byScene 与 localStorage 排序记忆标记、启动无 ERROR。
+- 下一步（Wave74）：系统配置项在线查看、导出任务创建进度百分比、LLM 用量趋势导出（按日折线数据）、数据追踪条件记忆。

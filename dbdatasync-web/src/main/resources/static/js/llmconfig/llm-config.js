@@ -67,6 +67,15 @@
         if (u.lastError) {
             text += ' · 最近错误：' + String(u.lastError).substring(0, 80);
         }
+        // Wave73：按场景用量分布（chat / stream / probe / text2sql 等，按调用次数降序）
+        var byScene = u.byScene || [];
+        if (byScene.length) {
+            var sceneParts = [];
+            byScene.forEach(function (s) {
+                sceneParts.push(s.scene + ' ' + s.calls + ' 次（成功 ' + s.success + ' / 失败 ' + s.failed + '）');
+            });
+            text += ' · 按场景：' + sceneParts.join('、');
+        }
         // Wave70：按模型维度用量分布（按调用次数降序）
         var byModel = u.byModel || [];
         if (byModel.length) {

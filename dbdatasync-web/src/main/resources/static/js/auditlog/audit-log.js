@@ -95,6 +95,7 @@
             beginTime: normalizeTime(el('alBegin') ? el('alBegin').value : ''),
             endTime: normalizeTime(el('alEnd') ? el('alEnd').value : '')
         };
+        saveAlOrder();
         doPoster('/audit-log/query', params, function (res) {
             if (res && res.success) {
                 render(res.data || []);
@@ -203,6 +204,7 @@
         f.elements.beginTime.value = normalizeTime(el('alBegin') ? el('alBegin').value : '');
         f.elements.endTime.value = normalizeTime(el('alEnd') ? el('alEnd').value : '');
         f.elements.order.value = el('alOrder') ? el('alOrder').value : '';
+        saveAlOrder();
         f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/audit-log/export';
         f.submit();
     };
@@ -404,7 +406,39 @@
         });
     }
 
+    /* Wave73：排序偏好记忆（localStorage dbsync_al_order，刷新/重进页面保持上次排序） */
+    function applySavedAlOrder() {
+        try {
+            var saved = window.localStorage ? window.localStorage.getItem('dbsync_al_order') : null;
+            if (saved === 'asc' || saved === 'desc') {
+                var sel = el('alOrder');
+                if (sel) {
+                    sel.value = saved;
+                }
+            }
+        } catch (e) {
+            // 忽略隐私模式等异常
+        }
+    }
+
+    function saveAlOrder() {
+        try {
+            var sel = el('alOrder');
+            if (sel && window.localStorage) {
+                window.localStorage.setItem('dbsync_al_order', sel.value);
+            }
+        } catch (e) {
+            // 忽略
+        }
+    }
+
+    var alOrderSel = el('alOrder');
+    if (alOrderSel) {
+        alOrderSel.addEventListener('change', saveAlOrder);
+    }
+
     $(function () {
+        applySavedAlOrder();
         window.alQuery();
         window.alLoadTasks();
     });

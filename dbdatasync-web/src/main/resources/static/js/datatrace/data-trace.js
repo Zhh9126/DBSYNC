@@ -159,6 +159,7 @@
             order: el('dtOrder') ? el('dtOrder').value : '',
             limit: el('dtLimit') ? el('dtLimit').value : '100'
         };
+        saveOrder();
         doPoster('/data-tracking/trace', params, function (res) {
             if (res && res.success) {
                 render(res.data || {});
@@ -183,9 +184,36 @@
             f.elements.order.value = el('dtOrder') ? el('dtOrder').value : '';
         }
         f.elements.limit.value = '300';
+        saveOrder();
         f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/data-tracking/export';
         f.submit();
     };
+
+    /* Wave73：排序偏好记忆（localStorage dbsync_dt_order，刷新/重进页面保持上次排序） */
+    function applySavedOrder() {
+        try {
+            var saved = window.localStorage ? window.localStorage.getItem('dbsync_dt_order') : null;
+            if (saved === 'asc' || saved === 'desc') {
+                var sel = el('dtOrder');
+                if (sel) {
+                    sel.value = saved;
+                }
+            }
+        } catch (e) {
+            // 忽略隐私模式等异常
+        }
+    }
+
+    function saveOrder() {
+        try {
+            var sel = el('dtOrder');
+            if (sel && window.localStorage) {
+                window.localStorage.setItem('dbsync_dt_order', sel.value);
+            }
+        } catch (e) {
+            // 忽略
+        }
+    }
 
     var input = el('dtKeyword');
     if (input) {
@@ -196,9 +224,18 @@
             }
         });
     }
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', window.dtQuery);
-    } else {
+    function initTrace() {
+        applySavedOrder();
+        var orderSel = el('dtOrder');
+        if (orderSel) {
+            orderSel.addEventListener('change', saveOrder);
+        }
         window.dtQuery();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initTrace);
+    } else {
+        initTrace();
     }
 })();

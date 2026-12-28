@@ -70,7 +70,13 @@ public class Text2SqlService {
             try {
                 JSONObject result = new JSONObject();
                 result.put("engine", "llm");
-                result.put("sql", llmGateway.chat(LLM_SYSTEM_PROMPT, text, llmGateway.text2SqlModel()));
+                // Wave73：标记用量统计场景为 text2sql（finally 清理线程标记）
+                LlmGatewayService.setScene("text2sql");
+                try {
+                    result.put("sql", llmGateway.chat(LLM_SYSTEM_PROMPT, text, llmGateway.text2SqlModel()));
+                } finally {
+                    LlmGatewayService.clearScene();
+                }
                 // Wave68：回显本次生成使用的场景模型（text2SqlModel，空回退主模型）
                 result.put("model", llmGateway.text2SqlModel());
                 result.put("notes", new JSONArray());

@@ -1317,3 +1317,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 用量 CSV 导出 `/llm-config/usage/export`（只读白名单）**：UTF-8 BOM 长表（分节/键/调用次数/成功/失败），含汇总、按模型、按日各节与字段转义；配置页新增“导出用量”按钮。
 - **数据追踪时间线排序 `/data-tracking`**：`order=asc` 时间升序、其余默认降序（忽略大小写），查询与 CSV 导出统一继承；页面新增“排序”下拉。
 - 测试 4 例全绿（与回归共 20 例）；部署后验证导出与排序。
+
+
+---
+
+## 89. Wave73：LLM 用量按场景统计、排序偏好记忆（2026-12-28，对标 NineData）
+
+- **LLM 用量按场景统计 `/llm-config`**：`usageStats()` 新增 `byScene`（chat / stream / text2sql / probe，按调用次数降序）；`Text2SqlService` 与 `probeStream` 通过线程场景标记采集；用量 CSV 导出新增“按场景”节；配置页显示按场景摘要。
+- **排序偏好记忆**：数据追踪页与审计页用 localStorage 记住排序选择（`dbsync_dt_order` / `dbsync_al_order`），重新进入自动恢复。
+- 测试 2 例全绿（与回归共 22 例）；部署后验证 byScene 与页面标记。
