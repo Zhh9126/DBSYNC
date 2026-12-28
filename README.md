@@ -1191,3 +1191,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **审计统计摘要 `/audit-log/stats`**：按当前筛选条件聚合 total、来源分布、状态分布、操作者 Top10、最近 7 天日期分布（中文标签，次数降序）；审计页新增“统计摘要”卡片并随查询实时刷新；只读白名单端点。
 - **defaultRole 支持 operator 别名**：SSO 自动开通保存/读取均把 `operator` 归一为 `user`，非法角色仍拒绝。
 - 测试 7 例全绿（与回归共 30 例）；部署后验证统计摘要各字段、筛选继承、时间窗 400 与 operator 别名回显。
+
+
+---
+
+## 75. Wave59：审计统计导出（/audit-log/stats/export）、LLM 流式总时长保护（2026-12-28，对标 NineData）
+
+- **审计统计导出与 days 参数**：`/audit-log/stats` 支持 `days`（1-90，默认 7）控制日期分布条数；新增 `/audit-log/stats/export` 长表 CSV 导出（分节/键/标签/数量，UTF-8 BOM，遵循当前筛选与 days，只读白名单），审计页新增“导出统计 CSV”按钮。
+- **LLM 流式总时长保护**：`LlmGatewayService.chatStream` 默认 60 秒总时长上限，超时抛 `SocketTimeoutException`（<=0 不限制），防止慢速滴流无限占用连接。
+- 测试 7 例全绿（与回归共 24 例）；部署后验证统计导出 CSV 与 days 参数校验。

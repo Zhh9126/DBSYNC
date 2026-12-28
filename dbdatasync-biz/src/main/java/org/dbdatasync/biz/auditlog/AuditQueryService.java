@@ -84,12 +84,14 @@ public class AuditQueryService {
      * 聚合返回：{total, bySource:[{key,label,count}], byStatus:[{key,label,count}],
      * topOperators:[{operator,count}], byDay:[{date,count}]}。
      * bySource/byStatus/topOperators 按次数降序（并列按 key 升序），topOperators 最多 10 个；
-     * byDay 按日期升序，最多取最近 7 个有数据的日期（time 前 10 位 yyyy-MM-dd）。非法时间窗抛 IllegalArgumentException。
+     * byDay 按日期升序，最多取最近 days 个有数据的日期（time 前 10 位 yyyy-MM-dd；Wave59-A：days 参数 1-90，默认 7）。
+     * 非法时间窗 / 非法 days 抛 IllegalArgumentException。
      */
     public JSONObject stats(Map<String, String> params) {
         Map<String, String> p = params == null
                 ? new HashMap<String, String>() : new HashMap<String, String>(params);
         validateExportWindow(p.get("beginTime"), p.get("endTime"));
+        int days = parseStatsDays(p.get("days"));
         List<JSONObject> all = collect(p);
         JSONObject out = new JSONObject();
         out.put("total", all.size());
@@ -153,15 +155,70 @@ public class AuditQueryService {
             item.put("count", e.getValue());
             byDay.add(item);
         }
-        if (byDay.size() > 7) {
+        if (byDay.size() > days) {
             JSONArray tail = new JSONArray();
-            for (int i = byDay.size() - 7; i < byDay.size(); i++) {
+            for (int i = byDay.size() - days; i < byDay.size(); i++) {
                 tail.add(byDay.get(i));
             }
             byDay = tail;
         }
         out.put("byDay", byDay);
         return out;
+    }
+
+    /**
+     * 审计统计摘要 CSV 导出（Wave59-A）：先按 {@link #stats} 计算（筛选条件与 days 参数一致），
+     * 输出长表 CSV（UTF-8 BOM）：表头「分节,键,标签,数量」，行依次为
+     * 汇总（全部）、来源（key/中文标签）、状态（key/中文标签）、操作者（Top10，标签为空）、日期（date，标签为空）。
+     * 时间窗格式非法 / days 非法抛 IllegalArgumentException。
+     */
+    public String exportStatsCsv(Map<String, String> params) {
+        JSONObject st = stats(params);
+        StringBuilder sb = new StringBuilder();
+        sb.append('\uFEFF');
+        sb.append("分节,键,标签,数量\r\n");
+        sb.append("汇总,全部,全部,").append(st.getIntValue("total")).append("\r\n");
+        appendStatsSection(sb, "来源", st.getJSONArray("bySource"), "key");
+        appendStatsSection(sb, "状态", st.getJSONArray("byStatus"), "key");
+        appendStatsSection(sb, "操作者", st.getJSONArray("topOperators"), "operator");
+        appendStatsSection(sb, "日期", st.getJSONArray("byDay"), "date");
+        return sb.toString();
+    }
+
+    private static void appendStatsSection(StringBuilder sb, String section, JSONArray arr, String keyField) {
+        if (arr == null) {
+            return;
+        }
+        for (int i = 0; i < arr.size(); i++) {
+            JSONObject item = arr.getJSONObject(i);
+            if (item == null) {
+                continue;
+            }
+            String label = item.getString("label");
+            sb.append(csvField(section)).append(',')
+                    .append(csvField(item.getString(keyField))).append(',')
+                    .append(csvField(label == null ? "" : label)).append(',')
+                    .append(item.getIntValue("count"))
+                    .append("\r\n");
+        }
+    }
+
+    /** Wave59-A：统计摘要日期分布条数（1-90，默认 7），非法抛 IllegalArgumentException。 */
+    private static int parseStatsDays(String raw) {
+        String v = trimToNull(raw);
+        if (v == null) {
+            return 7;
+        }
+        int n;
+        try {
+            n = Integer.parseInt(v);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("days 须在 1-90 之间");
+        }
+        if (n < 1 || n > 90) {
+            throw new IllegalArgumentException("days 须在 1-90 之间");
+        }
+        return n;
     }
 
     private static void bump(Map<String, Integer> counts, String key) {

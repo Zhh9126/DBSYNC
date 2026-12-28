@@ -74,6 +74,7 @@ public class RbacPolicy {
             "/data-archive/history",
             "/audit-log/export",
             "/audit-log/stats",
+            "/audit-log/stats/export",
             "/audit-log/export-task-list",
             "/audit-log/export-task-get",
             "/audit-log/export-task-download",

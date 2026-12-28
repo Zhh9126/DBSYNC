@@ -166,6 +166,29 @@
         });
     };
 
+    /* Wave59-A：按当前筛选条件导出统计摘要 CSV（动态隐藏表单 POST，文件下载） */
+    window.alExportStats = function () {
+        var f = document.createElement('form');
+        f.method = 'post';
+        f.style.display = 'none';
+        f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/audit-log/stats/export';
+        var p = currentFilterParams();
+        Object.keys(p).forEach(function (k) {
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = k;
+            input.value = p[k] == null ? '' : p[k];
+            f.appendChild(input);
+        });
+        document.body.appendChild(f);
+        f.submit();
+        setTimeout(function () {
+            if (f.parentNode) {
+                f.parentNode.removeChild(f);
+            }
+        }, 500);
+    };
+
     /* Wave50-A：按当前筛选条件导出 CSV（隐藏表单 POST，文件下载） */
     window.alExport = function () {
         var f = el('alExportForm');

@@ -108,17 +108,32 @@ public class LlmGatewayService {
         }
     }
 
+    /** Wave59-B：流式问答总时长上限默认值（毫秒，防慢速滴流无限占用连接/线程）。 */
+    public static final long STREAM_MAX_DURATION_MILLIS = 60000L;
+
     /**
      * 流式问答（Wave56-A）：OpenAI 兼容 stream=true（SSE）。POST 请求体在 chat 结构上追加 stream=true，
      * 响应逐行读取 {@code data:} 负载，解析 choices[0].delta.content 回调 onDelta；{@code data: [DONE]} 结束。
      * 未启用或未配置抛 IllegalStateException；HTTP 非 2xx 抛 IllegalStateException（含状态与片段）；
      * 网络/读超时按 IOException 外抛由调用方降级。增量内容为空的 SSE 行（role/空 delta/心跳）自动跳过。
+     * 总时长上限默认 {@link #STREAM_MAX_DURATION_MILLIS}。
      */
     public void chatStream(String systemPrompt, String userPrompt, Consumer<String> onDelta) throws IOException {
+        chatStream(systemPrompt, userPrompt, onDelta, STREAM_MAX_DURATION_MILLIS);
+    }
+
+    /**
+     * Wave59-B：带总时长上限的流式问答。除单行读超时（timeoutMillis）外，整个流式读取总耗时
+     * 超过 maxDurationMillis（&gt;0 生效，&lt;=0 不限制）即抛 {@link java.net.SocketTimeoutException}
+     * （IOException 子类），由调用方按既有 IOException 分支降级或发 error。
+     */
+    public void chatStream(String systemPrompt, String userPrompt, Consumer<String> onDelta,
+                           long maxDurationMillis) throws IOException {
         Effective cfg = current();
         if (!cfg.enabled || !notBlank(cfg.apiUrl) || !notBlank(cfg.apiKey) || !notBlank(cfg.model)) {
             throw new IllegalStateException("LLM 未启用或未配置");
         }
+        long startAt = System.currentTimeMillis();
         HttpURLConnection conn = (HttpURLConnection) new URL(cfg.apiUrl).openConnection();
         try {
             conn.setRequestMethod("POST");
@@ -142,6 +157,10 @@ public class LlmGatewayService {
                     new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = reader.readLine()) != null) {
+                    if (maxDurationMillis > 0 && System.currentTimeMillis() - startAt > maxDurationMillis) {
+                        throw new java.net.SocketTimeoutException(
+                                "LLM 流式响应超过最大时长 " + maxDurationMillis + "ms");
+                    }
                     String trimmed = line.trim();
                     if (trimmed.isEmpty() || !trimmed.startsWith("data:")) {
                         continue;

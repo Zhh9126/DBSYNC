@@ -78,6 +78,30 @@ public class AuditLogController extends BaseController {
     }
 
     /**
+     * 审计统计摘要 CSV 导出（Wave59-A）：长表 CSV（分节,键,标签,数量），遵循当前筛选与 days 参数（1-90，默认 7）；
+     * 时间窗格式非法 / days 非法返回 400 JSON。
+     */
+    @PostMapping("/stats/export")
+    @ResponseBody
+    public ResponseEntity<byte[]> statsExport(HttpServletRequest request) {
+        try {
+            String csv = auditQueryService.exportStatsCsv(getParams(request));
+            String stamp = new SimpleDateFormat("yyyyMMddHHmmss").format(new Date());
+            String encoded = URLEncoder.encode("审计统计-" + stamp + ".csv", "UTF-8").replace("+", "%20");
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType("text/csv;charset=UTF-8"));
+            headers.set(HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"audit-stats-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+            return ResponseEntity.ok().headers(headers).body(csv.getBytes(StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException e) {
+            return jsonError(400, RestResult.restFail(e.getMessage(), 400));
+        } catch (Exception e) {
+            logger.error("操作审计统计导出失败", e);
+            return jsonError(500, RestResult.restFail("操作审计统计导出失败：" + e.getMessage()));
+        }
+    }
+
+    /**
      * 审计记录 CSV 导出（Wave50-A；Wave51-B 增强）：遵循当前筛选条件，BOM 头 + 中文标签 + 字段转义，
      * 文件下载；新增时间窗格式校验与 page/pageSize 分页（非法参数返回 400 JSON），
      * 响应头 X-Export-Total / X-Export-Page / X-Export-Page-Size / X-Export-Rows 暴露分页元信息。

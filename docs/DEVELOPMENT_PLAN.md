@@ -510,3 +510,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - SSO 自动开通 defaultRole 支持 operator 别名：SsoConfigService.save/loadLocked 将 operator 归一为 user（保存/读取兼容旧文件），SsoLoginService.defaultRole() 对 operator 返回 user；非法角色（如 admin）仍 400。
 - 测试 7 例全绿（审计统计 3 + defaultRole 别名 4），审计/导出/SSO 回归 23 例全绿（共 30 例）；部署后 /audit-log/stats 验证 200 与各聚合字段、status=FAILED 继承、非法时间窗 400、页面含统计摘要卡片、/sso-config/save defaultRole=operator 回显 user。
 - 下一步（Wave59）：数据追踪（行级变更轨迹）、LLM 流式超时/中断降级优化、审计统计按日期趋势导出、登录/SSO 会话策略增强。
+
+
+## 38. Wave59 交付（2026-12-28 09:40，对标 NineData）：审计统计导出、LLM 流式总时长保护
+
+- 审计统计导出与 days 参数：AuditQueryService.stats 新增 days 参数（1-90，默认 7，控制 byDay 最近 N 个有数据日期，非法抛 400）；新增 exportStatsCsv（长表 CSV：UTF-8 BOM + 表头「分节,键,标签,数量」，汇总/来源/状态/操作者/日期各节，筛选与 days 一致）；AuditLogController 新增 POST /audit-log/stats/export（text/csv 附件下载 RFC5987 中文文件名，非法参数 400 JSON，加入 RBAC 只读白名单）；审计页统计摘要卡片新增“导出统计 CSV”按钮。
+- LLM 流式总时长保护：LlmGatewayService 新增 STREAM_MAX_DURATION_MILLIS=60000 与 4 参 chatStream(…, maxDurationMillis)（>0 超过总时长抛 SocketTimeoutException「LLM 流式响应超过最大时长 …ms」，<=0 不限制），3 参重载委托默认 60 秒；控制层沿用 IOException 分支（未输出前降级 final、输出后发 error）。
+- 测试 7 例全绿（统计导出/days 4 + 流式总时长 3），审计/LLM 回归 17 例全绿（共 24 例）；部署后实测 /audit-log/stats/export 200（BOM/表头/各节行正确、status=FAILED 继承）、days 非法 400、页面含导出统计按钮。
+- 下一步（Wave60）：数据追踪（行级变更轨迹）、登录/SSO 会话策略增强（会话超时/并发会话提示）、审计导出任务失败重试、LLM 流式取消。
