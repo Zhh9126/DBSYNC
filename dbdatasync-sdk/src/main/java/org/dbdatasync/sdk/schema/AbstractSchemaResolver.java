@@ -84,6 +84,18 @@ public abstract class AbstractSchemaResolver implements SchemaResolver {
         if (dataType == null) {
             dataType = mappingCaseInsensitive.get(field.getTypeName().toLowerCase());
         }
+        if (dataType == null) {
+            // Wave84：带精度 / 长度的类型名（如 SQLite JDBC 原样返回的 NUMERIC(18,2)、VARCHAR(255)）
+            // 按裸类型名兜底再匹配一次，避免各库驱动返回带精度类型名时值转换误报不支持
+            int paren = field.getTypeName().indexOf('(');
+            if (paren > 0) {
+                String bare = field.getTypeName().substring(0, paren).trim();
+                dataType = mapping.get(bare);
+                if (dataType == null) {
+                    dataType = mappingCaseInsensitive.get(bare.toLowerCase());
+                }
+            }
+        }
         return dataType;
     }
 

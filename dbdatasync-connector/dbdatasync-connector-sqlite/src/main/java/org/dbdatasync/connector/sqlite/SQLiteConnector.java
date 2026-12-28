@@ -116,29 +116,105 @@ public final class SQLiteConnector extends AbstractDatabaseConnector {
         return "\"";
     }
 
+    /**
+     * Wave84：SQLite 文件库无需显式建库 DDL（连接 / 首次建表时数据库文件自动创建）；
+     * 返回空串由调用方跳过执行（DatabaseSyncTaskRunner.executeDDL 对空 SQL 直接 return）。
+     */
     @Override
     public String buildCreateDatabaseSql(String databaseName, String schemaName) {
-        throw new SQLiteException("SQLite 暂不支持该功能!");
+        return StringUtil.EMPTY;
     }
 
+    /**
+     * Wave84：SQLite 单文件库无独立「库」概念，连接可查询 sqlite_master 即视为存在
+     *（查询异常按不存在处理，走降级路径不阻断任务）。
+     */
     @Override
     public boolean databaseExists(DatabaseConnectorInstance connectorInstance, String databaseName, String schemaName) {
-        throw new SQLiteException("SQLite 暂不支持该功能!");
+        return connectorInstance.execute(databaseTemplate -> {
+            try {
+                Integer cnt = databaseTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM sqlite_master", Integer.class);
+                return cnt != null && cnt >= 0;
+            } catch (Exception e) {
+                return false;
+            }
+        });
     }
 
+    /**
+     * Wave84：SQLite 目标建表（配合 getSourceTableDDL 产出的列定义串）：
+     * CREATE TABLE IF NOT EXISTS "table" (sourceDDL)。
+     */
     @Override
     public String getTargetTableDDL(DatabaseConnectorInstance targetInstance, String tableName, String sourceDDL) {
-        throw new SQLiteException("SQLite 暂不支持该功能!");
+        return "CREATE TABLE IF NOT EXISTS " + buildWithQuotation(tableName) + " (" + sourceDDL + ")";
     }
 
+    /**
+     * Wave84：从 PRAGMA table_info 生成源表列定义 DDL（SQLite 作为整库迁移 / 结构迁移源），
+     * 返回「列定义串 [, PRIMARY KEY (...)]」：PRAGMA 的 pk>0 表示主键（值为主键顺序）。
+     */
     @Override
     public String getSourceTableDDL(DatabaseConnectorInstance sourceInstance, String sourceTableName) {
-        throw new SQLiteException("SQLite 暂不支持该功能!");
+        if (sourceInstance == null || StringUtil.isBlank(sourceTableName)) {
+            return StringUtil.EMPTY;
+        }
+        final String table = sourceTableName.trim();
+        return sourceInstance.execute(databaseTemplate -> {
+            java.util.List<java.util.Map<String, Object>> columns = databaseTemplate.queryForList(
+                    "PRAGMA table_info(" + buildWithQuotation(table) + ")");
+            if (columns == null || columns.isEmpty()) {
+                throw new SQLiteException("SQLite 源表不存在: " + sourceTableName);
+            }
+            StringBuilder sb = new StringBuilder();
+            java.util.List<java.util.Map<String, Object>> pkRows = new java.util.ArrayList<>();
+            for (java.util.Map<String, Object> col : columns) {
+                if (sb.length() > 0) {
+                    sb.append(", ");
+                }
+                // Wave84：PRAGMA 返回原样类型（如 NUMERIC(18,2)）；SQLite 按类型亲和存储，
+                // 剥离精度括号输出裸类型（NUMERIC），保证目标端 SchemaResolver 按类型名精确匹配
+                String rawType = String.valueOf(col.get("type")).trim();
+                String bareType = rawType.replaceAll("\\s*\\(.*\\)$", "").trim();
+                if (bareType.isEmpty()) {
+                    bareType = "TEXT";
+                }
+                sb.append(String.valueOf(col.get("name"))).append(' ').append(bareType);
+                if (String.valueOf(col.get("notnull")).equals("1")) {
+                    sb.append(" NOT NULL");
+                }
+                Object pk = col.get("pk");
+                if (pk != null && !"0".equals(String.valueOf(pk))) {
+                    pkRows.add(col);
+                }
+            }
+            if (!pkRows.isEmpty()) {
+                pkRows.sort((a, b) -> Long.compare(toLong(a.get("pk")), toLong(b.get("pk"))));
+                java.util.List<String> pkNames = new java.util.ArrayList<>(pkRows.size());
+                for (java.util.Map<String, Object> row : pkRows) {
+                    pkNames.add(String.valueOf(row.get("name")));
+                }
+                sb.append(", PRIMARY KEY (").append(String.join(", ", pkNames)).append(')');
+            }
+            return sb.toString();
+        });
     }
 
+    private static long toLong(Object v) {
+        try {
+            return v == null ? 0L : Long.parseLong(String.valueOf(v));
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
+    }
+
+    /**
+     * Wave84：覆盖结构时删除目标表（IF EXISTS 容忍表不存在，配合自动重建）。
+     */
     @Override
     public String buildDropTableSql(DatabaseConnectorInstance targetInstance, String tableName) {
-        throw new SQLiteException("SQLite 暂不支持该功能!");
+        return "DROP TABLE IF EXISTS " + buildWithQuotation(tableName);
     }
 
     @Override

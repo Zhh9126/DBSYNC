@@ -732,3 +732,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 任务详情页（迁移结果明细表）新增「分片进度」列：分片表显示 已完成分片数/总分片数 徽标（悬停断点页码与游标、全绿为完成），串行表显示 已完成/串行；每次查询前自动刷新（loadSliceProgress + triggerSearch 联动）。
 - 测试 4 例全绿（分片计数、串行 done 与页码游标、前缀重叠不互吞、空输入兜底），Wave78 回归 2 例全绿（共 6 例）；真机验证 300 行 4 分片任务 sliceProgress 返回 sliced=true/totalSlices=4/doneSlices=4、空 taskId 业务报错、Playwright 主框架进详情页分片进度列 4/4 徽标 0 JS 错误。
 - 下一步（Wave84）：SQLite 连接器方言审计（同为文件库）、失败明细重推入口与分片失败联动提示、分片进度自动轮询（任务运行中详情页定时刷新）、Oracle 目标批绑定上限审计结论记录。
+
+
+## 65. Wave84 交付（2026-12-28 22:30，连接器可靠性）：SQLite 方言修复与类型名剥精度通用兜底
+
+- SQLiteConnector 修复 5 项「暂不支持」（对齐 Wave80 H2 模式）：buildCreateDatabaseSql 空串（文件库连接即建库）、databaseExists 按 sqlite_master 判定（异常降级）、getTargetTableDDL CREATE IF NOT EXISTS、getSourceTableDDL 从 PRAGMA table_info 生成列定义与主键（类型剥精度输出裸类型）、buildDropTableSql DROP IF EXISTS。
+- 通用修复 AbstractSchemaResolver.getDataType：带精度类型名（NUMERIC(18,2)/VARCHAR(255)）按裸名兜底再匹配——消除各库 JDBC 返回带精度 TYPE_NAME 时值转换误报不支持（SQLite JDBC 原样返回建表精度导致 Integer→NUMERIC merge 抛错的根因）。
+- 真机实测 SQLite 文件源（500 行）→ H2 目标整库迁移：4 分片值域均分并发读、任务完成、COUNT=500、SUM=876,750 与源精确一致、抽样行正确。
+- 测试：sqlite 方言新增 4 例全绿；biz 全量 512 例 + parser 全量 65 例全绿（共 581 例，sdk 通用改动零破坏）；测试资产已清理。
+- 下一步（Wave85）：失败明细重推入口与分片失败联动提示、分片进度自动轮询（任务运行中详情页定时刷新）、SQLite 目标方向真机实测（H2→SQLite 覆盖写）、Redis 源端读取能力评估（矩阵已知限制）。
