@@ -1351,3 +1351,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 ### 热修复：ETL 管道页面脚本语法错误（2026-12-28）
 
 - 修复 `etl-pipeline.js` 中 `TYPE_META` 对象 `SQL_TICKET` 行缺少逗号导致整个脚本 `Unexpected identifier 'NOTICE'` 解析失败、/etl-pipeline 页面一直「正在加载管道…」且所有按钮无响应的问题；Playwright 实测新建管道、添加节点、自动布局与 12 个按钮处理函数均恢复正常。
+
+
+### 热修复：操作手册页面 500 与全站页面可用性巡检（2026-12-28）
+
+- 修复 `/manual` 500：手册文本中的裸 `<=0`（Wave59/65 描述文字）被 Thymeleaf/attoparser 当作元素开始解析导致模板渲染失败，已转义为 `&lt;=0` / `&gt;0`。
+- 门禁增强：`tools/check_manual_sync.py` 新增"文本节点裸 `<` 检查"（近似 attoparser 规则，跳过 script/style 与属性值），同类问题今后提交前即被拦截。
+- 全站巡检结果：40 个侧栏菜单页面 curl + Playwright 实测全部 200 且渲染正常、0 JS 错误；43 个 JS 文件 `new Function` 语法全检通过；JS/HTML/CSS 的 src 与 target/classes 逐字节同步；子页面 `.html` 直接访问统一 302（安全策略）；boot.log 0 ERROR。

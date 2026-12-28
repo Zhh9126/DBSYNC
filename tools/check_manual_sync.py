@@ -78,6 +78,60 @@ def read_text(path):
     return path.read_text(encoding="utf-8-sig")
 
 
+def find_bare_lt(text):
+    """找出文本节点中的裸 "<"（近似 Thymeleaf/attoparser 规则）。
+
+    文本中出现 "<" 且下一字符不是字母 / "/" / "!" / "?" 时，attoparser 会尝试
+    当作元素开始解析（曾导致 /manual 500：Wave59 变更记录里的「<=0 不限制」）。
+    script / style 原始文本与标签属性内的 "<" 均合法，予以跳过。
+    返回 [(行, 列, 上下文)]。
+    """
+    problems = []
+    i = 0
+    n = len(text)
+    mode = "text"  # text | tag | comment | script | style
+    while i < n:
+        if mode == "text":
+            j = text.find("<", i)
+            if j < 0:
+                break
+            nxt = text[j + 1:j + 2]
+            if nxt and (nxt.isalpha() or nxt in "/!?"):
+                if text.startswith("<!--", j):
+                    mode = "comment"
+                    i = j + 4
+                else:
+                    mode = "tag"
+                    i = j + 1
+            else:
+                line = text.count("\n", 0, j) + 1
+                col = j - (text.rfind("\n", 0, j) + 1) + 1
+                problems.append((line, col, text[max(0, j - 30):j + 40].replace("\n", " ")))
+                i = j + 1
+        elif mode == "comment":
+            j = text.find("-->", i)
+            if j < 0:
+                break
+            i = j + 3
+            mode = "text"
+        elif mode == "tag":
+            j = text.find(">", i)
+            if j < 0:
+                break
+            open_tag = text[text.rfind("<", 0, j + 1) + 1:j + 1].lstrip("/")
+            m = re.match(r"([a-zA-Z0-9-]+)", open_tag)
+            name = (m.group(1).lower() if m else "")
+            mode = name if name in ("script", "style") else "text"
+            i = j + 1
+        else:  # script / style 原始文本：跳到闭合标签
+            j = text.lower().find("</" + mode, i)
+            if j < 0:
+                break
+            i = j + 2
+            mode = "tag"
+    return problems
+
+
 def find_reports_dir():
     for candidate in (ROOT / "reports", ROOT.parent / "reports"):
         if candidate.is_dir():
@@ -187,6 +241,16 @@ def main():
         errors.extend(checker.problems[:5])
     if not checker.stack and not checker.problems:
         print("[OK] Thymeleaf fragment 结构与 HTML 标签平衡、UTF-8 无 BOM")
+
+    # 5. 文本节点裸 "<" 检查（近似 attoparser，防 Thymeleaf 模板解析 500）
+    bare_lt = find_bare_lt(manual)
+    if bare_lt:
+        errors.append(
+            "操作手册文本中存在 %d 处裸「<」（会导致 Thymeleaf 解析失败 /manual 500，请改为 &lt;）：%s"
+            % (len(bare_lt), "; ".join("第%d行第%d列「%s」" % (ln, col, ctx) for ln, col, ctx in bare_lt[:5]))
+        )
+    else:
+        print("[OK] 手册文本节点无裸「<」（Thymeleaf attoparser 兼容）")
 
     for note in notes:
         print("[INFO] %s" % note)

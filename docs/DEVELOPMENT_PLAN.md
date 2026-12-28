@@ -655,3 +655,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 根因：etl-pipeline.js 顶部 TYPE_META 对象中，SQL_TICKET 一行末尾缺少逗号（`SQL_TICKET: {...}` 后直接跟 `NOTICE: {...}`），整个脚本解析报 `Unexpected identifier 'NOTICE'` 而完全不执行，页面停留在静态初始 HTML，所有 onclick 全局函数（etlRefresh / etlNewPipeline 等）均未定义。该问题自 c92c70f（Wave35-43 重建）引入。
 - 修复：SQL_TICKET 行尾补逗号（仅 1 个字符），src 与 target/classes 同步；Playwright 从主框架点击【管道编排】实测：列表显示「暂无管道」空态、12 个 onclick 全部有对应函数、点击“新建管道”后添加节点 / 自动布局按钮启用且画布出现“步骤 1”、点击“添加节点”节点数 1→2、控制台 0 错误。
 - 后续建议：在 CI 增加前端 JS 语法检查（如 node --check 或 esbuild/terser 预检）避免同类型错误；每次改动手写 JS 后以浏览器实测验证页面初始化。
+
+
+## 56. 热修复（2026-12-28，不占 Wave 编号）：操作手册页面 500（Thymeleaf 文本裸「&lt;」）与全站页面可用性巡检
+
+- 现象：/manual（侧栏【系统管理 → 操作手册】）返回 500，Thymeleaf 报 `Malformed markup: Attribute "/" appears more than once in element`（807 行 794 列）。
+- 根因：手册文本节点中存在裸「&lt;」——Wave59 变更记录里的「&lt;=0 不限制」（807 行）与 Wave65 流式保护描述里的「&lt;=0 不限制」（370 行）。attoparser 把「&lt;=0」当元素开始解析，行内「BOM / 表头 /」的斜杠被当成重复属性报错；Python HTMLParser（旧门禁）把「&lt;=」当普通文本所以一直未拦截。该 500 自 Wave59 起存在。
+- 修复：manual/index.html 两处文本转义为「&amp;lt;=0」与「&amp;gt;0」（属性/脚本内的 &lt; 合法不动）；重启后 /manual 200，浏览器实测完整渲染（主区 95KB 文本，0 JS 错误）。
+- 门禁增强：tools/check_manual_sync.py 新增第 5 项检查——文本节点裸「&lt;」检测（状态机近似 attoparser 规则：跳过 script/style 原始文本与标签属性，文本中出现「&lt;」且下一字符非字母//!? 即 FAIL），以后同类问题在提交前被拦截。
+- 全站巡检（40 个侧栏菜单 + 全部静态资源）：curl 全部 200；Playwright 从主框架逐页点击侧栏菜单实测渲染内容非空且 0 console/page 错误；43 个 JS 文件 fetch 后 new Function 编译全检通过（防 etl-pipeline.js 类语法错误）；JS/HTML/CSS 的 src 与 target/classes 逐字节 diff 完全同步；子页面 .html 直接访问统一 302（安全策略，由 controller 无后缀 URL 渲染）；重启后 boot.log 0 ERROR、0 模板异常。
