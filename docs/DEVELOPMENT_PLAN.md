@@ -664,3 +664,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 修复：manual/index.html 两处文本转义为「&amp;lt;=0」与「&amp;gt;0」（属性/脚本内的 &lt; 合法不动）；重启后 /manual 200，浏览器实测完整渲染（主区 95KB 文本，0 JS 错误）。
 - 门禁增强：tools/check_manual_sync.py 新增第 5 项检查——文本节点裸「&lt;」检测（状态机近似 attoparser 规则：跳过 script/style 原始文本与标签属性，文本中出现「&lt;」且下一字符非字母//!? 即 FAIL），以后同类问题在提交前被拦截。
 - 全站巡检（40 个侧栏菜单 + 全部静态资源）：curl 全部 200；Playwright 从主框架逐页点击侧栏菜单实测渲染内容非空且 0 console/page 错误；43 个 JS 文件 fetch 后 new Function 编译全检通过（防 etl-pipeline.js 类语法错误）；JS/HTML/CSS 的 src 与 target/classes 逐字节 diff 完全同步；子页面 .html 直接访问统一 302（安全策略，由 controller 无后缀 URL 渲染）；重启后 boot.log 0 ERROR、0 模板异常。
+
+
+## 57. Wave76 交付（2026-12-28 17:35，对标 NineData）：LLM 用量趋势区间切换、运行参数关键字过滤
+
+- LLM 用量趋势区间切换：AI 配置页趋势图上方新增“近 7 天 / 近 14 天 / 近 30 天”按钮（当前区间 btn-primary 高亮）；window.lcSetTrendDays(N)（仅接受 7/14/30）写 localStorage（dbsync_lc_trend_days，非法回退 7）并重新拉取 /llm-config/usage/trend 渲染；重新进入页面自动恢复上次区间。
+- 系统配置运行参数关键字过滤：/system 运行参数卡片新增“过滤”输入框（runtimeInfoFilter，按配置项 / 当前值实时过滤，忽略大小写）与“N / M 项”计数；无匹配显示“无匹配项”，清空恢复全部（纯前端，不改后端）。
+- 菜单保持 40 项（纯前端增强无新接口）；LLM 等回归 16 例全绿；Playwright 实测：趋势切换 7→14→30 高亮与文案联动、localStorage 记忆重进页面恢复 30 天、运行参数过滤 server. → 14/20、18686 → 1/20、不存在关键字 → 无匹配、清空恢复 20/20、全程 0 JS 错误。
+- 下一步（Wave77）：审计导出任务进度刷新轮询提示、数据追踪快捷筛选收藏、LLM 用量趋势 CSV 导出（按区间）、运行参数复制键值。

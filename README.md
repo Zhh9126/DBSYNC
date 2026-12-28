@@ -1358,3 +1358,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 修复 `/manual` 500：手册文本中的裸 `<=0`（Wave59/65 描述文字）被 Thymeleaf/attoparser 当作元素开始解析导致模板渲染失败，已转义为 `&lt;=0` / `&gt;0`。
 - 门禁增强：`tools/check_manual_sync.py` 新增"文本节点裸 `<` 检查"（近似 attoparser 规则，跳过 script/style 与属性值），同类问题今后提交前即被拦截。
 - 全站巡检结果：40 个侧栏菜单页面 curl + Playwright 实测全部 200 且渲染正常、0 JS 错误；43 个 JS 文件 `new Function` 语法全检通过；JS/HTML/CSS 的 src 与 target/classes 逐字节同步；子页面 `.html` 直接访问统一 302（安全策略）；boot.log 0 ERROR。
+
+
+---
+
+## 92. Wave76：LLM 用量趋势区间切换、运行参数关键字过滤（2026-12-28，对标 NineData）
+
+- **LLM 用量趋势区间切换 `/llm-config`**：趋势折线图上方"近 7 天 / 近 14 天 / 近 30 天"按钮（当前高亮），选择即重拉趋势并写入 localStorage `dbsync_lc_trend_days`（非法回退 7），重进页面自动恢复。
+- **运行参数关键字过滤 `/system`**：运行参数卡片"过滤"输入框按配置项 / 当前值实时过滤（忽略大小写），显示"N / M 项"计数，无匹配提示、清空恢复。
+- 纯前端增强（菜单保持 40 项、无新接口）；LLM 等回归 16 例全绿；Playwright 实测切换 / 记忆 / 过滤 / 清空联动正确、0 JS 错误。

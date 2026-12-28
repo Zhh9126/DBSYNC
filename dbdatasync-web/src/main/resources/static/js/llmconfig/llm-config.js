@@ -142,9 +142,54 @@
             + '</svg>';
     }
 
-    /* Wave75：拉取最近 7 天用量趋势并渲染折线图 */
+    /* Wave76：趋势区间切换（近 7 / 14 / 30 天，localStorage dbsync_lc_trend_days 记忆，非法回退 7） */
+    var TREND_KEY = 'dbsync_lc_trend_days';
+    var TREND_CHOICES = [7, 14, 30];
+
+    function trendDays() {
+        var v = 7;
+        try {
+            var raw = window.localStorage ? window.localStorage.getItem(TREND_KEY) : null;
+            var n = parseInt(raw, 10);
+            if (!isNaN(n) && TREND_CHOICES.indexOf(n) >= 0) {
+                v = n;
+            }
+        } catch (e) {
+            // 忽略隐私模式等异常
+        }
+        return v;
+    }
+
+    function markTrendButtons(days) {
+        TREND_CHOICES.forEach(function (n) {
+            var b = el('lcTrendD' + n);
+            if (!b) {
+                return;
+            }
+            b.className = 'btn btn-sm ' + (n === days ? 'btn-primary' : 'btn-default');
+        });
+    }
+
+    window.lcSetTrendDays = function (days) {
+        var n = parseInt(days, 10);
+        if (isNaN(n) || TREND_CHOICES.indexOf(n) < 0) {
+            return;
+        }
+        try {
+            if (window.localStorage) {
+                window.localStorage.setItem(TREND_KEY, String(n));
+            }
+        } catch (e) {
+            // 忽略
+        }
+        window.lcLoadTrend();
+    };
+
+    /* Wave75：拉取用量趋势并渲染折线图（Wave76：区间可切换并高亮当前按钮） */
     window.lcLoadTrend = function () {
-        doPoster('/llm-config/usage/trend', {days: '7'}, function (res) {
+        var days = trendDays();
+        markTrendButtons(days);
+        doPoster('/llm-config/usage/trend', {days: String(days)}, function (res) {
             renderTrend(res && res.success ? (res.data || null) : null);
         });
     };

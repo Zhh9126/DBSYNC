@@ -577,8 +577,14 @@
         <div class="card-header" style="margin-top:16px;">
             <h3 class="card-title">运行参数（只读）</h3>
         </div>
-        <div class="text-tertiary" id="runtimeInfoSummary" style="font-size:12px;margin-bottom:8px;">正在加载运行参数…</div>
-        <table class="table">
+<div class="text-tertiary" id="runtimeInfoSummary" style="font-size:12px;margin-bottom:8px;">正在加载运行参数…</div>
+<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+    <label class="form-label" for="runtimeInfoFilter" style="margin:0;">过滤</label>
+    <input id="runtimeInfoFilter" type="search" class="form-input" style="width:260px;"
+           placeholder="按配置项 / 当前值过滤（忽略大小写）" spellcheck="false"/>
+    <span class="text-tertiary" id="runtimeInfoCount" style="font-size:11.5px;"></span>
+</div>
+<table class="table">
             <thead>
             <tr>
                 <th style="width:45%;">配置项</th>
@@ -747,7 +753,7 @@
         // 初始根据 IP白名单 开关显示/隐藏「允许本地访问」和「IP白名单」输入框
         toggleIpWhitelistDetail(ipWhitelistSwitch.isChecked());
 
-        // Wave74：运行参数在线查看（只读，敏感项由后端脱敏为 ******）
+        // Wave74：运行参数在线查看（只读，敏感项由后端脱敏为 ******）；Wave76：关键字过滤（忽略大小写，匹配配置项 / 当前值）
         (function loadRuntimeInfo() {
             function riEsc(v) {
                 return String(v == null ? '' : v)
@@ -756,6 +762,51 @@
             }
             var body = document.getElementById('runtimeInfoBody');
             var summary = document.getElementById('runtimeInfoSummary');
+            var filterInput = document.getElementById('runtimeInfoFilter');
+            var countLabel = document.getElementById('runtimeInfoCount');
+            var runtimeItems = [];
+
+            function riRow(it) {
+                var val = it.value != null && it.value !== '' ? String(it.value) : '-';
+                return '<tr>'
+                    + '<td><code>' + riEsc(it.key) + '</code></td>'
+                    + '<td style="word-break:break-all;">' + riEsc(val)
+                    + (it.sensitive ? ' <span class="text-tertiary" style="font-size:11px;">（已脱敏）</span>' : '')
+                    + '</td>'
+                    + '</tr>';
+            }
+
+            function applyRuntimeFilter() {
+                if (!body) {
+                    return;
+                }
+                var kw = filterInput ? String(filterInput.value || '').trim().toLowerCase() : '';
+                var shown = 0;
+                var html = '';
+                runtimeItems.forEach(function (it) {
+                    var key = String(it.key || '');
+                    var val = String(it.value == null ? '' : it.value);
+                    if (kw && key.toLowerCase().indexOf(kw) < 0 && val.toLowerCase().indexOf(kw) < 0) {
+                        return;
+                    }
+                    shown++;
+                    html += riRow(it);
+                });
+                if (!runtimeItems.length) {
+                    body.innerHTML = '<tr><td colspan="2" class="list-placeholder-cell">暂无可展示的配置项</td></tr>';
+                } else if (!shown) {
+                    body.innerHTML = '<tr><td colspan="2" class="list-placeholder-cell">无匹配项</td></tr>';
+                } else {
+                    body.innerHTML = html;
+                }
+                if (countLabel) {
+                    countLabel.textContent = runtimeItems.length ? (shown + ' / ' + runtimeItems.length + ' 项') : '';
+                }
+            }
+
+            if (filterInput) {
+                filterInput.addEventListener('input', applyRuntimeFilter);
+            }
             if (typeof doPoster !== 'function') {
                 return;
             }
@@ -772,6 +823,7 @@
                 var d = response.data;
                 var rt = d.runtime || {};
                 var items = d.items || [];
+                runtimeItems = items;
                 if (summary) {
                     summary.innerHTML = 'Java ' + riEsc(rt.javaVersion || '-')
                         + ' · ' + riEsc(rt.osName || '-') + ' / ' + riEsc(rt.osArch || '-')
@@ -782,24 +834,7 @@
                         + (d.truncated ? '（仅显示前 ' + items.length + ' 项）' : '')
                         + ' · 采集于 ' + riEsc(d.collectTime || '-');
                 }
-                if (!body) {
-                    return;
-                }
-                if (!items.length) {
-                    body.innerHTML = '<tr><td colspan="2" class="list-placeholder-cell">暂无可展示的配置项</td></tr>';
-                    return;
-                }
-                var html = '';
-                items.forEach(function (it) {
-                    var val = it.value != null && it.value !== '' ? String(it.value) : '-';
-                    html += '<tr>'
-                        + '<td><code>' + riEsc(it.key) + '</code></td>'
-                        + '<td style="word-break:break-all;">' + riEsc(val)
-                        + (it.sensitive ? ' <span class="text-tertiary" style="font-size:11px;">（已脱敏）</span>' : '')
-                        + '</td>'
-                        + '</tr>';
-                });
-                body.innerHTML = html;
+                applyRuntimeFilter();
             });
         })();
     })

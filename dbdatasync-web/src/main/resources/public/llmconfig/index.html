@@ -119,7 +119,15 @@
                     <button type="button" class="btn btn-default btn-sm" onclick="window.lcExportUsage()"
                             title="导出 LLM 用量统计 CSV（汇总 / 按模型 / 按日）" style="margin-left:6px;">导出用量</button>
                 </div>
-                <div id="lcUsageTrend" style="margin-top:6px;"></div>
+                <div style="margin-top:6px;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        <span class="text-tertiary" style="font-size:11.5px;">趋势区间</span>
+                        <button type="button" class="btn btn-default btn-sm" id="lcTrendD7" onclick="window.lcSetTrendDays(7)">近 7 天</button>
+                        <button type="button" class="btn btn-default btn-sm" id="lcTrendD14" onclick="window.lcSetTrendDays(14)">近 14 天</button>
+                        <button type="button" class="btn btn-default btn-sm" id="lcTrendD30" onclick="window.lcSetTrendDays(30)">近 30 天</button>
+                    </div>
+                    <div id="lcUsageTrend" style="margin-top:4px;"></div>
+                </div>
                 <div class="text-tertiary" style="margin-top:8px;font-size:11.5px;" id="lcUpdatedAt">--</div>
             </div>
         </section>
