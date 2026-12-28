@@ -1474,3 +1474,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`POST /database-sync/failRows`（只读白名单）**：按表映射查 TASK_DETAIL 逐行失败明细（排除表级汇总行，返回 `{id, event, error, createTime}`，limit 1~1000）——可重试级与死信级统一来源。
 - **失败重推弹窗升级**：改用 failRows（Wave87 死信过滤方案仅覆盖死信级）；行 id 直接调 `POST /monitor/sync`（BINLOG_DATA 反序列化重写 + 可确认写入 + 失败数自减），成功行内移除。
 - **真机闭环**：H2 源 150 行含 50 行 NULL + 目标 NOT NULL → failRows 50 行（完整错误标签）→ Playwright 弹窗渲染 → 修复目标后重推 1 行成功行内移除（49 行）、0 JS 错误。biz 512 + parser 65 全量回归全绿（共 577 例）。
+
+
+---
+
+## 105. Wave89：一键批量重推与重推假成功根因修复（2026-12-29，失败重推闭环深化）
+
+- **一键批量重推**：弹窗「一键重推全部」按钮（串行逐行 /monitor/sync，成功行内移除、进度 i/N、完成汇总并自动刷新明细）；单行重推成功后 600ms 自动刷新 failTotal。
+- **假成功根因修复（重要缺陷）**：Wave88 用 tableGroupId 作 sync metaId → 表级 Meta 查不到 → getData 空分表空行 → sync「binlogData 空直接返回」= 假成功（不写入/不删除/不自减）。修复：failRows join Meta 表返回真实表级 Meta ID，重推用行自带 metaId——**明细删除与失败数自减真实生效**（实测 50→49）。
+- 遗留（下轮）：重推写入目标侧 BufferActuatorRouter metaId 路由深层问题（写确认成功但目标未落行）。biz 512 + parser 65 全量回归全绿（共 577 例）。

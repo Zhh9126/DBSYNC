@@ -65,10 +65,13 @@ public class DefaultDatabaseSyncDetailService implements DatabaseSyncDetailServi
         Assert.isTrue(tableGroupId.matches("[0-9A-Za-z_\\-]{1,64}"), "表映射ID格式非法");
         int size = Math.max(1, Math.min(limit, 1000));
         // Wave88：逐行失败明细（可重试级与死信级统一来源 TASK_DETAIL，IS_SUCCESS=0）；
-        // 行 id 即 dataSyncService.sync(metaId=tableGroupId, messageId=id) 的重推入参。
-        // 排除表级汇总行（TYPE=DATABASE_SYNC，syncTaskTableMetaDetails 预建、终态也可能为 FAIL）
-        String sql = "SELECT d.ID AS id, d.TYPE AS event, d.ERROR AS error, d.CREATE_TIME AS createTime"
+        // 排除表级汇总行（TYPE=DATABASE_SYNC，syncTaskTableMetaDetails 预建、终态也可能为 FAIL）。
+        // Wave89：join 表级 Meta 返回真实 metaId（dm.ID，其 TASK_ID=tableGroupId）——
+        // dataSyncService.sync 需要它能 getMeta 命中（用 tableGroupId 会查不到 Meta 落到空分表，
+        // 行空直接返回造成「假成功」：不写入、不删除、不自减）
+        String sql = "SELECT d.ID AS id, d.TYPE AS event, d.ERROR AS error, d.CREATE_TIME AS createTime, dm.ID AS metaId"
                 + " FROM DBDataSync_task_detail_" + taskId + " d"
+                + " INNER JOIN DBDataSync_meta dm ON dm.TASK_ID = d.TABLE_GROUP_ID AND dm.IS_TASK_DETAIL = 1"
                 + " WHERE d.TABLE_GROUP_ID = ? AND d.IS_SUCCESS = 0 AND d.TYPE <> 'DATABASE_SYNC'"
                 + " ORDER BY d.CREATE_TIME DESC";
         List<Map<String, Object>> rows = storageService.queryList(

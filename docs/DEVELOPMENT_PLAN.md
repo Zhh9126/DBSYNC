@@ -777,3 +777,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 真机闭环（H2 源 150 行含 50 行 NULL、目标 name NOT NULL → 50 行级失败）：failRows 返回 50 行（DEAD_LETTER 完整错误）；Playwright 弹窗 50 行渲染、修复目标约束后重推 1 行成功行内移除（49）、0 JS 错误。biz 512 + parser 65 全量回归全绿（共 577 例）。
 - 已知细节：明细行 failTotal 显示在重推后存在 Meta 失败数与表级行 FAIL 列的刷新时差（核心通路已验证：行删除/自减已执行）；批量重推（一键全部）为下轮候选。
 - 下一步（Wave89）：弹窗一键批量重推（表级全部失败行）、failTotal 显示与 Meta 自减的刷新一致性、Redis 源端读取能力评估、分片失败任务自动重跑策略。
+
+
+## 70. Wave89 交付（2026-12-29 02:30，失败重推闭环深化）：一键批量重推与假成功根因修复
+
+- 一键批量重推（frReplayAll）：弹窗「一键重推全部」按钮，串行逐行调 /monitor/sync（成功行内移除、失败行移出队列继续避免卡死、进度 i/N、完成后汇总「成功 X/失败 Y」并自动刷新明细）；单行重推成功后延迟 600ms triggerSearch 刷新 failTotal。
+- 重推 metaId 根因修复（重要缺陷）：Wave88 用 tableGroupId 作 sync 的 metaId——表级 Meta 的 ID ≠ tableGroupId（TASK_ID 才是），getMeta(tableGroupId) 落空 → getData 查空分表取空行 → sync 走「binlogData 空直接 return」= 假成功（不写入/不删除/不自减）。修复：failRows join DBDataSync_meta（TASK_ID=TABLE_GROUP_ID AND IS_TASK_DETAIL=1）返回 dm.ID AS metaId，前端重推用行自带 metaId。
+- 真机验证：修复后重推 1 行 failRows 50→49（明细真实删除 + Meta 失败数自减生效）；批量重推 50 行行内清空、0 JS 错误；biz 512 + parser 65 全量回归全绿（共 577 例）。
+- 已知遗留（Wave90 候选）：重推写入目标侧存在 BufferActuatorRouter 按 metaId 路由的深层问题——写确认回报成功但目标未落行（且删除先于写入生效），需深查 Router 的 metaId→通道映射。
+- 下一步（Wave90）：重推写入路由深查（BufferActuatorRouter metaId 通道映射与写确认时序）、Redis 源端读取能力评估、分片失败任务自动重跑策略、批量重推并发度（分批并行）。

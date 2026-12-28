@@ -134,11 +134,9 @@
     }
 
     /**
-     * Wave88：失败明细重推弹窗——改用 /database-sync/failRows（TASK_DETAIL 逐行失败明细，
-     * 可重试级与死信级统一来源）：按明细行 tableGroupId 查询，行 id 直接作为
-     * POST /monitor/sync（metaId=tableGroupId, messageId=行id）的重推入参
-     * （dataSyncService.sync 从 BINLOG_DATA 反序列化重写目标，Wave23 可确认写入），
-     * 成功后行内移除并提示；无失败行时显示空态。
+     * Wave89：一键批量重推按钮 + 行数据带真实表级 Meta ID（failRows join 返回的 metaId，
+     * 修复 Wave88 直接用 tableGroupId 导致 sync 查不到表级 Meta、落到空分表后「假成功」
+     * ——不写入、不删除、不自减——的缺陷）。
      */
     var failReplayModal = null;
     var failReplayRows = [];
@@ -157,8 +155,12 @@
                 + '<p class="text-gray-400">未找到该表关联的失败明细</p>'
                 + '<p class="text-gray-400" style="font-size:12px;">（可能已全部重推成功；链路级死信可到【智能运维 → 链路健康】处理）</p></div>';
         }
-        var html = '<div class="text-tertiary" style="font-size:12px;margin-bottom:6px;">共 '
-            + failReplayRows.length + ' 行失败（重推成功后自动从列表移除，任务失败数同步自减）</div>'
+        // Wave89：一键批量重推（串行逐行，成功行内移除，完成后刷新明细 failTotal）
+        var html = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">'
+            + '<span class="text-tertiary" style="font-size:12px;">共 ' + failReplayRows.length + ' 行失败（重推成功后自动移除并刷新明细）</span>'
+            + '<button type="button" class="btn btn-primary btn-sm" id="frReplayAllBtn" onclick="window.frReplayAll()"'
+            + ' title="按顺序重推全部失败行（串行执行，成功后自动移除；完成后自动刷新明细失败数）"><i class="fa fa-repeat"></i> 一键重推全部</button>'
+            + '<span class="text-tertiary" id="frReplayAllProgress" style="font-size:12px;"></span></div>'
             + '<table class="table"><thead><tr>'
             + '<th style="width:90px;">事件</th>'
             + '<th class="width60p">错误信息</th><th style="width:150px;">时间</th><th style="width:80px;">操作</th>'
@@ -175,25 +177,6 @@
         html += '</tbody></table>';
         return html;
     }
-
-    window.frReplay = function (idx) {
-        var item = failReplayRows[idx];
-        if (!item) {
-            return;
-        }
-        doPoster('/monitor/sync', {metaId: failReplayTableGroupId, messageId: item.id}, function (response) {
-            if (response && response.success) {
-                bootGrowl('重推成功：记录已重新写入目标库', 'success');
-                failReplayRows.splice(idx, 1);
-                var body = document.getElementById('failReplayBody');
-                if (body) {
-                    body.innerHTML = frRenderBody();
-                }
-            } else {
-                bootGrowl('重推失败：' + ((response && response.message) || '未知错误'), 'danger');
-            }
-        });
-    };
 
     function showFailReplayModal(row) {
         if (failReplayModal) {
@@ -492,6 +475,86 @@
                 return;
             }
             showFailReplayModal(row);
+        };
+
+        // Wave89：重推后刷新明细（failTotal 与 Meta 自减同步落库，主动重拉消除显示时差）
+        var detailRefreshTimer = null;
+
+        function scheduleDetailRefresh() {
+            if (detailRefreshTimer) {
+                clearTimeout(detailRefreshTimer);
+                detailRefreshTimer = null;
+            }
+            detailRefreshTimer = setTimeout(function () {
+                detailRefreshTimer = null;
+                triggerSearch();
+            }, 600);
+        }
+
+        // Wave89：单行重推（闭包内定义以便成功后刷新明细行 failTotal；metaId 用行自带的表级 Meta ID）
+        window.frReplay = function (idx) {
+            var item = failReplayRows[idx];
+            if (!item) {
+                return;
+            }
+            doPoster('/monitor/sync', {metaId: item.metaId || failReplayTableGroupId, messageId: item.id}, function (response) {
+                if (response && response.success) {
+                    bootGrowl('重推成功：记录已重新写入目标库', 'success');
+                    failReplayRows.splice(idx, 1);
+                    var body = document.getElementById('failReplayBody');
+                    if (body) {
+                        body.innerHTML = frRenderBody();
+                    }
+                    scheduleDetailRefresh();
+                } else {
+                    bootGrowl('重推失败：' + ((response && response.message) || '未知错误'), 'danger');
+                }
+            });
+        };
+
+        // Wave89：一键批量重推（串行逐行执行，成功行内移除；失败的行移出队列继续，完成后
+        // 刷新失败明细列表与明细行 failTotal——失败行仍会出现在重新拉取的列表中）
+        window.frReplayAll = function () {
+            if (!failReplayRows.length) {
+                bootGrowl('当前没有可重推的失败行', 'warning');
+                return;
+            }
+            var total = failReplayRows.length;
+            var ok = 0;
+            var failed = 0;
+            var btn = document.getElementById('frReplayAllBtn');
+            if (btn) {
+                btn.disabled = true;
+            }
+            (function next() {
+                if (!failReplayRows.length) {
+                    if (btn) {
+                        btn.disabled = false;
+                    }
+                    bootGrowl('批量重推完成：成功 ' + ok + ' 行 / 失败 ' + failed + ' 行',
+                            ok > 0 ? 'success' : 'danger');
+                    scheduleDetailRefresh();
+                    return;
+                }
+                var item = failReplayRows[0];
+                doPoster('/monitor/sync', {metaId: item.metaId || failReplayTableGroupId, messageId: item.id}, function (response) {
+                    if (response && response.success) {
+                        ok++;
+                    } else {
+                        failed++;
+                    }
+                    failReplayRows.splice(0, 1);
+                    var body = document.getElementById('failReplayBody');
+                    if (body) {
+                        body.innerHTML = frRenderBody();
+                    }
+                    var progress = document.getElementById('frReplayAllProgress');
+                    if (progress) {
+                        progress.textContent = (ok + failed) + '/' + total + (failed > 0 ? '（失败 ' + failed + '）' : '');
+                    }
+                    next();
+                });
+            })();
         };
 
         var resultPagination = new PaginationManager({
