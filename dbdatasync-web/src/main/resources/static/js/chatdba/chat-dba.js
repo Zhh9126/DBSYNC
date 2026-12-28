@@ -64,6 +64,9 @@
                 if (data.resolved) {
                     html += ' <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:8px; background:#e0e7ff; color:#4338ca; font-size:10px; vertical-align:1px;">已关联上文</span>';
                 }
+                if (data.model) {
+                    html += ' <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:8px; background:#ecfdf5; color:#047857; font-size:10px; vertical-align:1px;">模型：' + esc(data.model) + '</span>';
+                }
                 bubble('bot', html);
                 session.push({ role: 'user', content: question });
                 session.push({ role: 'assistant', content: data.answer || '' });
@@ -78,6 +81,7 @@
         var botRow = bubble('bot', '<span style="opacity:.7;">思考中…</span>');
         var answer = '';
         var extra = '';
+        var doneModel = '';
         var finished = false;
         var reader = null;
         var buffer = '';
@@ -87,7 +91,10 @@
             if (!botRow) {
                 return;
             }
-            botRow.innerHTML = (esc(answer || '思考中…')) + extra;
+            var modelTag = doneModel
+                ? ' <span style="display:inline-block; margin-left:4px; padding:1px 6px; border-radius:8px; background:#ecfdf5; color:#047857; font-size:10px; vertical-align:1px;">模型：' + esc(doneModel) + '</span>'
+                : '';
+            botRow.innerHTML = (esc(answer || '思考中…')) + extra + modelTag;
             var box = el('cdMessages');
             if (box) {
                 box.scrollTop = box.scrollHeight;
@@ -112,6 +119,7 @@
                 if (!answer && evt.full) {
                     answer = evt.full;
                 }
+                doneModel = evt.model || '';
                 paint();
             } else if (evt.type === 'final') {
                 var data = evt.data || {};

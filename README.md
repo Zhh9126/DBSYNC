@@ -1272,3 +1272,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **场景模型探针与展示 `/llm-config`**：`probeStream` 使用智能诊断场景模型（`chatModel`，空回退主模型）并返回 `model`；配置页“当前状态”新增“生效模型”行展示主 / 智能诊断 / 语句生成模型值。
 - **导出任务批量重试 `/audit-log/export-task-retry-all`**：所有 FAILED 任务一次重置 PENDING 并按顺序重跑（SUCCESS/RUNNING/PENDING 不受影响，只读角色 403，返回 `{retried}`）；审计页新增“重试全部失败”按钮。
 - 测试 4 例全绿（与回归共 29 例）；部署后验证探针模型与批量重试。
+
+
+---
+
+## 84. Wave68：LLM 回答回显场景模型、数据追踪跳转预填工单关键词（2026-12-28，对标 NineData）
+
+- **LLM 回答回显模型**：`/chat-dba/ask` 与流式 `done` 事件、`/text2-sql/generate` 的 LLM 路径结果新增 `model` 字段（实际使用的场景模型，规则路径不含）；智能诊断页回答末尾显示“模型：xxx”徽标。
+- **数据追踪跳转联动预填 `/data-tracking`**：点击作业/回滚对象跳转 `/sql-ticket` 后自动填入 `#ticketKeyword` 并调用 `sqlTicketLoad()` 查询，一键定位对应工单。
+- 测试 3 例全绿（与回归共 20 例）；部署后验证回显字段与页面脚本联动。

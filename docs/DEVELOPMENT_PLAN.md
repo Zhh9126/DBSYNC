@@ -583,3 +583,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 审计导出任务批量重试：AuditExportTaskService.retryAllFailed(canOperate)（只读 SecurityException；全部 FAILED 重置 PENDING 并清除执行痕迹、记录 retriedAt 后按顺序提交单线程执行器，返回重试数量；SUCCESS/RUNNING/PENDING 不受影响）；AuditLogController 新增 POST /audit-log/export-task-retry-all 返回 {retried}；审计页任务面板新增“重试全部失败”按钮。
 - 测试 4 例全绿（探针 3 + 批量重试 1，含只读与无失败分支），LLM/审计回归 25 例全绿（共 29 例）；部署后 /llm-config/test-stream 返回含 model、/audit-log/export-task-retry-all 构造 FAILED 任务后 retried=1 并重跑 SUCCESS、页面含重试全部失败与生效模型。
 - 下一步（Wave68）：系统配置项在线查看、数据追踪对象精确过滤联动、审计导出任务失败重试的进度追踪、LLM 场景模型在响应中回显 engine/model。
+
+
+## 47. Wave68 交付（2026-12-28 15:20，对标 NineData）：LLM 回答回显模型、数据追踪跳转预填工单关键词
+
+- LLM 回答回显场景模型：ChatDbaService.ask 的 LLM 路径结果新增 model（= chatModel()，规则路径不含）；Text2SqlService.generate 的 LLM 路径结果新增 model（= text2SqlModel()）；ChatDbaController /chat-dba/ask-stream 的 done 事件新增 model；智能诊断页非流式与流式回答末尾显示“模型：xxx”绿色徽标。
+- 数据追踪对象跳转联动预填：链接通过 data-ref 传递对象号；dtJump('SQL_TICKET', ref) 经 doLoader 加载 /sql-ticket 后轮询等待 #ticketKeyword（约 2 秒），自动填入对象号并调用 window.sqlTicketLoad() 触发查询（回退派发 Enter 键），从数据追踪一键定位对应 SQL 工单。
+- 测试 3 例全绿（ChatDBA 回显 chatModel、Text2SQL 回显 text2SqlModel、规则路径无 model），LLM/智能诊断回归 17 例全绿（共 20 例）；部署后 /chat-dba/ask 规则路径无 model、页面脚本含模型徽标与 sqlTicketLoad 联动、启动无 ERROR。
+- 下一步（Wave69）：系统配置项在线查看、数据追踪对 ETL 管道的精确预填（定位到管道并展示运行历史）、导出任务进度轮询、LLM 用量统计（调用次数/延迟）。

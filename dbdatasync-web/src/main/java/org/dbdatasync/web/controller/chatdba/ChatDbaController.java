@@ -94,6 +94,8 @@ public class ChatDbaController extends BaseController {
                     JSONObject done = new JSONObject();
                     done.put("type", "done");
                     done.put("engine", "llm");
+                    // Wave68：done 事件回显本次流式回答使用的场景模型
+                    done.put("model", llmGateway != null ? llmGateway.chatModel() : "");
                     done.put("full", full.toString());
                     writeEvent(writer, done.toJSONString());
                     writeEvent(writer, "[DONE]");

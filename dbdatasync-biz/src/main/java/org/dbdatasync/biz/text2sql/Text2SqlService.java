@@ -71,6 +71,8 @@ public class Text2SqlService {
                 JSONObject result = new JSONObject();
                 result.put("engine", "llm");
                 result.put("sql", llmGateway.chat(LLM_SYSTEM_PROMPT, text, llmGateway.text2SqlModel()));
+                // Wave68：回显本次生成使用的场景模型（text2SqlModel，空回退主模型）
+                result.put("model", llmGateway.text2SqlModel());
                 result.put("notes", new JSONArray());
                 result.put("confidence", 0.8);
                 return result;

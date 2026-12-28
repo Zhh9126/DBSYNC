@@ -49,14 +49,16 @@
             var badge = SOURCE_BADGE[key] || 'badge-outline';
             var label = SOURCE_LABEL[key] || (it.source || '-');
             var ref = it.ref || '';
-            // Wave64-A：对象关联跳转（工单/回滚 → SQL 工单页；ETL → ETL 管道页）
+            // Wave64-A / Wave68：对象关联跳转（工单/回滚 → SQL 工单页并预填关键词查询；ETL → ETL 管道页）
             var refHtml = esc(ref || '-');
             if (ref && (key === 'TICKET' || key === 'ROLLBACK')) {
-                refHtml = '<a href="javascript:void(0)" onclick="window.dtJump(\'SQL_TICKET\')" '
-                    + 'style="color:#2563eb;text-decoration:underline;" title="跳转到 SQL 工单列表（对象：'
+                refHtml = '<a href="javascript:void(0)" data-ref="' + esc(ref) + '" '
+                    + 'onclick="window.dtJump(\'SQL_TICKET\', this.getAttribute(\'data-ref\'))" '
+                    + 'style="color:#2563eb;text-decoration:underline;" title="跳转到 SQL 工单并预填关键词（对象：'
                     + esc(ref) + '）">' + esc(ref) + '</a>';
             } else if (ref && key === 'ETL') {
-                refHtml = '<a href="javascript:void(0)" onclick="window.dtJump(\'ETL_PIPELINE\')" '
+                refHtml = '<a href="javascript:void(0)" data-ref="' + esc(ref) + '" '
+                    + 'onclick="window.dtJump(\'ETL_PIPELINE\', this.getAttribute(\'data-ref\'))" '
                     + 'style="color:#2563eb;text-decoration:underline;" title="跳转到 ETL 管道列表（管道/运行：'
                     + esc(ref) + '）">' + esc(ref) + '</a>';
             }
@@ -73,18 +75,45 @@
         body.innerHTML = html;
     }
 
-    /* Wave64-A：事件对象关联跳转（工单/回滚 → SQL 工单页；ETL → ETL 管道页） */
-    window.dtJump = function (type) {
+    /* Wave64-A / Wave68：事件对象关联跳转（工单/回滚 → SQL 工单页并预填关键词查询；ETL → ETL 管道页） */
+    window.dtJump = function (type, ref) {
         var url = type === 'ETL_PIPELINE' ? '/etl-pipeline' : '/sql-ticket';
+        var keyword = type === 'ETL_PIPELINE' ? '' : String(ref == null ? '' : ref);
         try {
             if (typeof doLoader === 'function') {
                 doLoader(url);
             } else {
                 window.location.href = url;
+                return;
             }
         } catch (e) {
             window.location.href = url;
+            return;
         }
+        if (!keyword) {
+            return;
+        }
+        // Wave68：等待 SQL 工单页片段加载完成，把对象号填入关键词搜索框并触发查询（最多约 2 秒）
+        var tries = 0;
+        var timer = setInterval(function () {
+            tries++;
+            var input = document.getElementById('ticketKeyword');
+            if (input) {
+                clearInterval(timer);
+                input.value = keyword;
+                if (typeof window.sqlTicketLoad === 'function') {
+                    window.sqlTicketLoad();
+                } else {
+                    try {
+                        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true }));
+                    } catch (e) {
+                        // 忽略
+                    }
+                }
+            } else if (tries >= 40) {
+                clearInterval(timer);
+            }
+        }, 50);
     };
 
     window.dtQuery = function () {

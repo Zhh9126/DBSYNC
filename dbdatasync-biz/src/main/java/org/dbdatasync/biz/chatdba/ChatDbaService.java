@@ -91,6 +91,8 @@ public class ChatDbaService {
                 out.put("intent", "LLM");
                 out.put("answer", llmGateway.chat(LLM_SYSTEM_PROMPT, llmUserPrompt(resolvedQuestion, recent),
                         llmGateway.chatModel()));
+                // Wave68：回显本次 LLM 回答使用的场景模型（chatModel，空回退主模型）
+                out.put("model", llmGateway.chatModel());
                 out.put("data", null);
                 out.put("answered", true);
                 return out;
