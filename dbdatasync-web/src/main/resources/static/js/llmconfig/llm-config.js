@@ -104,6 +104,40 @@
         });
     };
 
+    /* Wave65：流式能力探针（验证网关是否支持 stream=true SSE 流式返回） */
+    window.lcTestStream = function () {
+        var badge = el('lcStreamBadge');
+        badge.style.display = 'inline-block';
+        badge.className = 'badge badge-outline';
+        badge.textContent = '流式测试中…';
+        badge.title = '';
+        doPoster('/llm-config/test-stream', {}, function (res) {
+            if (res && res.success) {
+                var data = res.data || {};
+                if (data.ok) {
+                    badge.className = 'badge badge-success';
+                    badge.textContent = '流式可用 ' + (data.deltas != null ? data.deltas : 0) + ' 段'
+                        + (data.latencyMillis != null ? ' · ' + data.latencyMillis + ' ms' : '');
+                    badge.title = '样例：' + String(data.sample || '');
+                } else {
+                    badge.className = 'badge badge-error';
+                    badge.textContent = '流式不可用';
+                    badge.title = String(data.error || '未知错误');
+                    if (typeof bootGrowl === 'function') {
+                        bootGrowl('流式不可用：' + String(data.error || '未知错误').substring(0, 120), 'danger');
+                    }
+                }
+            } else {
+                badge.className = 'badge badge-error';
+                badge.textContent = '流式测试失败';
+                badge.title = (res && res.message) || '';
+                if (typeof bootGrowl === 'function') {
+                    bootGrowl((res && res.message) || '流式测试请求失败', 'danger');
+                }
+            }
+        });
+    };
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', window.lcLoad);
     } else {

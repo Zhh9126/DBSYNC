@@ -67,6 +67,11 @@
                         <i class="fa fa-plug" aria-hidden="true"></i> 测试连接
                     </button>
                     <span id="lcTestBadge" class="badge badge-outline" style="display:none;"></span>
+                    <button type="button" class="btn btn-default" onclick="window.lcTestStream()"
+                            title="发起一次短流式调用，验证网关是否支持 stream=true（SSE）">
+                        <i class="fa fa-bolt" aria-hidden="true"></i> 测试流式
+                    </button>
+                    <span id="lcStreamBadge" class="badge badge-outline" style="display:none;"></span>
                 </div>
             </div>
         </section>

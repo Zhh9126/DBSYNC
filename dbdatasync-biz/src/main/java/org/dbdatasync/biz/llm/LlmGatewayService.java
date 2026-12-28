@@ -180,6 +180,54 @@ public class LlmGatewayService {
         }
     }
 
+    /** Wave65：流式探针默认总时长上限（毫秒）。 */
+    public static final long STREAM_PROBE_MAX_DURATION_MILLIS = 5000L;
+
+    /**
+     * 流式能力探针（Wave65）：用当前生效配置发起一次短流式调用（system/user 固定测试提示词），
+     * 验证网关是否支持 SSE stream=true 返回。不抛异常，返回
+     * {ok, deltas, chars, sample(≤200 字), latencyMillis, error}：ok 仅当至少收到 1 段增量内容。
+     */
+    public JSONObject probeStream() {
+        return probeStream(STREAM_PROBE_MAX_DURATION_MILLIS);
+    }
+
+    /** 带总时长上限的流式探针（maxDurationMillis ≤0 用默认 5000ms）。 */
+    public JSONObject probeStream(long maxDurationMillis) {
+        JSONObject out = new JSONObject();
+        long start = System.currentTimeMillis();
+        final int[] deltas = {0};
+        final int[] chars = {0};
+        final StringBuilder sample = new StringBuilder();
+        try {
+            long limit = maxDurationMillis <= 0 ? STREAM_PROBE_MAX_DURATION_MILLIS : maxDurationMillis;
+            chatStream("你是连通性测试助手，请用非常简短的文字回答。", "请回复 OK", delta -> {
+                deltas[0]++;
+                chars[0] += delta.length();
+                if (sample.length() < 200) {
+                    int remain = 200 - sample.length();
+                    sample.append(delta.length() > remain ? delta.substring(0, remain) : delta);
+                }
+            }, limit);
+            out.put("ok", deltas[0] > 0);
+            out.put("error", deltas[0] > 0 ? "" : "流式响应未收到任何增量内容（网关可能不支持 stream=true）");
+        } catch (Exception e) {
+            out.put("ok", false);
+            out.put("error", brief(e));
+        } finally {
+            out.put("deltas", deltas[0]);
+            out.put("chars", chars[0]);
+            out.put("sample", sample.toString());
+            out.put("latencyMillis", System.currentTimeMillis() - start);
+        }
+        return out;
+    }
+
+    private static String brief(Exception e) {
+        String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        return msg.length() > 200 ? msg.substring(0, 200) : msg;
+    }
+
     /** 流式请求体：复用 buildBody（system+user+temperature=0.2）并追加 stream=true。 */
     private String buildStreamBody(String model, String systemPrompt, String userPrompt) {
         JSONObject body = JSON.parseObject(buildBody(model, systemPrompt, userPrompt));

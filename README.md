@@ -1244,4 +1244,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - **数据追踪事件关联跳转 `/data-tracking`**：时间线“对象 / 引用”列按来源渲染为链接——SQL 工单 / 回滚执行跳 `/sql-ticket`，ETL 运行跳 `/etl-pipeline`（doLoader 加载，兜底 location.href）。
 - **会话与安全策略只读摘要 `/sso-config/session-policy`（只读白名单）**：返回会话超时（秒/原始值，支持裸秒/ms/s/m/h/d 后缀，非法回退 1800）、最大并发会话（1）、会话固定防护（migrateSession）、CSRF、严格模式、单点登录与自动开通状态；SSO 配置页新增“会话与安全策略”只读卡片。
+
+
+---
+
+## 81. Wave65：LLM 流式能力探针、流式客户端断开取消（2026-12-28，对标 NineData）
+
+- **LLM 流式探针 `/llm-config/test-stream`**：`LlmGatewayService.probeStream` 发起短 SSE 流式调用并收集 deltas/chars/sample（ok 仅当至少 1 段增量；401/超时/空流/未启用返回 ok=false + error）；LLM 配置页新增“测试流式”按钮与徽标。
+- **流式客户端断开取消**：`/chat-dba/ask-stream` 每次写出增量后检查 `PrintWriter.checkError()`，断开即抛异常中断上游 `chatStream` 读取并断开连接。
+- 测试 6 例全绿（与回归共 27 例）；部署后验证探针接口（未启用 ok=false、mock SSE 启用后 ok=true）。
 - 测试 3 例全绿（与回归共 36 例）；部署后验证策略接口与页面卡片。

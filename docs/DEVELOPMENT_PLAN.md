@@ -558,3 +558,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 会话与安全策略只读摘要：新增 SessionPolicyService（session.timeout 解析支持裸秒/ms/s/m/h/d、非法回退 1800；sessionFixation=migrateSession、csrfEnabled=true、SSO enabled/provider/autoProvision/defaultRole）；SsoConfigController 新增 POST /sso-config/session-policy（合并 WebSecurityPolicy.isStrict() 与 WebAppConfig.MAXIMUM_SESSIONS=1，加入 RBAC 只读白名单；WebAppConfig.MAXIMUM_SESSIONS 改 public）；SSO 配置页新增“会话与安全策略”只读卡片。
 - 测试 3 例全绿（默认值、超时格式解析、SSO 状态反映），SSO 回归 33 例全绿（共 36 例）；部署后 /sso-config/session-policy 200 验证各字段、页面含策略卡片与数据追踪跳转链接。
 - 下一步（Wave65）：LLM 流式取消、系统配置项在线查看、数据追踪对象精确过滤联动（跳转携带筛选）、会话超时/并发策略可视化趋势。
+
+
+## 44. Wave65 交付（2026-12-28 12:50，对标 NineData）：LLM 流式能力探针、流式客户端断开取消
+
+- LLM 流式能力探针：LlmGatewayService 新增 STREAM_PROBE_MAX_DURATION_MILLIS=5000 与 probeStream()/probeStream(maxDurationMillis)（固定测试提示词发起短 SSE 调用，收集 deltas/chars/sample≤200 字，ok 仅当至少 1 段增量；HTTP 401/超时/空流/未启用 ok=false + error，不抛异常）；LlmConfigController 新增 POST /llm-config/test-stream；LLM 配置页新增“测试流式”按钮与独立徽标。
+- 流式客户端断开取消：ChatDbaController /chat-dba/ask-stream 每次写出增量后检查 PrintWriter.checkError()，断开即抛 IllegalStateException「客户端已断开」中断上游 chatStream 读取（LlmGatewayService finally 断开连接）。
+- 测试 6 例全绿（探针正常/401/空流/超时/未启用 + onDelta 抛异常中断读取），LLM 回归 21 例全绿（共 27 例）；部署后实测 /llm-config/test-stream 未启用 ok=false，本地 SSE mock 启用后 ok=true deltas=4，页面含测试流式按钮。
+- 下一步（Wave66）：系统配置项在线查看、数据追踪对象精确过滤联动、LLM 多模型场景路由、审计导出任务失败重试队列。

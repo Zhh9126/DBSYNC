@@ -86,6 +86,10 @@ public class ChatDbaController extends BaseController {
                     chatDbaService.askStream(question, history, delta -> {
                         full.append(delta);
                         writeEvent(writer, deltaEvent(delta));
+                        if (writer.checkError()) {
+                            // Wave65：客户端已断开 → 抛异常中断上游流式读取（网关会断开连接停止消费）
+                            throw new IllegalStateException("客户端已断开");
+                        }
                     });
                     JSONObject done = new JSONObject();
                     done.put("type", "done");

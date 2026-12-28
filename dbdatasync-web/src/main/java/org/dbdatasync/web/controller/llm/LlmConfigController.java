@@ -73,6 +73,15 @@ public class LlmConfigController extends BaseController {
         });
     }
 
+    /**
+     * 流式能力探针（Wave65）：按当前生效配置发起短 SSE 流式调用，
+     * 返回 {ok, deltas, chars, sample, latencyMillis, error}（不抛异常）。
+     */
+    @PostMapping("/test-stream") @ResponseBody
+    public RestResult testStream() {
+        return run(() -> llmGatewayService.probeStream());
+    }
+
     private String brief(Exception e) {
         String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         return msg.length() > MAX_ERROR ? msg.substring(0, MAX_ERROR) : msg;
