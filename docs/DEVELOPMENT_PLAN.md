@@ -566,3 +566,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 流式客户端断开取消：ChatDbaController /chat-dba/ask-stream 每次写出增量后检查 PrintWriter.checkError()，断开即抛 IllegalStateException「客户端已断开」中断上游 chatStream 读取（LlmGatewayService finally 断开连接）。
 - 测试 6 例全绿（探针正常/401/空流/超时/未启用 + onDelta 抛异常中断读取），LLM 回归 21 例全绿（共 27 例）；部署后实测 /llm-config/test-stream 未启用 ok=false，本地 SSE mock 启用后 ok=true deltas=4，页面含测试流式按钮。
 - 下一步（Wave66）：系统配置项在线查看、数据追踪对象精确过滤联动、LLM 多模型场景路由、审计导出任务失败重试队列。
+
+
+## 45. Wave66 交付（2026-12-28 13:40，对标 NineData）：LLM 多模型场景路由
+
+- LlmConfigService 新增 chatModel（智能诊断/流式场景模型）与 text2SqlModel（语句生成场景模型）配置（≤100 字符超长报错，留空回退主模型；get/merged/mask 回显）。
+- LlmGatewayService 新增 chatModel()/text2SqlModel()（空回退主 model）、chat(system,user,modelOverride)、chatStream(system,user,onDelta,maxDurationMillis,modelOverride)：覆盖为空或等于主模型时委托既有两参/四参版本（保持子类覆盖兼容），否则以覆盖模型发起调用。
+- ChatDbaService（ask 与 askStream）改用 chatModel，Text2SqlService 改用 text2SqlModel；LLM 配置页新增“智能诊断模型（chatModel）”“语句生成模型（text2SqlModel）”输入框。
+- 测试 3 例全绿（场景模型保存/回显/超长校验、gateway 路由与回退、流式场景模型与默认主模型），LLM 等回归 26 例全绿（共 29 例）；部署后 /llm-config/save（chatModel=chat-x text2SqlModel=sql-y）回显正确并恢复清空。
+- 下一步（Wave67）：系统配置项在线查看、数据追踪对象精确过滤联动、审计导出任务失败重试队列、场景模型在流式探针/当前状态展示。

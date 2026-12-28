@@ -37,6 +37,22 @@
                         </div>
                     </div>
                     <div class="form-item">
+                        <label class="form-label">智能诊断模型（chatModel）<i class="fa fa-question-circle"
+                            title="可选：智能诊断 / 流式问答场景使用的模型；留空使用主模型"></i></label>
+                        <div class="form-control-area">
+                            <input type="text" id="lcChatModel" class="form-control" maxlength="100"
+                                   placeholder="留空使用主模型（智能诊断 / 流式）"/>
+                        </div>
+                    </div>
+                    <div class="form-item">
+                        <label class="form-label">语句生成模型（text2SqlModel）<i class="fa fa-question-circle"
+                            title="可选：语句生成场景使用的模型；留空使用主模型"></i></label>
+                        <div class="form-control-area">
+                            <input type="text" id="lcText2SqlModel" class="form-control" maxlength="100"
+                                   placeholder="留空使用主模型（语句生成）"/>
+                        </div>
+                    </div>
+                    <div class="form-item">
                         <label class="form-label">API 地址<i class="fa fa-question-circle"
                                                            title="OpenAI 兼容 chat/completions 完整地址，如 https://host/v1/chat/completions"></i></label>
                         <div class="form-control-area">

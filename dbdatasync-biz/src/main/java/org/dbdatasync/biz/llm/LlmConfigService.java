@@ -68,12 +68,17 @@ public class LlmConfigService {
         String apiUrl = bounded(safe.get("apiUrl"), MAX_API_URL, "API 地址");
         String apiKey = bounded(safe.get("apiKey"), MAX_API_KEY, "密钥");
         String model = bounded(safe.get("model"), MAX_MODEL, "模型名称");
+        // Wave66：场景模型路由（留空回退主模型）
+        String chatModel = bounded(safe.get("chatModel"), MAX_MODEL, "智能诊断模型");
+        String text2SqlModel = bounded(safe.get("text2SqlModel"), MAX_MODEL, "语句生成模型");
         int timeoutMillis = parseTimeout(safe.get("timeoutMillis"));
         JSONObject cfg = new JSONObject();
         cfg.put("enabled", enabled);
         cfg.put("apiUrl", apiUrl);
         cfg.put("apiKey", apiKey);
         cfg.put("model", model);
+        cfg.put("chatModel", chatModel);
+        cfg.put("text2SqlModel", text2SqlModel);
         cfg.put("timeoutMillis", timeoutMillis);
         cfg.put("updatedAt", TIME.format(new Date()));
         synchronized (lock) {
@@ -98,6 +103,8 @@ public class LlmConfigService {
             putIfNotBlank(out, "apiUrl", cfg.getString("apiUrl"));
             putIfNotBlank(out, "apiKey", cfg.getString("apiKey"));
             putIfNotBlank(out, "model", cfg.getString("model"));
+            putIfNotBlank(out, "chatModel", cfg.getString("chatModel"));
+            putIfNotBlank(out, "text2SqlModel", cfg.getString("text2SqlModel"));
             int timeout = cfg.getIntValue("timeoutMillis");
             if (timeout > 0) {
                 out.put("timeoutMillis", timeout);
@@ -150,6 +157,8 @@ public class LlmConfigService {
         cfg.put("apiUrl", "");
         cfg.put("apiKey", "");
         cfg.put("model", "");
+        cfg.put("chatModel", "");
+        cfg.put("text2SqlModel", "");
         cfg.put("timeoutMillis", DEFAULT_TIMEOUT_MILLIS);
         cfg.put("updatedAt", "");
         return cfg;
@@ -161,6 +170,8 @@ public class LlmConfigService {
         out.put("apiUrl", str(cfg.getString("apiUrl")));
         out.put("apiKey", maskKey(cfg.getString("apiKey")));
         out.put("model", str(cfg.getString("model")));
+        out.put("chatModel", str(cfg.getString("chatModel")));
+        out.put("text2SqlModel", str(cfg.getString("text2SqlModel")));
         int timeout = cfg.getIntValue("timeoutMillis");
         out.put("timeoutMillis", timeout > 0 ? timeout : DEFAULT_TIMEOUT_MILLIS);
         out.put("updatedAt", str(cfg.getString("updatedAt")));

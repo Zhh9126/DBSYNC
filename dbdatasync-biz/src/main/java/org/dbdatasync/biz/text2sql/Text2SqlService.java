@@ -70,7 +70,7 @@ public class Text2SqlService {
             try {
                 JSONObject result = new JSONObject();
                 result.put("engine", "llm");
-                result.put("sql", llmGateway.chat(LLM_SYSTEM_PROMPT, text));
+                result.put("sql", llmGateway.chat(LLM_SYSTEM_PROMPT, text, llmGateway.text2SqlModel()));
                 result.put("notes", new JSONArray());
                 result.put("confidence", 0.8);
                 return result;

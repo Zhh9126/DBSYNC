@@ -89,7 +89,8 @@ public class ChatDbaService {
             try {
                 out.put("engine", "llm");
                 out.put("intent", "LLM");
-                out.put("answer", llmGateway.chat(LLM_SYSTEM_PROMPT, llmUserPrompt(resolvedQuestion, recent)));
+                out.put("answer", llmGateway.chat(LLM_SYSTEM_PROMPT, llmUserPrompt(resolvedQuestion, recent),
+                        llmGateway.chatModel()));
                 out.put("data", null);
                 out.put("answered", true);
                 return out;
@@ -121,7 +122,8 @@ public class ChatDbaService {
         }
         List<Map<String, String>> recent = recentHistory(history);
         String resolvedQuestion = resolveQuestion(question, recent);
-        llmGateway.chatStream(LLM_SYSTEM_PROMPT, llmUserPrompt(resolvedQuestion, recent), onDelta);
+        llmGateway.chatStream(LLM_SYSTEM_PROMPT, llmUserPrompt(resolvedQuestion, recent), onDelta,
+                LlmGatewayService.STREAM_MAX_DURATION_MILLIS, llmGateway.chatModel());
     }
 
     /** history 裁剪：null/空安全，超过 12 条只保留最近 12 条（6 轮）。 */

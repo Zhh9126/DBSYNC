@@ -74,6 +74,18 @@ public class LlmGatewayService {
         return cfg.enabled && notBlank(cfg.apiUrl) && notBlank(cfg.apiKey) && notBlank(cfg.model);
     }
 
+    /** Wave66：智能诊断（含流式）场景生效模型（chatModel 为空回退主 model）。 */
+    public String chatModel() {
+        Effective cfg = current();
+        return notBlank(cfg.chatModel) ? cfg.chatModel : cfg.model;
+    }
+
+    /** Wave66：语句生成场景生效模型（text2SqlModel 为空回退主 model）。 */
+    public String text2SqlModel() {
+        Effective cfg = current();
+        return notBlank(cfg.text2SqlModel) ? cfg.text2SqlModel : cfg.model;
+    }
+
     /**
      * 单轮问答：system + user 双消息、temperature=0.2，返回 choices[0].message.content。
      * 未启用或未配置抛 IllegalStateException；网络异常直接外抛由调用方降级。
@@ -81,9 +93,32 @@ public class LlmGatewayService {
      */
     public String chat(String systemPrompt, String userPrompt) throws IOException {
         Effective cfg = current();
+        requireConfigured(cfg);
+        return doChat(cfg, cfg.model, systemPrompt, userPrompt);
+    }
+
+    /**
+     * Wave66：带场景模型覆盖的单轮问答。modelOverride 为空或与主模型一致时委托两参版本
+     * （保证子类覆盖/统一校验路径）；仅当场景模型与主模型不同时才以覆盖模型发起调用。
+     */
+    public String chat(String systemPrompt, String userPrompt, String modelOverride) throws IOException {
+        Effective cfg = current();
+        String override = notBlank(modelOverride) ? modelOverride.trim() : "";
+        if (override.isEmpty() || override.equals(cfg.model)) {
+            return chat(systemPrompt, userPrompt);
+        }
+        requireConfigured(cfg);
+        return doChat(cfg, override, systemPrompt, userPrompt);
+    }
+
+    private static void requireConfigured(Effective cfg) {
         if (!cfg.enabled || !notBlank(cfg.apiUrl) || !notBlank(cfg.apiKey) || !notBlank(cfg.model)) {
             throw new IllegalStateException("LLM 未启用或未配置");
         }
+    }
+
+    private String doChat(Effective cfg, String useModel, String systemPrompt, String userPrompt)
+            throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(cfg.apiUrl).openConnection();
         try {
             conn.setRequestMethod("POST");
@@ -92,7 +127,7 @@ public class LlmGatewayService {
             conn.setDoOutput(true);
             conn.setRequestProperty("Authorization", "Bearer " + cfg.apiKey);
             conn.setRequestProperty("Content-Type", "application/json");
-            byte[] payload = buildBody(cfg.model, systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
+            byte[] payload = buildBody(useModel, systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
             conn.setFixedLengthStreamingMode(payload.length);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(payload);
@@ -130,9 +165,28 @@ public class LlmGatewayService {
     public void chatStream(String systemPrompt, String userPrompt, Consumer<String> onDelta,
                            long maxDurationMillis) throws IOException {
         Effective cfg = current();
-        if (!cfg.enabled || !notBlank(cfg.apiUrl) || !notBlank(cfg.apiKey) || !notBlank(cfg.model)) {
-            throw new IllegalStateException("LLM 未启用或未配置");
+        requireConfigured(cfg);
+        doChatStream(cfg, cfg.model, systemPrompt, userPrompt, onDelta, maxDurationMillis);
+    }
+
+    /**
+     * Wave66：带场景模型覆盖与总时长上限的流式问答。modelOverride 为空或与主模型一致时委托四参版本
+     * （保证子类覆盖/统一校验路径）；仅当场景模型不同时以覆盖模型发起流式调用。
+     */
+    public void chatStream(String systemPrompt, String userPrompt, Consumer<String> onDelta,
+                           long maxDurationMillis, String modelOverride) throws IOException {
+        Effective cfg = current();
+        String override = notBlank(modelOverride) ? modelOverride.trim() : "";
+        if (override.isEmpty() || override.equals(cfg.model)) {
+            chatStream(systemPrompt, userPrompt, onDelta, maxDurationMillis);
+            return;
         }
+        requireConfigured(cfg);
+        doChatStream(cfg, override, systemPrompt, userPrompt, onDelta, maxDurationMillis);
+    }
+
+    private void doChatStream(Effective cfg, String useModel, String systemPrompt, String userPrompt,
+                              Consumer<String> onDelta, long maxDurationMillis) throws IOException {
         long startAt = System.currentTimeMillis();
         HttpURLConnection conn = (HttpURLConnection) new URL(cfg.apiUrl).openConnection();
         try {
@@ -143,7 +197,7 @@ public class LlmGatewayService {
             conn.setRequestProperty("Authorization", "Bearer " + cfg.apiKey);
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setRequestProperty("Accept", "text/event-stream");
-            byte[] payload = buildStreamBody(cfg.model, systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
+            byte[] payload = buildStreamBody(useModel, systemPrompt, userPrompt).getBytes(StandardCharsets.UTF_8);
             conn.setFixedLengthStreamingMode(payload.length);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(payload);
@@ -255,14 +309,16 @@ public class LlmGatewayService {
     private Effective current() {
         JSONObject dyn = llmConfigService == null ? null : llmConfigService.merged();
         if (dyn == null || dyn.isEmpty()) {
-            return new Effective(enabled, apiUrl, apiKey, model, timeoutMillis);
+            return new Effective(enabled, apiUrl, apiKey, model, timeoutMillis, "", "");
         }
         return new Effective(
                 dyn.containsKey("enabled") ? dyn.getBooleanValue("enabled") : enabled,
                 pick(dyn, "apiUrl", apiUrl),
                 pick(dyn, "apiKey", apiKey),
                 pick(dyn, "model", model),
-                dyn.containsKey("timeoutMillis") ? dyn.getIntValue("timeoutMillis") : timeoutMillis);
+                dyn.containsKey("timeoutMillis") ? dyn.getIntValue("timeoutMillis") : timeoutMillis,
+                pick(dyn, "chatModel", ""),
+                pick(dyn, "text2SqlModel", ""));
     }
 
     private static String pick(JSONObject dyn, String key, String fallback) {
@@ -335,13 +391,19 @@ public class LlmGatewayService {
         final String apiKey;
         final String model;
         final int timeoutMillis;
+        /** Wave66：场景模型（为空表示回退主 model）。 */
+        final String chatModel;
+        final String text2SqlModel;
 
-        Effective(boolean enabled, String apiUrl, String apiKey, String model, int timeoutMillis) {
+        Effective(boolean enabled, String apiUrl, String apiKey, String model, int timeoutMillis,
+                  String chatModel, String text2SqlModel) {
             this.enabled = enabled;
             this.apiUrl = apiUrl;
             this.apiKey = apiKey;
             this.model = model;
             this.timeoutMillis = timeoutMillis;
+            this.chatModel = chatModel == null ? "" : chatModel;
+            this.text2SqlModel = text2SqlModel == null ? "" : text2SqlModel;
         }
     }
 }

@@ -19,6 +19,8 @@
         el('lcEnabled').checked = data.enabled === true;
         el('lcApiUrl').value = data.apiUrl || '';
         el('lcModel').value = data.model || '';
+        el('lcChatModel').value = data.chatModel || '';
+        el('lcText2SqlModel').value = data.text2SqlModel || '';
         el('lcTimeout').value = data.timeoutMillis || 15000;
         var key = el('lcApiKey');
         key.value = '';
@@ -56,6 +58,8 @@
             apiUrl: el('lcApiUrl').value.trim(),
             apiKey: apiKey.trim(),
             model: el('lcModel').value.trim(),
+            chatModel: el('lcChatModel').value.trim(),
+            text2SqlModel: el('lcText2SqlModel').value.trim(),
             timeoutMillis: el('lcTimeout').value
         };
         doPoster('/llm-config/save', params, function (res) {

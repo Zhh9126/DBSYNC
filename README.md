@@ -1254,3 +1254,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **流式客户端断开取消**：`/chat-dba/ask-stream` 每次写出增量后检查 `PrintWriter.checkError()`，断开即抛异常中断上游 `chatStream` 读取并断开连接。
 - 测试 6 例全绿（与回归共 27 例）；部署后验证探针接口（未启用 ok=false、mock SSE 启用后 ok=true）。
 - 测试 3 例全绿（与回归共 36 例）；部署后验证策略接口与页面卡片。
+
+
+---
+
+## 82. Wave66：LLM 多模型场景路由（chatModel / text2SqlModel）（2026-12-28，对标 NineData）
+
+- **场景模型配置 `/llm-config`**：新增 `chatModel`（智能诊断 / 流式）与 `text2SqlModel`（语句生成），留空回退主模型，长度 ≤100 校验；配置页新增对应输入框。
+- **网关路由**：`LlmGatewayService` 新增 `chatModel()` / `text2SqlModel()` 与带 `modelOverride` 的 `chat` / `chatStream` 重载（空或等于主模型时委托原实现保持兼容）；`ChatDbaService` 与 `Text2SqlService` 分别使用场景模型。
+- 测试 3 例全绿（与回归共 29 例）；部署后验证配置回显与清空。
