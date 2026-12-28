@@ -1344,3 +1344,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LLM 用量按日趋势 `/llm-config/usage/trend`（只读白名单）**：`days` 1-30（默认 7），返回最近 days 天连续日期 `points`（无数据补 0），配置页用量行下方以内联 SVG 折线图展示近 7 天趋势（圆点悬停明细，重置后自动刷新）。
 - **数据追踪筛选条件记忆**：关键词 / 来源 / 最大条数写入 localStorage `dbsync_dt_filter`，重新进入页面自动回填并查询（来源白名单、条数 1-300、关键词截断 200 字）。
 - 测试 3 例全绿（与回归共 22 例）；部署后验证接口与页面标记。
+
+
+---
+
+### 热修复：ETL 管道页面脚本语法错误（2026-12-28）
+
+- 修复 `etl-pipeline.js` 中 `TYPE_META` 对象 `SQL_TICKET` 行缺少逗号导致整个脚本 `Unexpected identifier 'NOTICE'` 解析失败、/etl-pipeline 页面一直「正在加载管道…」且所有按钮无响应的问题；Playwright 实测新建管道、添加节点、自动布局与 12 个按钮处理函数均恢复正常。

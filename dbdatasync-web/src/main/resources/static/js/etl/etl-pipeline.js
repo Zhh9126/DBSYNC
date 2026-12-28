@@ -13,7 +13,7 @@
         SQL: { label: 'SQL 步骤', icon: 'fa-terminal', cls: 'sql' },
         SYNC_TASK: { label: '数据同步', icon: 'fa-exchange', cls: 'sync' },
         COMPARE_TASK: { label: '数据对比', icon: 'fa-check-circle-o', cls: 'compare' },
-        SQL_TICKET: { label: 'SQL 工单', icon: 'fa-tasks', cls: 'ticket' }
+        SQL_TICKET: { label: 'SQL 工单', icon: 'fa-tasks', cls: 'ticket' },
         NOTICE: { label: '通知', icon: 'fa-bell-o', cls: 'notice' }
     };
     var state = {

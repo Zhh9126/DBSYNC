@@ -647,3 +647,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 数据追踪筛选条件记忆：data-trace.js 在查询与导出时把关键词 / 来源 / 最大条数写入 localStorage（dbsync_dt_filter，JSON），页面加载自动回填并查询（来源白名单空 / TICKET / ROLLBACK / ETL，条数 1-300，关键词截断 200 字，异常静默忽略）。
 - 测试 3 例全绿（空趋势连续日期补 0 与起止日期、真实调用计入今天 + 历史日期命中 + 窗口外不计入 + 与 byDay 一致、days 0/31/-5 校验与 1 天 / 30 天序列升序），LLM 等回归 19 例全绿（共 22 例）；部署后实测 /llm-config/usage/trend 默认 7 点、days=3 为 3 点、days=0 与 days=31 返回 400、页面/JS 含 lcUsageTrend 与 lcLoadTrend、data-trace.js 含 dbsync_dt_filter 与 applySavedFilter、启动无 ERROR。
 - 下一步（Wave76）：审计导出任务进度刷新轮询提示、系统配置运行参数关键字过滤、LLM 用量趋势区间切换（7/14/30 天）、数据追踪快捷筛选收藏。
+
+
+## 55. 热修复（2026-12-28，不占 Wave 编号）：ETL 管道页面脚本语法错误导致整页不可交互
+
+- 现象：进入 /etl-pipeline（侧栏【数据同步 → 管道编排】）后左侧列表一直显示「正在加载管道…」，刷新 / 导出 / 导入 / 新建管道 / 添加节点 / 自动布局 / 运行管道等按钮点击均无响应。
+- 根因：etl-pipeline.js 顶部 TYPE_META 对象中，SQL_TICKET 一行末尾缺少逗号（`SQL_TICKET: {...}` 后直接跟 `NOTICE: {...}`），整个脚本解析报 `Unexpected identifier 'NOTICE'` 而完全不执行，页面停留在静态初始 HTML，所有 onclick 全局函数（etlRefresh / etlNewPipeline 等）均未定义。该问题自 c92c70f（Wave35-43 重建）引入。
+- 修复：SQL_TICKET 行尾补逗号（仅 1 个字符），src 与 target/classes 同步；Playwright 从主框架点击【管道编排】实测：列表显示「暂无管道」空态、12 个 onclick 全部有对应函数、点击“新建管道”后添加节点 / 自动布局按钮启用且画布出现“步骤 1”、点击“添加节点”节点数 1→2、控制台 0 错误。
+- 后续建议：在 CI 增加前端 JS 语法检查（如 node --check 或 esbuild/terser 预检）避免同类型错误；每次改动手写 JS 后以浏览器实测验证页面初始化。
