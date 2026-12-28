@@ -281,6 +281,21 @@ public class DatabaseSyncController extends BaseController {
         }
     }
 
+    /**
+     * Wave83：任务分片进度（只读，加入 RBAC 白名单）：每表分片总数 / 已完成分片数 / 表级状态 / 断点页码游标。
+     * 数据与迁移执行侧 FullTableProgressUtil 同源（Meta.snapshot.tableProgress）。
+     */
+    @PostMapping("/sliceProgress")
+    @ResponseBody
+    public RestResult sliceProgress(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(databaseSyncService.sliceProgress(getParams(request).get("taskId")));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     @PostMapping("/previewTables")
     @ResponseBody
     public RestResult previewTables(HttpServletRequest request) {

@@ -1420,3 +1420,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - **SQL Server 参数上限保护**：每语句最多 2100 参数（batch 行数 × 列数），超限直接报错；写通道按 2000 / 写入列数自动下调本批切分粒度（最小 1），不改任务配置值、记 INFO 日志；非 SQL Server / 列数未知不限制。
 - 测试 3 例全绿（parser 分片回归共 46 例）；H2 写路径真机回归 200 行 4 分片正确、无上限类型不触发下调。
+
+
+---
+
+## 99. Wave83：整库迁移分片进度展示（2026-12-28，迁移透明化）
+
+- **`POST /database-sync/sliceProgress`（只读白名单）**：每表 `{sliced, totalSlices, doneSlices, done, pageIndex, cursor}`——数据与迁移执行侧分片断点（`Meta.snapshot.tableProgress`）同源。
+- **任务详情页「分片进度」列**：分片表显示 `已完成/总分片数` 徽标（悬停显示断点页码与游标），串行表显示"已完成/串行"；每次查询前自动刷新。
+- 测试 4 例全绿（Wave78 回归共 6 例）；真机 300 行 4 分片任务验证接口与页面渲染（Playwright 0 JS 错误）。

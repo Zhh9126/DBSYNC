@@ -31,10 +31,12 @@ import org.dbdatasync.parser.model.Connector;
 import org.dbdatasync.parser.model.FieldMapping;
 import org.dbdatasync.parser.model.Mapping;
 import org.dbdatasync.parser.model.Meta;
+import org.dbdatasync.parser.model.TableSyncProgress;
 import org.dbdatasync.parser.model.TableGroup;
 import org.dbdatasync.parser.util.ConnectorInstanceUtil;
 import org.dbdatasync.parser.util.ConnectorServiceContextUtil;
 import org.dbdatasync.parser.util.DatabaseSyncMappingUtil;
+import org.dbdatasync.parser.util.FullTableProgressUtil;
 import org.dbdatasync.sdk.connector.ConnectorInstance;
 import org.dbdatasync.sdk.connector.ConnectorServiceContext;
 import org.dbdatasync.sdk.connector.DefaultConnectorServiceContext;
@@ -393,6 +395,66 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     @Override
     public Paging searchResult(Map<String, String> params) {
         return databaseSyncDetailService.result(params);
+    }
+
+    /**
+     * Wave83：整库迁移任务分片进度（只读）：每表分片总数 / 已完成分片数 / 表级状态 / 断点页码游标。
+     * <p>数据来自 Meta.snapshot.tableProgress（键：组ID 或 组ID#s+下标），与迁移执行侧
+     * FullTableProgressUtil 同源；无分片的表 sliced=false / totalSlices=0（串行路径按表级 done 展示）。</p>
+     */
+    @Override
+    public List<Map<String, Object>> sliceProgress(String taskId) {
+        Assert.hasText(taskId, "任务ID不能为空");
+        DatabaseSyncTask task = taskProfile.getTask(taskId, DatabaseSyncTask.class);
+        Assert.notNull(task, "任务不存在");
+        List<TableGroup> groups = new ArrayList<>();
+        tableGroupProfile.pageScanTableGroups(taskId, 1000, groups::addAll);
+        Meta meta = metaProfile.getMeta(taskId);
+        Map<String, TableSyncProgress> progress =
+                FullTableProgressUtil.load(meta == null ? null : meta.getSnapshot());
+        return buildSliceItems(groups, progress);
+    }
+
+    /**
+     * Wave83：由表组与进度快照构建分片进度条目（静态纯函数，可单测）。
+     * 分片键格式 {@code 组ID#s+下标}（ParserComponentImpl.sliceProgressKey）；
+     * 无分片键的表为串行路径（sliced=false，按表级 done 展示）。
+     */
+    static List<Map<String, Object>> buildSliceItems(List<TableGroup> groups, Map<String, TableSyncProgress> progress) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        if (groups == null) {
+            return items;
+        }
+        Map<String, TableSyncProgress> safeProgress = progress == null
+                ? Collections.<String, TableSyncProgress>emptyMap() : progress;
+        for (TableGroup group : groups) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("tableGroupId", group.getId());
+            item.put("sourceTable", group.getSourceTable() != null ? group.getSourceTable().getName() : StringUtil.EMPTY);
+            item.put("targetTable", group.getTargetTable() != null ? group.getTargetTable().getName() : StringUtil.EMPTY);
+            int totalSlices = 0;
+            int doneSlices = 0;
+            String prefix = group.getId() + "#s";
+            for (Map.Entry<String, TableSyncProgress> entry : safeProgress.entrySet()) {
+                String key = entry.getKey();
+                if (key != null && key.startsWith(prefix)) {
+                    totalSlices++;
+                    if (entry.getValue() != null && entry.getValue().isDone()) {
+                        doneSlices++;
+                    }
+                }
+            }
+            TableSyncProgress tableProgress = safeProgress.get(group.getId());
+            item.put("sliced", totalSlices > 0);
+            item.put("totalSlices", totalSlices);
+            item.put("doneSlices", doneSlices);
+            item.put("done", tableProgress != null && tableProgress.isDone());
+            item.put("pageIndex", tableProgress == null ? 0 : tableProgress.getPageIndex());
+            item.put("cursor", tableProgress == null ? StringUtil.EMPTY
+                    : StringUtil.trimToEmpty(tableProgress.getCursor()));
+            items.add(item);
+        }
+        return items;
     }
 
     @Override

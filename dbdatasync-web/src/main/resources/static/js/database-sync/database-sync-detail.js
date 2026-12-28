@@ -157,6 +157,45 @@
         });
     }
 
+    /**
+     * Wave83：任务分片进度（只读 /database-sync/sliceProgress）：每表分片总数 / 已完成分片数。
+     * 按 源表->目标表 join 明细行；无分片的表显示串行状态。
+     */
+    function loadSliceProgress(taskId, callback) {
+        if (!taskId) {
+            callback({});
+            return;
+        }
+        doPoster('/database-sync/sliceProgress', {taskId: taskId}, function (response) {
+            var map = {};
+            if (response && response.success && Array.isArray(response.data)) {
+                response.data.forEach(function (item) {
+                    var key = (item.sourceTable || '') + '->' + (item.targetTable || '');
+                    map[key] = item;
+                });
+            }
+            callback(map);
+        });
+    }
+
+    function formatSliceProgress(sliceMap, row) {
+        var item = sliceMap[(row.sourceTable || '') + '->' + (row.targetTable || '')];
+        if (!item) {
+            return '<span class="text-gray-400">-</span>';
+        }
+        if (item.sliced) {
+            var done = Number(item.doneSlices) || 0;
+            var total = Number(item.totalSlices) || 0;
+            var cls = done >= total && total > 0 ? 'badge-success' : 'badge-info';
+            return '<span class="badge ' + cls + '" title="断点页码 ' + escapeHtml(String(item.pageIndex == null ? '-' : item.pageIndex))
+                + '，游标 ' + escapeHtml(String(item.cursor || '-')) + '">' + done + '/' + total + '</span>';
+        }
+        if (item.done) {
+            return '<span class="badge badge-success">已完成</span>';
+        }
+        return '<span class="text-gray-400">串行</span>';
+    }
+
     function initDatabaseSyncerDetailPage() {
         window.backIndexPage = function () {
             doLoader('/database-sync/list');
@@ -198,6 +237,10 @@
         }
 
         function triggerSearch() {
+            // Wave83：每次查询前刷新分片进度（任务可能正在运行）
+            loadSliceProgress(currentTaskId, function (map) {
+                sliceProgressMap = map;
+            });
             resultPagination.doSearch(buildSearchParams(), 1);
         }
 
@@ -212,6 +255,12 @@
 
         initFilterSelect('#detailTypeFilter');
         initFilterSelect('#detailStatusFilter');
+
+        // Wave83：分片进度数据（每次查询前刷新，与明细行 join）
+        var sliceProgressMap = {};
+        loadSliceProgress(currentTaskId, function (map) {
+            sliceProgressMap = map;
+        });
 
         var typeTextMap = {
             rowData: '数据迁移',
@@ -259,11 +308,12 @@
                     + '<td>' + sourceTotal + '</td>'
                     + '<td>' + (row.successTotal != null ? row.successTotal : '-') + '</td>'
                     + '<td>' + formatFailTotal(row.failTotal) + '</td>'
+                    + '<td>' + formatSliceProgress(sliceProgressMap, row) + '</td>'
                     + '<td>' + formatDate(row.updateTime || '') + '</td>'
                     + '<td><button type="button" class="table-action-btn view diff-detail-btn" title="查看详情" onclick="showMigrationDetail(\'' + detailId.replace(/'/g, '') + '\')"><i class="fa fa-eye"></i></button></td>'
                     + '</tr>';
             },
-            emptyHtml: '<td colspan="11" class="text-center"><i class="fa fa-database empty-icon"></i>'
+            emptyHtml: '<td colspan="12" class="text-center"><i class="fa fa-database empty-icon"></i>'
                 + '<p class="empty-text">暂无迁移结果</p>'
                 + '<p class="empty-description">任务执行完成后将在此展示各表迁移明细</p></td>'
         });

@@ -114,6 +114,14 @@ public interface DatabaseSyncService {
     Paging searchResult(Map<String, String> params);
 
     /**
+     * Wave83：任务分片进度（只读）：每表分片总数 / 已完成分片数 / 表级状态 / 断点页码游标。
+     *
+     * @param taskId 整库迁移任务 ID
+     * @return 每表一项：{tableGroupId, sourceTable, targetTable, sliced, totalSlices, doneSlices, done, pageIndex, cursor}
+     */
+    java.util.List<java.util.Map<String, Object>> sliceProgress(String taskId);
+
+    /**
      * 迁移阶段推进：schedule → full → increment → validate → switchover。
      * <p>阶段持久化到任务级 Meta.SNAPSHOT（migrationStage），不随任务配置导出；
      * 到达 fswitchover 后再推进返回提示（链已完成）。</p>

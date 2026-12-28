@@ -723,3 +723,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试 3 例全绿（SQL Server 按列数计算上限与大小写不敏感、非 SqlServer/null/非法列数不限制、超限下调与极端 cap 不产生 0 批），parser 分片回归 43 例全绿（共 46 例）；H2 写路径真机回归 200 行 4 分片 COUNT=200 正确、无上限类型不触发下调、任务完成。
 - 手册 6.1 调优建议补充 SQL Server 批自适应说明；基线 Wave82，门禁 40/40 通过。
 - 下一步（Wave83）：分片进度展示细化（每表分片数 / 完成分片数）、SQLite 连接器方言审计（同为文件库）、失败明细重推入口与分片失败联动提示、Oracle 目标批绑定变量上限审计（Oracle 每语句也有限制）。
+
+
+## 64. Wave83 交付（2026-12-28 21:55，迁移透明化）：整库迁移分片进度展示
+
+- 只读接口 POST /database-sync/sliceProgress（taskId 必填，加入 RBAC 白名单）：返回每表 {tableGroupId, sourceTable, targetTable, sliced, totalSlices, doneSlices, done, pageIndex, cursor}，数据与迁移执行侧 FullTableProgressUtil 同源（Meta.snapshot.tableProgress，分片键 组ID#s+下标）。
+- DatabaseSyncServiceImpl.sliceProgress（统计逻辑抽静态纯函数 buildSliceItems：分片键前缀精确匹配防组 ID 前缀互吞 G1/G11、串行表按表级 done、断点页码游标透出、null/空输入与缺表引用兜底）。
+- 任务详情页（迁移结果明细表）新增「分片进度」列：分片表显示 已完成分片数/总分片数 徽标（悬停断点页码与游标、全绿为完成），串行表显示 已完成/串行；每次查询前自动刷新（loadSliceProgress + triggerSearch 联动）。
+- 测试 4 例全绿（分片计数、串行 done 与页码游标、前缀重叠不互吞、空输入兜底），Wave78 回归 2 例全绿（共 6 例）；真机验证 300 行 4 分片任务 sliceProgress 返回 sliced=true/totalSlices=4/doneSlices=4、空 taskId 业务报错、Playwright 主框架进详情页分片进度列 4/4 徽标 0 JS 错误。
+- 下一步（Wave84）：SQLite 连接器方言审计（同为文件库）、失败明细重推入口与分片失败联动提示、分片进度自动轮询（任务运行中详情页定时刷新）、Oracle 目标批绑定上限审计结论记录。
