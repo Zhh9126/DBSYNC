@@ -526,3 +526,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 审计查询排序方向：AuditQueryService.collect 新增 order 参数（asc 时间升序，其余默认 desc 降序，忽略大小写），query/exportPage/exportAll/exportCsv/异步导出任务统一继承；filterSummary 增加 order 字段；审计页新增“排序”下拉（最新在前 / 最早在前），查询、同步导出、异步导出、统计导出均携带。
 - 测试 3 例全绿（重试成功重跑与参数保留、非失败/不存在/只读拒绝、asc/desc 与导出继承），审计回归 15 例全绿（共 18 例）；部署后实测 order=asc/desc 首条时间、FAILED 任务重试重跑为 SUCCESS、SUCCESS 任务重试 400、页面含排序下拉与重试按钮。
 - 下一步（Wave61）：数据追踪（行级变更轨迹）、登录/SSO 会话策略增强、LLM 流式取消、审计导出任务自动清理过期任务。
+
+
+## 40. Wave61 交付（2026-12-28 09:55，UI 修复）：补齐 dash-span-12 网格样式，修复 6 个工具页布局压缩
+
+- 根因：apple-theme.css 的 .dash-grid 12 列网格只定义 dash-span-8 / dash-span-4，缺少 .dash-span-12；语句生成 / SQL 转换 / 结构对比 / 差异修复 / AI 配置 / 单点登录 6 页的整行卡片只占 1/12 列，卡片被压成竖条、文字逐字换行、大片空白。
+- 修复：apple-theme.css 增加 .dash-grid .dash-span-12 { grid-column: span 12; min-width: 0; } 与 .stat-strip > .list-placeholder { grid-column: 1 / -1; }（占位提示横跨整行）；同步 target/classes/static/css/apple-theme.css（静态资源无需重启）。
+- 验证：Playwright 1600x960 视口实测 /text2-sql /sql-convert /schema-compare /compare-fix /sso-config 卡片宽 1328px（占满主内容区），语句生成与 SQL 转换结果卡片正常显示（1328/1294px），交互冒烟通过；无菜单变化（39 项）。
+- 下一步（Wave62）：数据追踪（行级变更轨迹）、登录/SSO 会话策略增强、LLM 流式取消、审计导出任务过期自动清理。

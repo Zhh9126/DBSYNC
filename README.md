@@ -1209,3 +1209,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **异步导出任务失败重试 `/audit-log/export-task-retry`**：仅 FAILED 任务可重试（重置排队并清除上次执行痕迹、保留筛选与 order、记录 retriedAt 后重新执行），只读角色拒绝；审计页任务列表 FAILED 行新增“重试”按钮。
 - **审计查询排序 `order=asc|desc`**：asc 按时间升序、其余默认降序（忽略大小写），查询与各类导出/异步任务统一继承；审计页新增“排序”下拉。
 - 测试 3 例全绿（与回归共 18 例）；部署后验证重试重跑与排序生效。
+
+
+---
+
+## 77. Wave61：修复 dash-span-12 缺失导致的 6 个工具页布局压缩（2026-12-28，UI 修复）
+
+- **根因**：`apple-theme.css` 的 `.dash-grid`（12 列网格）只定义了 `dash-span-8` / `dash-span-4`，缺少 `.dash-span-12`，语句生成、SQL 转换、结构对比、差异修复、AI 配置、单点登录 6 个页面的整行卡片只占 1/12 列（窄竖条、文字逐字换行）。
+- **修复**：补充 `.dash-grid .dash-span-12 { grid-column: span 12; min-width: 0; }` 与 `.stat-strip > .list-placeholder { grid-column: 1 / -1; }`（占位提示横跨整行）；静态样式同步到 `target/classes`。
+- **验证**：Playwright 1600×960 视口实测上述页面卡片宽 1328px，生成/转换结果卡片正常显示，交互冒烟通过；菜单保持 39 项。

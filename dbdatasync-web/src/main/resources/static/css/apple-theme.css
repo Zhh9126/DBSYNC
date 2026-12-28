@@ -260,6 +260,8 @@ header.h-14 .dropdown-divider { margin: 4px 0; background: var(--border-secondar
   gap: 12px;
   margin-bottom: 16px;
 }
+/* Wave61 修复：stat-strip 内的占位提示（等待转换…等）横跨整行，避免只占 1/4 列而竖排 */
+.stat-strip > .list-placeholder { grid-column: 1 / -1; }
 .stat-card {
   display: block;
   width: 100%;
@@ -292,6 +294,8 @@ header.h-14 .dropdown-divider { margin: 4px 0; background: var(--border-secondar
 }
 .dash-grid .dash-span-8 { grid-column: span 8; min-width: 0; }
 .dash-grid .dash-span-4 { grid-column: span 4; min-width: 0; }
+/* Wave61 修复：页面常用整行卡片 dash-span-12 此前缺失规则，会被压缩为 1/12 列（竖排窄条），补齐为整行 12 列 */
+.dash-grid .dash-span-12 { grid-column: span 12; min-width: 0; }
 .chart-wrap { position: relative; width: 100%; min-height: 200px; }
 .chart-wrap canvas { width: 100% !important; max-height: 260px; }
 
