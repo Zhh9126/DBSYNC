@@ -88,7 +88,10 @@ public class Wave78CapabilityMatrixTest {
         JSONObject gauss = find(items, "GaussDB");
         assertTrue(gauss.getBooleanValue("target") && gauss.getBooleanValue("fullSync"));
         JSONObject redis = find(items, "Redis");
-        assertFalse(redis.getBooleanValue("source"));
+        assertTrue("Wave92 修正：Redis 源端读取已实现（SCAN 分页）", redis.getBooleanValue("source"));
+        assertTrue(redis.getBooleanValue("target"));
+        assertTrue(redis.getBooleanValue("fullSync"));
+        assertFalse(redis.getBooleanValue("cdc"));
         JSONObject kafka = find(items, "Kafka");
         assertTrue(kafka.getBooleanValue("cdc") && !kafka.getBooleanValue("fullSync"));
     }

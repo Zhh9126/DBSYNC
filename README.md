@@ -1500,3 +1500,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **根因**：表组 fieldMapping / command 均为运行期构建、不回写存储——任务结束后重推读到空值。
 - **三层兜底**：getBinlogData fieldMap 按源列；writeReplay 按源列构建同名列映射 + 按 stub 重建命令（内存态）。
 - **真机三要素全通**：单行重推 target 40→41 / failRows 20→19；批量 19 行全成功 → **target=60、SUM=3660 与源精确一致、failRows=0**。biz 512 + parser 65 全量回归全绿（共 577 例）。
+
+
+---
+
+## 108. Wave92：Redis 源端能力矩阵修正（2026-12-29）
+
+- **矩阵纠正**：Wave78 矩阵将 Redis 标记「暂仅支持目标写入」过时——Wave32 已实现源端全量读取（SCAN 分页 + redis_kv 半结构化表抽象）。矩阵更新 `source=true / fullSync=true`（note 说明 SCAN 分页、无断点游标），Wave78 测试断言同步。
+- 部署验证：`/connector/capability` Redis 项返回 source/target/fullSync=true；24 库型矩阵与 SPI 一致。真机 Redis→H2 回归受环境限制（无 Redis、EPEL 403）留待环境可达。Wave78 测试 2 例全绿。

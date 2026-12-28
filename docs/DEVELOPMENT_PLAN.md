@@ -809,3 +809,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 真机端到端三要素全通：单行重推 target 40→41、failRows 20→19；批量重推 19 行全成功，最终 target=60、SUM(AMOUNT)=3660 精确一致、failRows=0（真实删除+自减）。
 - biz 512 + parser 65 全量回归全绿（共 577 例）；测试资产已清理。
 - 下一步（Wave92）：Redis 源端读取能力评估（矩阵已知限制项）、分片失败任务自动重跑策略、重推场景 Playwright 前端联动回归（批量按钮 + 三要素刷新）。
+
+
+## 73. Wave92 交付（2026-12-29 06:25，能力矩阵修正）：Redis 源端读取能力标记纠正
+
+- 评估结论：Wave78 引入的数据库支持矩阵将 Redis 标记为「暂仅支持目标写入」——实际 Wave32 已实现源端全量读取（reader SCAN 游标 + 按类型取值，redis_kv 半结构化表抽象，getTable/getMetaInfo/getCount/getSourceCommand 链路齐备）。矩阵声明与代码能力不符（过时标记）。
+- 修正：ConnectorCapabilityService 矩阵 Redis 行 source 0→1、fullSync 0→1、note 更新（SCAN 分页、无断点游标重跑整表重读）；Wave78 矩阵测试断言同步（source/target/fullSync=true、cdc=false）。
+- 部署验证：POST /connector/capability Redis 返回 source=true、target=true、fullSync=true、cdc=false，24 库型矩阵与 SPI 注册一致；Wave78 测试 2 例全绿。
+- 真机 Redis 端到端不可验证（本机未装 Redis、yum EPEL 403、外部数据源不可达）——如实记录，Redis→H2 端到端回归留待环境可达；手册 3.3 节 NoSQL 说明同步更新。
+- 下一步（Wave93）：分片失败任务自动重跑策略（Wave81 失败分片不标记完成后的人工重跑引导 / 自动重试策略评估）、重推场景 Playwright 前端联动回归、openGauss/GaussDB 真机实操（视数据源可达性）、DB2 / GBase 连接器评估。
