@@ -688,3 +688,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 数据库支持能力矩阵：biz/connector/ConnectorCapabilityService（24 库型静态矩阵，关系型 13 / 分析型 4 / NoSQL 3 / 消息 2 / 文件 1 / 接口 1；log 型 Listener 计 CDC、仅 Timing 轮询不计），matrix() 与 SPI 注册交叉校验（matrixOnly / noMatrix 应空，防虚报 / 遗漏）；ConnectorController 新增 POST /connector/capability（只读白名单）；连接管理页新增「数据库支持矩阵」卡片（摘要 + 24 行表格）；手册新增 3.3 节。
 - 测试 4 例全绿（openGauss / GaussDB 类型继承与监听策略 2 + biz 矩阵 SPI 对齐与自洽 2），Wave74/75/77 回归 12 例全绿（共 16 例）；部署后实测 /connector/capability 24 项 matrixOnly/noMatrix 均空、添加连接下拉 24 种、Playwright 实测矩阵卡片渲染正确 0 JS 错误。
 - 下一步（Wave79，数据迁移同步深化方向）：openGauss/GaussDB 真机实操（第 19 章补录）、DB2 / GBase / Hive / HANA 等更多库型连接器（视驱动可得性）、异构全量迁移性能优化（批量大小 / 并行分片调优）、更多 CDC 通道验证（OceanBaseOracle log / openGauss 逻辑复制）。
+
+
+## 60. Wave79 交付（2026-12-28 19:00，对标 NineData 大表并行迁移）：整库迁移大表自动分片并发读
+
+- 整库迁移大表自动分片：新增 FullSplitPlanner（parser/impl），按源表主键自动决策分片策略——数值（整型）主键 value 值域算术均分、非数值主键 sample 采样均分、无主键保持串行（存量零影响）；分片数 clamp(threadNum,2,8)，属性 dbdatasync.fullsplit.slices 覆盖 2~64，总开关 dbdatasync.fullsplit.enabled 一键回退；DatabaseSyncTaskRunner.copyTableData 接入 applyFullSplit（幂等、与限速 params 共存）。空表 / 值域不足 2 片 / 无游标分页自动降级串行。
+- 此前整库迁移刻意不写 fullSplitKey/fullSplitCount（大表单线程读，表级 mapping 通道的分片能力用不上）；本次把 Parser 既有分片能力（value/sample 两种均分 + 线程安全进度 + 失败聚合）带入整库迁移主链路。
+- 测试 8 例全绿（模式选择 / serial 类型名兜底 / 无主键 / 开关 / clamp 与覆盖 / 幂等与限速共存），分片相关回归 43 例全绿（FullSplitLogicTest / SampleSplitTest / Wave31SliceBreakpointTest）；部署后触发整库迁移实测日志进入「分片并发读」分支、源库连接异常时安全降级串行、0 新增 ERROR；手册 6.1 节与调优建议更新。
+- 下一步（Wave80，迁移同步深化方向）：可用数据源上的分片并发真机实测（PG→H2 或 PG→Dameng 大表）、分片进度展示细化（每表分片数与完成分片数）、写端批参数按目标类型自适应上限（SqlServer 2100 参数 / MySQL packet）、DB2 / GBase 连接器（视驱动可得性）。

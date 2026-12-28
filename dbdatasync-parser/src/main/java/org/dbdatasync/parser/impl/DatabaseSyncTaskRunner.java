@@ -301,6 +301,9 @@ public class DatabaseSyncTaskRunner {
      */
     private void copyTableData(DatabaseSyncTask task, Task rootTask, TableGroup group) {
         Mapping stub = buildStubMapping(task, group);
+        // Wave79：大表自动分片并发读（数值主键 value 值域均分 / 非数值主键 sample 采样均分；
+        // 无主键或开关关闭不写参数，保持原串行路径，空表由 Parser 侧自动降级）
+        FullSplitPlanner.applyFullSplit(stub, group.getSourceTable(), task.getThreadNum());
         Task tableTask = rootTask.createTableTask(group.getId());
         Executor writeExecutor = Runnable::run;
         parserComponent.execute(tableTask, stub, group, writeExecutor);
