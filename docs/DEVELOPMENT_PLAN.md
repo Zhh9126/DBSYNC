@@ -696,3 +696,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 此前整库迁移刻意不写 fullSplitKey/fullSplitCount（大表单线程读，表级 mapping 通道的分片能力用不上）；本次把 Parser 既有分片能力（value/sample 两种均分 + 线程安全进度 + 失败聚合）带入整库迁移主链路。
 - 测试 8 例全绿（模式选择 / serial 类型名兜底 / 无主键 / 开关 / clamp 与覆盖 / 幂等与限速共存），分片相关回归 43 例全绿（FullSplitLogicTest / SampleSplitTest / Wave31SliceBreakpointTest）；部署后触发整库迁移实测日志进入「分片并发读」分支、源库连接异常时安全降级串行、0 新增 ERROR；手册 6.1 节与调优建议更新。
 - 下一步（Wave80，迁移同步深化方向）：可用数据源上的分片并发真机实测（PG→H2 或 PG→Dameng 大表）、分片进度展示细化（每表分片数与完成分片数）、写端批参数按目标类型自适应上限（SqlServer 2100 参数 / MySQL packet）、DB2 / GBase 连接器（视驱动可得性）。
+
+
+## 61. Wave80 交付（2026-12-28 20:15，对标 NineData 分片迁移真机验证）：H2 连接器方言修复与分片并发端到端实测
+
+- 背景：Wave79 的分片决策在真机触发时暴露 H2 连接器 7 项方言缺陷（外部 170/171 数据源不可达，用平台内嵌 H2 文件库做源与目标实测）。
+- H2Connector 修复：① buildSqlWithQuotation 去反引号（H2 默认模式不支持，INSERT bad SQL grammar）；② buildInsertSql 去 INSERT IGNORE（MySQL 方言）；③ buildUpsertSql 改标准 MERGE INTO ... KEY(...)（H2 不支持 ON DUPLICATE KEY UPDATE）；④ buildDropTableSql 返回 DROP TABLE IF EXISTS（覆盖结构可用）；⑤ buildCreateDatabaseSql 空串 + databaseExists 按 INFORMATION_SCHEMA.SCHEMATA（H2 文件库连接即建库）；⑥ getCatalog null / getSchema 默认 PUBLIC（文件路径当 catalog 导致元数据查不到列）；⑦ getSourceTableDDL 从 INFORMATION_SCHEMA.COLUMNS(DATA_TYPE) + JDBC getPrimaryKeys 生成列定义与主键（H2 可作整库迁移源/自动建表目标）。
+- 真机实测（H2 文件源 5000 行数值主键表 → H2 文件目标整库迁移）：分片并发读 5 片值域均分 [1~1001)…[4001~5001) 耗时 554ms，目标 COUNT=5000、SUM(AMOUNT)=1,250,250,000 与源精确一致、抽样行（ID=1/2500/5000）正确、任务完成、0 bad SQL grammar；测试资产（任务/连接器/临时文件）已清理。
+- 测试 6 例全绿（H2 方言：引号空、标准 INSERT、MERGE KEY、DROP IF EXISTS、建库空串、catalog null/schema PUBLIC），parser 分片回归 38 例全绿。
+- 发现待跟进：写失败行进失败明细队列但分片完成标记不回滚（重跑跳过已完成分片），需评估失败明细重推与分片断点的一致性策略（Wave81 候选）。
+- 下一步（Wave81）：写失败与分片断点一致性（失败分片不标记完成或失败明细重推联动）、分片进度展示细化（每表分片数/完成分片数）、写端批参数按目标类型自适应上限（SqlServer 2100 / MySQL packet）、SQLite 连接器同款方言审计（同为文件库）。

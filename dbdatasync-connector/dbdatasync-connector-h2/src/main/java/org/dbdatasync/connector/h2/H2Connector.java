@@ -97,20 +97,57 @@ public final class H2Connector extends AbstractDatabaseConnector {
         return connectorInstance.execute(databaseTemplate -> databaseTemplate.queryForList(QUERY_SCHEMA, String.class));
     }
 
+    /**
+     * Wave80：H2 默认（非 MySQL 兼容）模式不支持反引号标识符，INSERT/查询会报 bad SQL grammar；
+     * 返回空串不加引号——H2 未加引号标识符统一大写，而元数据回读的表/列名本就是大写，
+     * 生成 <code>INSERT INTO PUBLIC.T(ID,NAME) VALUES(?,?)</code> 形式合法且大小写天然匹配。
+     */
     @Override
     public String buildSqlWithQuotation() {
-        return "`";
+        return StringUtil.EMPTY;
     }
 
+    /**
+     * Wave80：H2 无 catalog 概念（单文件库，JDBC catalog 与 database（文件路径）不对应），
+     * 元数据检索忽略 catalog（返回 null，JDBC getColumns 以 null 表示不过滤），
+     * 避免把连接 database（文件路径）当 catalog 导致列元数据查不到。
+     */
+    @Override
+    protected String getCatalog(String database, java.sql.Connection connection) throws java.sql.SQLException {
+        return null;
+    }
+
+    /**
+     * Wave80：H2 未显式指定 schema 时按 PUBLIC（文件库默认 schema），
+     * 避免驱动 getSchema() 返回 null 时元数据检索漏列。
+     */
+    @Override
+    protected String getSchema(String schema, java.sql.Connection connection) throws java.sql.SQLException {
+        return StringUtil.isNotBlank(schema) ? schema : "PUBLIC";
+    }
+
+    /**
+     * Wave80：H2 文件库无需显式建库 DDL（连接 / 首次建表时数据库文件自动创建）；
+     * 返回空串由调用方跳过执行（DatabaseSyncTaskRunner.executeDDL 对空 SQL 直接 return）。
+     */
     @Override
     public String buildCreateDatabaseSql(String databaseName, String schemaName) {
-        throw new H2Exception("H2 暂时不支持该功能");
-
+        return StringUtil.EMPTY;
     }
 
+    /**
+     * Wave80：H2 按库名 / Schema 查 INFORMATION_SCHEMA.SCHEMATA 判断存在性
+     * （未指定 schema 时默认 PUBLIC，H2 文件库连接即存在）。
+     */
     @Override
     public boolean databaseExists(DatabaseConnectorInstance connectorInstance, String databaseName, String schemaName) {
-        throw new H2Exception("H2 暂时不支持该功能");
+        return connectorInstance.execute(databaseTemplate -> {
+            String name = StringUtil.isNotBlank(schemaName) ? schemaName.trim() : "PUBLIC";
+            Integer cnt = databaseTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SCHEMATA WHERE UPPER(SCHEMA_NAME) = ?",
+                    Integer.class, name.toUpperCase(java.util.Locale.ROOT));
+            return cnt != null && cnt > 0;
+        });
     }
 
     @Override
@@ -118,14 +155,71 @@ public final class H2Connector extends AbstractDatabaseConnector {
         return "CREATE TABLE IF NOT EXISTS " + tableName + " (" + sourceDDL + ")";
     }
 
+    /**
+     * Wave80：从 INFORMATION_SCHEMA.COLUMNS / INDEXES 生成源表列定义 DDL（H2 作为整库迁移 / 结构迁移源），
+     * 返回「列定义串 [, PRIMARY KEY (...)]」（配合 {@link #getTargetTableDDL} 拼 CREATE TABLE IF NOT EXISTS）。
+     */
     @Override
     public String getSourceTableDDL(DatabaseConnectorInstance sourceInstance, String sourceTableName) {
-        throw new H2Exception("H2 暂时不支持该功能");
+        if (sourceInstance == null || StringUtil.isBlank(sourceTableName)) {
+            return StringUtil.EMPTY;
+        }
+        final String tableUpper = sourceTableName.trim().toUpperCase(java.util.Locale.ROOT);
+        return sourceInstance.execute(databaseTemplate -> {
+            java.util.List<java.util.Map<String, Object>> columns = databaseTemplate.queryForList(
+                    "SELECT COLUMN_NAME, DATA_TYPE AS TYPE_NAME, IS_NULLABLE, CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION, NUMERIC_SCALE "
+                            + "FROM INFORMATION_SCHEMA.COLUMNS WHERE UPPER(TABLE_NAME) = ? ORDER BY ORDINAL_POSITION",
+                    tableUpper);
+            if (columns == null || columns.isEmpty()) {
+                throw new H2Exception("H2 源表不存在: " + sourceTableName);
+            }
+            StringBuilder sb = new StringBuilder();
+            for (java.util.Map<String, Object> col : columns) {
+                if (sb.length() > 0) {
+                    sb.append(", ");
+                }
+                String name = String.valueOf(col.get("COLUMN_NAME"));
+                String type = String.valueOf(col.get("TYPE_NAME")).toUpperCase(java.util.Locale.ROOT);
+                sb.append(name).append(' ').append(type);
+                Object charLen = col.get("CHARACTER_MAXIMUM_LENGTH");
+                if (charLen != null && ((Number) charLen).longValue() > 0
+                        && ("VARCHAR".equals(type) || "CHAR".equals(type))) {
+                    sb.append('(').append(((Number) charLen).longValue()).append(')');
+                }
+                if ("NO".equalsIgnoreCase(String.valueOf(col.get("IS_NULLABLE")))) {
+                    sb.append(" NOT NULL");
+                }
+            }
+            try {
+                // Wave80：主键用 JDBC DatabaseMetaData.getPrimaryKeys（H2 2.x INFORMATION_SCHEMA.INDEXES
+                // 的 PRIMARY_KEY 列不可靠，实测查不到）；schema 取当前连接默认（文件库为 PUBLIC）
+                java.sql.Connection conn = databaseTemplate.getSimpleConnection().getConnection();
+                String pkSchema = conn.getSchema();
+                java.util.List<String> pkColumns = new java.util.ArrayList<>();
+                try (java.sql.ResultSet pkRs = conn.getMetaData().getPrimaryKeys(null, pkSchema, tableUpper)) {
+                    while (pkRs.next()) {
+                        String pkCol = pkRs.getString("COLUMN_NAME");
+                        if (StringUtil.isNotBlank(pkCol)) {
+                            pkColumns.add(pkCol);
+                        }
+                    }
+                }
+                if (!pkColumns.isEmpty()) {
+                    sb.append(", PRIMARY KEY (").append(String.join(", ", pkColumns)).append(')');
+                }
+            } catch (Exception ignore) {
+                // 主键信息获取失败时按无主键建表（不影响全量数据迁移）
+            }
+            return sb.toString();
+        });
     }
 
+    /**
+     * Wave80：H2 覆盖结构时删除目标表（IF EXISTS 容忍表不存在，配合自动重建）。
+     */
     @Override
     public String buildDropTableSql(DatabaseConnectorInstance targetInstance, String tableName) {
-        throw new H2Exception("Drop table is not supported.");
+        return "DROP TABLE IF EXISTS " + buildWithQuotation(tableName);
     }
 
     @Override
@@ -188,23 +282,34 @@ public final class H2Connector extends AbstractDatabaseConnector {
         Database database = config.getDatabase();
         List<String> fieldNames = new ArrayList<>();
         List<String> valuePlaceholders = new ArrayList<>();
-        List<String> duplicateUpdates = new ArrayList<>();
+        List<String> keyNames = new ArrayList<>();
         config.getFields().forEach(f -> {
             String name = database.buildWithQuotation(f.getName());
             fieldNames.add(name);
             valuePlaceholders.add("?");
-            if (!f.isPk()) {
-                duplicateUpdates.add(String.format("%s = VALUES(%s)", name, name));
+            if (f.isPk()) {
+                keyNames.add(name);
             }
         });
 
         String uniqueCode = database.generateUniqueCode();
         StringBuilder table = buildTableName(config);
-        return String.format("%sINSERT INTO %s (%s) VALUES (%s) ON DUPLICATE KEY UPDATE %s;", uniqueCode, table,
-                StringUtil.join(fieldNames, StringUtil.COMMA), StringUtil.join(valuePlaceholders, StringUtil.COMMA),
-                StringUtil.join(duplicateUpdates, StringUtil.COMMA));
+        // Wave80：H2 不支持 MySQL 的 ON DUPLICATE KEY UPDATE，覆盖写（upsert）改用标准
+        // MERGE INTO ... KEY(...)；VALUES 占位符顺序与字段一致，写通道绑参不变。
+        if (keyNames.isEmpty()) {
+            // 无主键退化普通 INSERT（MERGE 必须有 KEY 列）
+            return String.format("%sINSERT INTO %s (%s) VALUES (%s);", uniqueCode, table,
+                    StringUtil.join(fieldNames, StringUtil.COMMA), StringUtil.join(valuePlaceholders, StringUtil.COMMA));
+        }
+        return String.format("%sMERGE INTO %s (%s) KEY(%s) VALUES (%s);", uniqueCode, table,
+                StringUtil.join(fieldNames, StringUtil.COMMA), StringUtil.join(keyNames, StringUtil.COMMA),
+                StringUtil.join(valuePlaceholders, StringUtil.COMMA));
     }
 
+    /**
+     * Wave80：H2 不支持 MySQL 的 INSERT IGNORE（此前普通写入同样 bad SQL grammar），
+     * 生成标准 INSERT INTO。
+     */
     @Override
     public String buildInsertSql(SqlBuilderConfig config) {
         Database database = config.getDatabase();
@@ -217,7 +322,7 @@ public final class H2Connector extends AbstractDatabaseConnector {
 
         String uniqueCode = database.generateUniqueCode();
         StringBuilder table = buildTableName(config);
-        return String.format("%sINSERT IGNORE INTO %s (%s) VALUES (%s)", uniqueCode, table,
+        return String.format("%sINSERT INTO %s (%s) VALUES (%s)", uniqueCode, table,
                 StringUtil.join(fieldNames, StringUtil.COMMA), StringUtil.join(valuePlaceholders, StringUtil.COMMA));
     }
 

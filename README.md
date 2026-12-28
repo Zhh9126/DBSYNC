@@ -1394,3 +1394,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **FullSplitPlanner 自动分片决策**：整库迁移对有主键的表自动启用单表分片并发读——数值主键 `value` 值域算术均分、非数值主键 `sample` 采样均分（抗倾斜）、无主键保持串行（存量零影响）；分片数 `clamp(threadNum, 2, 8)`，`dbdatasync.fullsplit.slices` 可覆盖 2~64，`dbdatasync.fullsplit.enabled=false` 一键回退。
 - **安全降级**：空表 / 值域不足 2 片 / 无游标分页自动回退串行；分片读共享任务启停与进度计数，任一分片异常聚合上抛。
 - 测试 8 例全绿（分片相关回归 43 例全绿）；部署后实测日志进入分片分支并正确降级、0 新增 ERROR。
+
+
+---
+
+## 96. Wave80：H2 连接器方言修复与分片并发端到端真机实测（2026-12-28，对标 NineData 分片迁移验证）
+
+- **H2Connector 修复 7 项方言缺陷**：反引号/INSERT IGNORE/ON DUPLICATE KEY UPDATE（改 `MERGE INTO ... KEY(...)`）/DROP TABLE/建库（文件库空操作）/catalog-schema 元数据检索/源表 DDL（INFORMATION_SCHEMA + getPrimaryKeys）——H2 现在可作为整库迁移的真实源与目标（含覆盖写与自动建表）。
+- **分片并发端到端真机实测**：H2 文件源 5000 行数值主键表 → H2 目标，5 分片值域均分并发读 554ms，目标 COUNT=5000、SUM(AMOUNT) 与源精确一致、0 SQL 语法错误。
+- 测试 6 例全绿（parser 分片回归 38 例全绿）；真机实测数据一致性精确校验通过。
