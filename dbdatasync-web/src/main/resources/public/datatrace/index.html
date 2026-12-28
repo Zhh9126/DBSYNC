@@ -38,6 +38,9 @@
                     <button type="button" class="btn btn-primary" onclick="window.dtQuery()">
                         <i class="fa fa-search" aria-hidden="true"></i> 追踪
                     </button>
+                    <button type="button" class="btn btn-default" onclick="window.dtExport()" title="按当前筛选导出 CSV（最多 300 条）">
+                        <i class="fa fa-download" aria-hidden="true"></i> 导出 CSV
+                    </button>
                 </div>
             </div>
         </section>
@@ -66,6 +69,11 @@
             </div>
         </section>
     </div>
+    <form id="dtExportForm" method="post" style="display:none;">
+        <input type="hidden" name="keyword" value=""/>
+        <input type="hidden" name="source" value=""/>
+        <input type="hidden" name="limit" value=""/>
+    </form>
 </div>
 <script th:src="@{/js/datatrace/data-trace.js}"></script>
 </html>

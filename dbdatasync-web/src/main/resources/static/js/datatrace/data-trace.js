@@ -1,6 +1,6 @@
 /*
- * DBDataSync · 数据追踪（Wave62）
- * 关键词 + 来源聚合数据变更时间线（SQL 工单 / 回滚执行 / ETL 运行）：dtQuery，复用主框架 doPoster 与全局样式。
+ * DBDataSync · 数据追踪（Wave62；Wave63-A CSV 导出）
+ * 关键词 + 来源聚合数据变更时间线（SQL 工单 / 回滚执行 / ETL 运行）：dtQuery / dtExport，复用主框架 doPoster 与全局样式。
  */
 (function () {
     'use strict';
@@ -77,6 +77,19 @@
                 }
             }
         });
+    };
+
+    /* Wave63-A：按当前筛选条件导出数据追踪 CSV（隐藏表单 POST，文件下载；上限 300 条） */
+    window.dtExport = function () {
+        var f = el('dtExportForm');
+        if (!f) {
+            return;
+        }
+        f.elements.keyword.value = el('dtKeyword') ? el('dtKeyword').value.trim() : '';
+        f.elements.source.value = el('dtSource') ? el('dtSource').value : '';
+        f.elements.limit.value = '300';
+        f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/data-tracking/export';
+        f.submit();
     };
 
     var input = el('dtKeyword');

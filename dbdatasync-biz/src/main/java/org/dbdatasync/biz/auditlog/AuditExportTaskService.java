@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import javax.annotation.PreDestroy;
@@ -158,7 +159,7 @@ public class AuditExportTaskService {
     public List<JSONObject> list() {
         synchronized (lock) {
             JSONArray arr = loadSafe();
-            if (purgeExpired(arr)) {
+            if (purgeExpired(arr) > 0) {
                 trimAndWrite(arr);
             }
             List<JSONObject> out = new ArrayList<JSONObject>();
@@ -312,20 +313,37 @@ public class AuditExportTaskService {
     }
 
     /**
-     * 清理超期任务（Wave62-A，须在 lock 内调用）：createdAt 早于 TASK_TTL_DAYS 天且状态为 SUCCESS / FAILED 的任务移除，
-     * 并删除对应 CSV；PENDING / RUNNING 与 createdAt 无法解析的任务保留。返回是否有变更。
+     * 定时清理过期任务（Wave63-B）：每小时触发一次（应用已启用 @EnableScheduling），
+     * 清理 createdAt 超过 TASK_TTL_DAYS 天的 SUCCESS/FAILED 任务并删除对应 CSV；返回本次清理数量（供测试同步调用）。
      */
-    private boolean purgeExpired(JSONArray arr) {
+    @Scheduled(fixedDelay = 3600000L)
+    public int scheduledPurge() {
+        synchronized (lock) {
+            JSONArray arr = loadSafe();
+            int removed = purgeExpired(arr);
+            if (removed > 0) {
+                trimAndWrite(arr);
+                logger.info("audit export task scheduled purge removed {}", removed);
+            }
+            return removed;
+        }
+    }
+
+    /**
+     * 清理超期任务（Wave62-A；Wave63-B 改为返回清理数量，须在 lock 内调用）：createdAt 早于 TASK_TTL_DAYS 天且状态为
+     * SUCCESS / FAILED 的任务移除并删除对应 CSV；PENDING / RUNNING 与 createdAt 无法解析的任务保留。
+     */
+    private int purgeExpired(JSONArray arr) {
         if (arr == null || arr.isEmpty()) {
-            return false;
+            return 0;
         }
         long cutoff = System.currentTimeMillis() - TASK_TTL_DAYS * 86400000L;
-        boolean changed = false;
+        int removed = 0;
         for (int i = arr.size() - 1; i >= 0; i--) {
             JSONObject t = arr.getJSONObject(i);
             if (t == null) {
                 arr.remove(i);
-                changed = true;
+                removed++;
                 continue;
             }
             String st = t.getString("status");
@@ -336,7 +354,7 @@ public class AuditExportTaskService {
             if (created != null && created < cutoff) {
                 String id = t.getString("id");
                 arr.remove(i);
-                changed = true;
+                removed++;
                 if (id != null && !id.isEmpty()) {
                     try {
                         Files.deleteIfExists(exportDir.resolve(id + ".csv"));
@@ -346,7 +364,7 @@ public class AuditExportTaskService {
                 }
             }
         }
-        return changed;
+        return removed;
     }
 
     private static Long parseTime(String text) {

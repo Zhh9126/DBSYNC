@@ -1227,3 +1227,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **数据追踪 `/data-tracking`（菜单 40 项，侧栏【数据资产 → 数据追踪】）**：按关键词（表名/工单号/管道名，模糊）+ 来源（SQL 工单/回滚执行/ETL 运行）聚合数据变更时间线（`/data-tracking/trace` 只读白名单）；SQL 工单命中 SQL/ID/标题/库名，回滚执行按工单号关联，ETL 运行按管道名/ID/运行 ID；时间降序、limit 1-300，缺失/损坏数据源容错。
 - **导出任务生命周期**：新增 7 天 TTL 自动清理（list/create 时清理超期 SUCCESS/FAILED 任务并删 CSV，PENDING/RUNNING 保留）、`/audit-log/export-task-clear`（which=all/SUCCESS/FAILED，只读 403）与审计页“清理已结束”按钮。
 - 测试 5 例全绿（与回归共 21 例）；部署后验证页面、追踪接口与清理接口。
+
+
+---
+
+## 79. Wave63：数据追踪 CSV 导出、审计导出任务定时清理（2026-12-28，对标 NineData）
+
+- **数据追踪 CSV 导出 `/data-tracking/export`**：复用关键词/来源/limit 过滤（最多 300 条），UTF-8 BOM + 中文来源标签 + 字段转义，text/csv 附件下载（只读白名单；source 非法 400 JSON）；数据追踪页新增“导出 CSV”按钮。
+- **导出任务定时清理**：`AuditExportTaskService.scheduledPurge()` 每小时间隔清理超 7 天 SUCCESS/FAILED 任务并删 CSV（PENDING/RUNNING 保留），返回清理数。
+- 测试 4 例全绿（与回归共 18 例）；部署后验证导出与定时清理注册。

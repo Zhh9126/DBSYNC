@@ -542,3 +542,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 导出任务生命周期：AuditExportTaskService 新增 TASK_TTL_DAYS=7，list/create 清理超 7 天的 SUCCESS/FAILED 任务并删除 CSV（PENDING/RUNNING 保留）；clearFinished(which, canOperate)（all/SUCCESS/FAILED，只读 403，非法 which 400）；AuditLogController POST /audit-log/export-task-clear 返回 {removed}；审计页任务面板新增“清理已结束”按钮。
 - 测试 5 例全绿（数据追踪 3 + 任务生命周期 2），审计回归 16 例全绿（共 21 例）；部署后 /data-tracking 页面与 /data-tracking/trace 验证 200（source 非法 400）、/audit-log/export-task-clear 清理生效、菜单门禁 40/40。
 - 下一步（Wave63）：数据追踪支持导出 CSV / 关联跳转、登录/SSO 会话策略增强、LLM 流式取消、审计导出任务过期清理定时化。
+
+
+## 42. Wave63 交付（2026-12-28 11:20，对标 NineData）：数据追踪 CSV 导出、导出任务定时清理
+
+- 数据追踪 CSV 导出 /data-tracking/export（加入 RBAC 只读白名单）：DataTraceService.exportCsv(keyword, source, limit) 复用 trace 过滤（最多 limit 条，≤0 默认 100 上限 300），输出 UTF-8 BOM CSV（表头「时间,来源,操作者,对象,动作,状态,详情」，来源中文标签，字段转义）；DataTraceController POST /data-tracking/export 返回 text/csv 附件（RFC5987 中文文件名，source 非法 400 JSON）；数据追踪页新增“导出 CSV”按钮（隐藏表单，limit 固定 300）。
+- 导出任务过期清理定时化：AuditExportTaskService.purgeExpired 返回清理数量；新增 @Scheduled(fixedDelay=3600000) scheduledPurge() 每小时清理超 7 天的 SUCCESS/FAILED 任务并删除 CSV（PENDING/RUNNING 保留），返回本次清理数。
+- 测试 4 例全绿（追踪导出 3 + 定时清理 1），数据追踪/审计回归 14 例全绿（共 18 例）；部署后 /data-tracking/export 200（text/csv BOM 与表头正确、source 非法 HTTP 400）、页面含导出按钮、服务启动定时任务注册正常。
+- 下一步（Wave64）：登录/SSO 会话策略增强、LLM 流式取消、数据追踪事件关联跳转（工单/审计页）、系统配置项在线查看。

@@ -210,6 +210,59 @@ public class DataTraceService {
         return out;
     }
 
+    /**
+     * 数据追踪 CSV 导出（Wave63-A）：复用 {@link #trace} 的过滤（关键词 / 来源）取最多 limit 条
+     * （≤0 取默认 100，上限 300），输出 UTF-8 BOM CSV：表头「时间,来源,操作者,对象,动作,状态,详情」，
+     * 来源转中文标签（SQL 工单 / 回滚执行 / ETL 运行），字段含逗号/引号/换行时双引号包裹并双写引号。
+     * source 非法抛 IllegalArgumentException。
+     */
+    public String exportCsv(String keyword, String source, int limit) {
+        JSONObject out = trace(keyword, source, limit);
+        JSONArray items = out.getJSONArray("items");
+        StringBuilder sb = new StringBuilder();
+        sb.append('\uFEFF');
+        sb.append("时间,来源,操作者,对象,动作,状态,详情\r\n");
+        if (items != null) {
+            for (int i = 0; i < items.size(); i++) {
+                JSONObject it = items.getJSONObject(i);
+                if (it == null) {
+                    continue;
+                }
+                sb.append(csvField(it.getString("time"))).append(',')
+                        .append(csvField(sourceLabel(it.getString("source")))).append(',')
+                        .append(csvField(it.getString("operator"))).append(',')
+                        .append(csvField(it.getString("ref"))).append(',')
+                        .append(csvField(it.getString("action"))).append(',')
+                        .append(csvField(it.getString("status"))).append(',')
+                        .append(csvField(it.getString("detail")))
+                        .append("\r\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String sourceLabel(String source) {
+        String v = source == null ? "" : source.trim().toUpperCase(Locale.ROOT);
+        if ("TICKET".equals(v)) {
+            return "SQL 工单";
+        }
+        if ("ROLLBACK".equals(v)) {
+            return "回滚执行";
+        }
+        if ("ETL".equals(v)) {
+            return "ETL 运行";
+        }
+        return source == null ? "" : source;
+    }
+
+    private static String csvField(String value) {
+        String v = value == null ? "" : value;
+        if (v.indexOf(',') >= 0 || v.indexOf('"') >= 0 || v.indexOf('\n') >= 0 || v.indexOf('\r') >= 0) {
+            return "\"" + v.replace("\"", "\"\"") + "\"";
+        }
+        return v;
+    }
+
     /* ---------------- 内部 ---------------- */
 
     private JSONArray readJsonArray(Path path, String label) {
