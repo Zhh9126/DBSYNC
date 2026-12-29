@@ -1010,3 +1010,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave113SchemaDiffTest` 5 例（全维度差异/大小写对齐全一致/主键不一致/空集合兜底/类型归一）；biz 全量回归 **547 例全绿**（542+5）。
 - **真机验证（SQLite 源 vs H2 目标，本地零网络依赖）**：onlyInSource（only_src）/onlyInTarget（ONLY_TGT）/typeMismatch 三处真实差异（INTEGER≠BIGINT、TEXT≠CHARACTER VARYING、NUMERIC(10,2)≠DECIMAL）/sizeMismatch 三处/pkMismatch 空（两侧主键标记一致）/sourceColumns+targetColumns 全量视图——**全部正确识别**；测试资产已清理。170 网段仍中断（连续第五轮）。
 - 下一步（Wave114）：schemaDiff 前端入口（迁移任务详情页「结构对比」按钮 + 差异弹窗）、170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、多表批量结构对比评估。
+
+
+## 95. Wave114 交付（2026-12-29 19:25，前端入口收尾）：结构对比弹窗（schemaDiff 前端）
+
+- **明细行「结构对比」入口**（database-sync-detail.js）：每行操作列新增结构对比按钮（fa-columns）——Wave113 schemaDiff 接口的前端 UI 收尾。
+- **对比弹窗**（`showSchemaDiff`）：两侧各「连接器下拉（dbSelect 远程分页搜索 /connector/search）+ 库 + Schema + 表名」——**表名/库名按行数据预填**（migrationDetailCache 的 sourceTable/targetTable/sourceDatabase/sourceSchema）；连接器自选（结构对比作为独立工具不依赖任务连接器绑定，比任务绑定更灵活——与 NineData 结构对比工具定位一致）。
+- **差异结果渲染**（`runSchemaDiff` + `renderSchemaDiffResult`）：头部汇总（源 N 列/目标 M 列/一致 K 列）+ 分组表格——仅源有（红）/仅目标有（红）/类型不一致（橙，源类型 vs 目标类型）/主键不一致（橙）/长度不一致（橙）/完全一致（绿）；每组空时显示「无差异」。
+- 纯前端轮（无 Java 改动）；biz 全量回归 **547 例全绿**（Wave113 基线复验）。真机验证：js 资源生效（showSchemaDiff 渲染 2 处）；接口路径 Wave113 已全维度真机闭环（SQLite→H2）。**UI 交互级浏览器验证受限**（playwright MCP 仅有导航类工具、无表单交互——登录后才能到达详情页，无法自动完成登录表单，已如实记录）。
+- 170 网段仍中断（连续第六轮，运行级迁移验证持续顺延）。
+- 下一步（Wave115）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、多表批量结构对比评估（弹窗支持一次多表）。

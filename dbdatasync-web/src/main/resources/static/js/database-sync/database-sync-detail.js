@@ -560,6 +560,146 @@
             showFailReplayModal(row);
         };
 
+        // Wave114：结构对比入口（明细行「结构对比」按钮）——弹窗自选两侧连接器，
+        // 表名/库名按行数据预填；对比结果分组展示差异（schemaDiff 接口）
+        window.showSchemaDiff = function (detailId) {
+            var row = migrationDetailCache[detailId] || {};
+            showConfirm({
+                title: '表结构对比（源表 vs 目标表）',
+                icon: 'info',
+                size: 'max',
+                position: 'center',
+                body: buildSchemaDiffFormHtml(row),
+                confirmText: '关闭',
+                showCancel: false,
+                onConfirm: function () {
+                }
+            });
+            // 弹窗渲染后初始化两侧连接器下拉（远程分页搜索）
+            $('#sdSrcConn').dbSelect(buildRemotePagingSelectOptions({url: '/connector/search'}));
+            $('#sdTgtConn').dbSelect(buildRemotePagingSelectOptions({url: '/connector/search'}));
+        };
+
+        /** Wave114：结构对比表单（两侧连接器/库/表，表名与库按行预填） */
+        function buildSchemaDiffFormHtml(row) {
+            var srcDb = row.sourceDatabase || '';
+            var srcSchema = row.sourceSchema || '';
+            var tgtDb = row.targetDatabase || '';
+            var tgtSchema = row.targetSchema || '';
+            function half(side, connId, dbVal, schemaVal, tableVal, tableLabel) {
+                return '<div style="flex:1;min-width:260px;padding:10px;border:1px solid #e5e7eb;border-radius:6px;">'
+                    + '<div class="form-item"><label class="form-label">连接器<strong class="text-primary">*</strong></label>'
+                    + '<div class="form-control-area"><select id="' + connId + '" class="form-control"></select></div></div>'
+                    + '<div class="form-item"><label class="form-label">库</label>'
+                    + '<div class="form-control-area"><input type="text" class="form-control" id="' + side + 'Db" value="' + escapeHtml(dbVal) + '" placeholder="库名（可选）"/></div></div>'
+                    + '<div class="form-item"><label class="form-label">Schema</label>'
+                    + '<div class="form-control-area"><input type="text" class="form-control" id="' + side + 'Schema" value="' + escapeHtml(schemaVal) + '" placeholder="模式名（可选）"/></div></div>'
+                    + '<div class="form-item"><label class="form-label">' + tableLabel + '<strong class="text-primary">*</strong></label>'
+                    + '<div class="form-control-area"><input type="text" class="form-control" id="' + side + 'Table" value="' + escapeHtml(tableVal) + '"/></div></div>'
+                    + '</div>';
+            }
+
+            return '<div id="sdForm">'
+                + '<div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">'
+                + half('sdSrc', 'sdSrcConn', srcDb, srcSchema, row.sourceTable || '', '源表名')
+                + half('sdTgt', 'sdTgtConn', tgtDb, tgtSchema, row.targetTable || '', '目标表名')
+                + '</div>'
+                + '<div style="text-align:center;margin-bottom:10px;">'
+                + '<button type="button" class="btn btn-primary btn-sm" onclick="window.runSchemaDiff()"><i class="fa fa-columns"></i> 开始对比</button>'
+                + '</div>'
+                + '<div id="sdResult"></div>'
+                + '</div>';
+        }
+
+        /** Wave114：执行结构对比并渲染差异结果 */
+        window.runSchemaDiff = function () {
+            var srcApi = $('#sdSrcConn').data('dbSelect');
+            var tgtApi = $('#sdTgtConn').data('dbSelect');
+            var srcConn = srcApi && srcApi.getValues ? (srcApi.getValues()[0] || '') : ($('#sdSrcConn').val() || '');
+            var tgtConn = tgtApi && tgtApi.getValues ? (tgtApi.getValues()[0] || '') : ($('#sdTgtConn').val() || '');
+            var srcTable = $('#sdSrcTable').val() || '';
+            var tgtTable = $('#sdTgtTable').val() || '';
+            if (!srcConn || !srcTable || !tgtConn || !tgtTable) {
+                bootGrowl('请选择两侧连接器并填写表名', 'warning');
+                return;
+            }
+            var result = document.getElementById('sdResult');
+            if (result) {
+                result.innerHTML = '<div class="text-center" style="padding:12px;"><i class="fa fa-refresh fa-spin"></i> 正在比对两侧结构…</div>';
+            }
+            doPoster('/database-sync/schemaDiff', {
+                sourceConnectorId: srcConn,
+                sourceDatabase: $('#sdSrcDb').val() || '',
+                sourceSchema: $('#sdSrcSchema').val() || '',
+                sourceTable: srcTable,
+                targetConnectorId: tgtConn,
+                targetDatabase: $('#sdTgtDb').val() || '',
+                targetSchema: $('#sdTgtSchema').val() || '',
+                targetTable: tgtTable
+            }, function (response) {
+                if (!response || !response.success) {
+                    if (result) {
+                        result.innerHTML = '<div class="text-danger" style="padding:12px;">结构对比失败'
+                            + escapeHtml(response && response.message ? '：' + response.message : '') + '</div>';
+                    }
+                    return;
+                }
+                if (result) {
+                    result.innerHTML = renderSchemaDiffResult(response.data || {});
+                }
+            });
+        };
+
+        /** Wave114：差异结果渲染（分组：仅源有/仅目标有/类型/主键/长度不一致/一致列） */
+        function renderSchemaDiffResult(data) {
+            function group(title, items, color, renderCell) {
+                var list = Array.isArray(items) ? items : [];
+                var html = '<div style="margin-top:10px;">'
+                    + '<div style="font-weight:600;color:' + color + ';">' + escapeHtml(title) + '（' + list.length + '）</div>';
+                if (list.length) {
+                    html += '<table class="table"><thead><tr><th>列名</th><th>源</th><th>目标</th></tr></thead><tbody>';
+                    list.forEach(function (item) {
+                        html += '<tr>' + renderCell(item) + '</tr>';
+                    });
+                    html += '</tbody></table>';
+                } else {
+                    html += '<div class="text-gray-400" style="font-size:12px;padding:4px 0;">无差异</div>';
+                }
+                html += '</div>';
+                return html;
+            }
+
+            function colCell(prefix, item, key) {
+                return '<td>' + escapeHtml(String(item[key] == null ? '-' : item[key])) + '</td>';
+            }
+
+            return '<div class="text-tertiary" style="font-size:12px;">'
+                + escapeHtml(String(data.sourceTable || '-')) + ' → ' + escapeHtml(String(data.targetTable || '-'))
+                + '：源 ' + (data.sourceCount != null ? data.sourceCount : '-') + ' 列 / 目标 '
+                + (data.targetCount != null ? data.targetCount : '-') + ' 列 / 一致 '
+                + (data.sameCount != null ? data.sameCount : '-') + ' 列</div>'
+                + group('仅源有', data.onlyInSource, '#dc2626', function (item) {
+                    return '<td>' + escapeHtml(item.name) + '</td><td>' + escapeHtml(item.type) + '</td><td>-</td>';
+                })
+                + group('仅目标有', data.onlyInTarget, '#dc2626', function (item) {
+                    return '<td>' + escapeHtml(item.name) + '</td><td>-</td><td>' + escapeHtml(item.type) + '</td>';
+                })
+                + group('类型不一致', data.typeMismatch, '#d97706', function (item) {
+                    return '<td>' + escapeHtml(item.name) + '</td><td>' + escapeHtml(item.type) + '</td><td>' + escapeHtml(item.targetType || '-') + '</td>';
+                })
+                + group('主键不一致', data.pkMismatch, '#d97706', function (item) {
+                    return '<td>' + escapeHtml(item.name) + '</td><td>主键=' + (item.pk ? '是' : '否') + '</td><td>主键=' + (item.targetPk ? '是' : '否') + '</td>';
+                })
+                + group('长度不一致', data.sizeMismatch, '#d97706', function (item) {
+                    return '<td>' + escapeHtml(item.name) + '</td><td>' + (item.columnSize != null ? item.columnSize : '-') + '</td><td>' + (item.targetColumnSize != null ? item.targetColumnSize : '-') + '</td>';
+                })
+                + group('完全一致', (data.sameColumns || []).map(function (name) {
+                    return {name: name};
+                }), '#16a34a', function (item) {
+                    return '<td>' + escapeHtml(item.name) + '</td><td colspan="2" class="text-gray-400">一致</td>';
+                });
+        }
+
         // Wave89：重推后刷新明细（failTotal 与 Meta 自减同步落库，主动重拉消除显示时差）
         var detailRefreshTimer = null;
 
@@ -878,6 +1018,7 @@
                     + '<td class="ds-slice-badge-cell">' + formatSliceProgress(sliceProgressMap, row) + '</td>'
                     + '<td>' + formatDate(row.updateTime || '') + '</td>'
                     + '<td><button type="button" class="table-action-btn view diff-detail-btn" title="查看详情" onclick="showMigrationDetail(\'' + detailId.replace(/'/g, '') + '\')"><i class="fa fa-eye"></i></button>'
+                    + '<button type="button" class="table-action-btn view" title="结构对比：比对源表与目标表列差异（仅源有/仅目标有/类型/主键/长度不一致）" onclick="window.showSchemaDiff(' + detailId.replace(/[^a-zA-Z0-9_-]/g, '') + ')"><i class="fa fa-columns"></i></button>'
                     + ((Number(row.failTotal) || 0) > 0
                         ? '<button type="button" class="table-action-btn view" title="查看失败明细并重推（链路健康死信重放）" onclick="window.showFailReplay(' + detailId.replace(/[^a-zA-Z0-9_-]/g, '') + ')"><i class="fa fa-repeat"></i></button>'
                         : '')
