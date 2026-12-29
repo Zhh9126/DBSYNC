@@ -1753,3 +1753,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`POST /database-sync/rowCountCompare`**（只读白名单）：批量表对逐表两侧行数（池外临时连接 COUNT(1)——MySQL 反引号/其他双引号）；输出 sourceCount/targetCount/diff/equal；单表失败降级。
 - 前端弹窗「行数对比」按钮 → 结果表格（一致绿/差 N 红/失败降级红字）。
 - 测试 1 例；biz 全量回归 **562 例全绿**；真机验证（10/10 一致、5/3 差 -2、目标缺失表降级报错）。
+
+
+---
+
+## 136. Wave120：行数对比结果 CSV 导出（2026-12-29）
+
+- **`POST /database-sync/rowCountExport`**（只读白名单，文件下载）：逐表行数一致性摘要（源/目标行数/差值/一致/错误降级——错误含逗号自动转义）；BOM + 中文表头 + `X-Export-Rows`。
+- 前端弹窗「导出行数 CSV」按钮（与「导出结构 CSV」并列）。
+- 测试 3 例（回归矩阵）；biz 全量回归 **565 例全绿**；真机验证（3 行导出、错误列转义正确）。

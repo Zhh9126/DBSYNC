@@ -95,6 +95,7 @@ public class RbacPolicy {
             "/database-sync/schemaDiffExport",
             "/database-sync/schemaDiffTaskPairs",
             "/database-sync/rowCountCompare",
+            "/database-sync/rowCountExport",
             "/database-sync/failRows",
             "/monitor/syncBatchProgress",
             "/monitor/syncBatchHistory",

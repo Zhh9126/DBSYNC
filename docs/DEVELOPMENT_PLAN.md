@@ -1065,3 +1065,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave119RowCountTest` 1 例（计数 SQL 构建矩阵——MySQL 反引号/其他双引号/null 兜底）；Wave118 回归 4 例；biz 全量回归 **562 例全绿**（561+1）。过程修复一处编译错误（DatabaseConnectorInstance 真实包名 org.dbdatasync.sdk.connector.database——非 sdk.connector）。
 - **真机验证（SQLite 双侧三表对）**：一致表 src=10/tgt=10/diff=0/equal=true；不一致表 src=5/tgt=3/**diff=-2**/equal=false；目标缺失表**单表错误降级**（「no such table」明确报错、整批不受影响）；资产已清理。170 网段仍中断（连续第十一轮）。
 - 下一步（Wave120）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、行数对比结果导出 CSV 评估（复用结构对比导出模式）、结构差异驱动 validate-sync 抽样任务创建评估。
+
+
+## 101. Wave120 交付（2026-12-29 22:10，导出补齐）：行数对比结果 CSV 导出
+
+- **行数对比导出接口**（`POST /database-sync/rowCountExport`，只读白名单，文件下载）：复用 rowCountCompare 逻辑组装——源表/目标表/源行数/目标行数/差值（目标-源）/一致（是/否）/错误（单表降级行，错误信息含逗号自动引号转义）；UTF-8 BOM + 中文表头 + CRLF + `X-Export-Rows`（与结构对比/重推历史导出模式一致）。
+- **前端**：结构对比弹窗按钮排新增「导出行数 CSV」（与导出结构 CSV 并列——两个导出按钮分别命名）——隐藏表单 POST 带当前弹窗参数（单表自动拼单表对/批量取 textarea）。
+- 测试：`Wave120RowCountExportTest` 3 例（计数 SQL 回归/转义回归/导出列表语义回归——导出组装复用既有转义与计数）；Wave119 回归 1 例；biz 全量回归 **565 例全绿**（562+3）。
+- **真机验证（SQLite 双侧三表对导出）**：`X-Export-Rows: 3` + `text/csv`；CSV 完整——一致表 10/10/0/是、不一致表 5/3/-2/否、缺失表空数 + **错误列含逗号被正确引号包裹**；js 资源 exportRowCountCsv 2 处；资产已清理。170 网段仍中断（连续第十二轮）。
+- 下一步（Wave121）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、结构差异驱动 validate-sync 抽样任务创建评估、行数对比 × 结构对比联合报告评估（一次调用双维度摘要）。

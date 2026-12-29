@@ -930,6 +930,30 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave120：行数对比结果 CSV 导出（只读）——批量表对逐表行数一致性摘要：
+     * 源表/目标表/源行数/目标行数/差值（目标-源）/一致（是/否）/错误（单表降级行）；
+     * UTF-8 BOM + 中文表头 + CRLF + 引号转义（与结构对比导出同模式）。
+     */
+    @Override
+    public String exportRowCountCsv(Map<String, String> params) {
+        List<Map<String, Object>> results = rowCountCompare(params);
+        StringBuilder sb = new StringBuilder();
+        sb.append('\ufeff');
+        sb.append("源表,目标表,源行数,目标行数,差值,一致,错误\r\n");
+        for (Map<String, Object> item : results) {
+            sb.append(csvCellOf(String.valueOf(item.get("sourceTable")))).append(',')
+                    .append(csvCellOf(String.valueOf(item.get("targetTable")))).append(',')
+                    .append(item.get("sourceCount") == null ? "" : item.get("sourceCount")).append(',')
+                    .append(item.get("targetCount") == null ? "" : item.get("targetCount")).append(',')
+                    .append(item.get("diff") == null ? "" : item.get("diff")).append(',')
+                    .append(Boolean.TRUE.equals(item.get("equal")) ? "是" : "否").append(',')
+                    .append(csvCellOf(String.valueOf(item.get("error") == null ? "" : item.get("error"))))
+                    .append("\r\n");
+        }
+        return sb.toString();
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
      */
     @Override

@@ -376,6 +376,33 @@ public class DatabaseSyncController extends BaseController {
             return RestResult.restFail(e.getMessage());
         }
     }
+
+    /**
+     * Wave120：行数对比结果 CSV 导出（只读文件下载）——逐表行数一致性摘要；
+     * UTF-8 BOM + 中文表头 + X-Export-Rows（与结构对比导出模式一致）。
+     */
+    @PostMapping("/rowCountExport")
+    @ResponseBody
+    public ResponseEntity<byte[]> rowCountExport(HttpServletRequest request) {
+        try {
+            String csv = databaseSyncService.exportRowCountCsv(getParams(request));
+            String stamp = new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date());
+            String encoded = java.net.URLEncoder.encode("行数对比-" + stamp + ".csv", "UTF-8").replace("+", "%20");
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"));
+            headers.set(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"row-count-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+            headers.set("X-Export-Rows", String.valueOf(countCsvDataRows(csv)));
+            return ResponseEntity.ok().headers(headers).body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.error("行数对比 CSV 导出失败", e);
+            org.springframework.http.HttpHeaders errorHeaders = new org.springframework.http.HttpHeaders();
+            errorHeaders.setContentType(org.springframework.http.MediaType.parseMediaType("application/json;charset=UTF-8"));
+            byte[] body = com.alibaba.fastjson2.JSON.toJSONString(RestResult.restFail("行数对比 CSV 导出失败：" + e.getMessage()))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return ResponseEntity.status(500).headers(errorHeaders).body(body);
+        }
+    }
     /**
      * Wave117：结构对比结果 CSV 导出（只读文件下载）——批量对比逐表差异摘要；
      * UTF-8 BOM + 中文表头；错误返回 JSON（与重推历史导出模式一致）。
