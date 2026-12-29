@@ -49,6 +49,7 @@ import org.dbdatasync.sdk.model.CommonTaskSnapshot;
 import org.dbdatasync.sdk.model.DatabaseMapping;
 import org.dbdatasync.sdk.model.DatabaseSyncTask;
 import org.dbdatasync.sdk.model.Field;
+import org.dbdatasync.sdk.model.ConnectorConfig;
 import org.dbdatasync.sdk.model.MetaInfo;
 import org.dbdatasync.sdk.model.Table;
 import org.dbdatasync.sdk.model.TableMapping;
@@ -78,6 +79,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -477,6 +479,184 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
         } catch (NumberFormatException e) {
             return 0L;
         }
+    }
+
+    /**
+     * Wave113：表结构对比（只读）——对标 NineData Schema 比对：两侧列集合差异。
+     * <p>参数：sourceConnectorId/sourceDatabase/sourceSchema/sourceTable 与
+     * targetConnectorId/targetDatabase/targetSchema/targetTable（单表对比）；
+     * 列名大写对齐（跨库大小写差异）、typeName 大写归一比对。</p>
+     */
+    @Override
+    public Map<String, Object> schemaDiff(Map<String, String> params) {
+        String sourceConnectorId = params.get("sourceConnectorId");
+        String sourceTable = params.get("sourceTable");
+        String targetConnectorId = params.get("targetConnectorId");
+        String targetTable = params.get("targetTable");
+        Assert.hasText(sourceConnectorId, "源连接器不能为空");
+        Assert.hasText(sourceTable, "源表名不能为空");
+        Assert.hasText(targetConnectorId, "目标连接器不能为空");
+        Assert.hasText(targetTable, "目标表名不能为空");
+        List<Field> sourceColumns = loadColumns(sourceConnectorId, params.get("sourceDatabase"),
+                params.get("sourceSchema"), sourceTable);
+        List<Field> targetColumns = loadColumns(targetConnectorId, params.get("targetDatabase"),
+                params.get("targetSchema"), targetTable);
+        Map<String, Object> view = buildSchemaDiff(sourceTable, targetTable, sourceColumns, targetColumns);
+        view.put("sourceColumns", toColumnViews(sourceColumns));
+        view.put("targetColumns", toColumnViews(targetColumns));
+        return view;
+    }
+
+    /** Wave113：取一侧表列元数据——池外临时连接（与 Wave97 isAlive 同模式）：按连接器
+     * 配置临时建实例查元数据后立即关闭（结构对比是独立查询，不依赖任务级连接池注册） */
+    private List<Field> loadColumns(String connectorId, String database, String schema, String table) {
+        ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
+        DefaultConnectorServiceContext context = ConnectorServiceContextUtil.buildConnectorServiceContext(
+                "schema-diff", connectorId, database, schema, connectorId, database, schema, false);
+        context.addTablePattern(buildTable(table));
+        org.dbdatasync.sdk.spi.ConnectorService service = connectorFactory.getConnectorService(config);
+        ConnectorInstance temp = null;
+        try {
+            temp = service.connect(config, context);
+            List<MetaInfo> metaInfos = connectorFactory.getMetaInfo(temp, context);
+            if (CollectionUtils.isEmpty(metaInfos)) {
+                return new ArrayList<>();
+            }
+            return metaInfos.get(0) == null || metaInfos.get(0).getColumn() == null
+                    ? new ArrayList<>() : metaInfos.get(0).getColumn();
+        } finally {
+            if (temp != null) {
+                try {
+                    service.disconnect(temp);
+                } catch (Exception ignore) {
+                    // 临时连接关闭失败可忽略
+                }
+            }
+        }
+    }
+
+    /** Wave113：构造单表 Pattern（Table 仅名称） */
+    private static org.dbdatasync.sdk.model.Table buildTable(String name) {
+        org.dbdatasync.sdk.model.Table table = new org.dbdatasync.sdk.model.Table();
+        table.setName(name);
+        return table;
+    }
+
+    /**
+     * Wave113：结构差异计算（静态纯函数，可单测）——列名大写对齐；输出
+     * onlyInSource/onlyInTarget/typeMismatch/pkMismatch/sizeMismatch/sameColumns。
+     */
+    static Map<String, Object> buildSchemaDiff(String sourceTable, String targetTable,
+                                               List<Field> sourceColumns, List<Field> targetColumns) {
+        Map<String, Field> sourceIdx = indexByUpperName(sourceColumns);
+        Map<String, Field> targetIdx = indexByUpperName(targetColumns);
+        List<Map<String, Object>> onlyInSource = new ArrayList<>();
+        List<Map<String, Object>> onlyInTarget = new ArrayList<>();
+        List<Map<String, Object>> typeMismatch = new ArrayList<>();
+        List<Map<String, Object>> pkMismatch = new ArrayList<>();
+        List<Map<String, Object>> sizeMismatch = new ArrayList<>();
+        List<String> sameColumns = new ArrayList<>();
+        for (Field source : sourceColumns == null ? Collections.<Field>emptyList() : sourceColumns) {
+            String key = upperName(source);
+            if (sourceIdx.get(key) == null) {
+                continue; // 重复列名防御
+            }
+            Field target = targetIdx.get(key);
+            if (target == null) {
+                onlyInSource.add(columnView(source));
+                continue;
+            }
+            String sourceType = normalizeTypeName(source.getTypeName());
+            String targetType = normalizeTypeName(target.getTypeName());
+            if (!sourceType.equals(targetType)) {
+                Map<String, Object> diff = columnView(source);
+                diff.put("targetType", targetType);
+                typeMismatch.add(diff);
+            }
+            if (source.isPk() != target.isPk()) {
+                Map<String, Object> diff = columnView(source);
+                diff.put("targetPk", target.isPk());
+                pkMismatch.add(diff);
+            }
+            if (source.getColumnSize() != target.getColumnSize()) {
+                Map<String, Object> diff = columnView(source);
+                diff.put("targetColumnSize", target.getColumnSize());
+                sizeMismatch.add(diff);
+            }
+            if (sourceType.equals(targetType) && source.isPk() == target.isPk()
+                    && source.getColumnSize() == target.getColumnSize()) {
+                sameColumns.add(source.getName());
+            }
+        }
+        for (Field target : targetColumns == null ? Collections.<Field>emptyList() : targetColumns) {
+            String key = upperName(target);
+            if (targetIdx.get(key) != null && sourceIdx.get(key) == null) {
+                onlyInTarget.add(columnView(target));
+            }
+        }
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("sourceTable", sourceTable);
+        view.put("targetTable", targetTable);
+        view.put("sourceCount", sourceIdx.size());
+        view.put("targetCount", targetIdx.size());
+        view.put("onlyInSource", onlyInSource);
+        view.put("onlyInTarget", onlyInTarget);
+        view.put("typeMismatch", typeMismatch);
+        view.put("pkMismatch", pkMismatch);
+        view.put("sizeMismatch", sizeMismatch);
+        view.put("sameColumns", sameColumns);
+        view.put("sameCount", sameColumns.size());
+        return view;
+    }
+
+    /** Wave113：列名大写索引（重复列名按首个） */
+    private static Map<String, Field> indexByUpperName(List<Field> columns) {
+        Map<String, Field> idx = new LinkedHashMap<>();
+        if (columns == null) {
+            return idx;
+        }
+        for (Field field : columns) {
+            if (field == null || StringUtil.isBlank(field.getName())) {
+                continue;
+            }
+            idx.putIfAbsent(field.getName().toUpperCase(Locale.ROOT), field);
+        }
+        return idx;
+    }
+
+    /** Wave113：列名大写键（null 安全） */
+    private static String upperName(Field field) {
+        return field == null || field.getName() == null ? "" : field.getName().toUpperCase(Locale.ROOT);
+    }
+
+    /** Wave113：类型名大写归一（空安全 + 空白清理） */
+    static String normalizeTypeName(String typeName) {
+        String t = typeName == null ? "" : typeName.trim().toUpperCase(Locale.ROOT);
+        return t.isEmpty() ? "" : t;
+    }
+
+    /** Wave113：列视图（名称/类型/主键/长度） */
+    private static Map<String, Object> columnView(Field field) {
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("name", field.getName());
+        view.put("type", normalizeTypeName(field.getTypeName()));
+        view.put("pk", field.isPk());
+        view.put("columnSize", field.getColumnSize());
+        return view;
+    }
+
+    /** Wave113：列视图列表（null 安全） */
+    private static List<Map<String, Object>> toColumnViews(List<Field> columns) {
+        List<Map<String, Object>> views = new ArrayList<>();
+        if (columns == null) {
+            return views;
+        }
+        for (Field field : columns) {
+            if (field != null) {
+                views.add(columnView(field));
+            }
+        }
+        return views;
     }
 
     /**

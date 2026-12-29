@@ -313,6 +313,21 @@ public class DatabaseSyncController extends BaseController {
     }
 
     /**
+     * Wave113：表结构对比（只读）——两侧列集合差异（仅源有/仅目标有/类型不一致/
+     * 主键不一致/长度不一致/一致列），对标 NineData Schema 比对。
+     */
+    @PostMapping("/schemaDiff")
+    @ResponseBody
+    public RestResult schemaDiff(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(databaseSyncService.schemaDiff(getParams(request)));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（只读，加入 RBAC 白名单）：TASK_DETAIL 中 IS_SUCCESS=FAIL
      * 的行（可重试级与死信级统一来源）；行 id 用于 POST /monitor/sync（metaId=tableGroupId）重推。
      */

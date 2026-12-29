@@ -1001,3 +1001,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 纯 UI + 响应头增强轮（无新业务逻辑，无新单测）；biz 全量回归 **542 例全绿**。
 - **真机验证**：全量导出 `X-Export-Rows: 4` 与 CSV 5 行（表头+4 批次）一致；仅失败导出 `X-Export-Rows: 0`（表头）；前端 js 资源渲染时间范围选择器（frExportRange 3 处）。170 网段仍中断（连续第四轮，运行级迁移验证持续顺延）。
 - 下一步（Wave113）：170 网段恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、重推历史「按批次 ID 查详情」评估（历史弹窗行点击展示失败明细全量）。
+
+
+## 94. Wave113 交付（2026-12-29 19:00，结构比对）：表结构对比接口（对标 NineData Schema 比对）
+
+- **表结构对比**（`POST /database-sync/schemaDiff`，只读白名单）：单表两侧列集合差异——仅源有/仅目标有/类型不一致（typeName 大写归一比对）/主键不一致/长度不一致/一致列计数 + 两侧列全量视图；列名大写对齐（跨库大小写差异，Kingbase 小写 vs H2 大写场景适用）。
+- **池外列元数据加载**（`loadColumns`，与 Wave97 isAlive 同模式）：按连接器配置临时建实例查元数据后立即关闭——**结构对比是独立查询不依赖任务级连接池注册**（首版走 parserComponent.getMetaInfo 报「ConnectorInstance can not null」——连接池按 taskId+connectorId 注册，临时 ID 无实例；当日发现当日修复为池外模式）。
+- 测试：`Wave113SchemaDiffTest` 5 例（全维度差异/大小写对齐全一致/主键不一致/空集合兜底/类型归一）；biz 全量回归 **547 例全绿**（542+5）。
+- **真机验证（SQLite 源 vs H2 目标，本地零网络依赖）**：onlyInSource（only_src）/onlyInTarget（ONLY_TGT）/typeMismatch 三处真实差异（INTEGER≠BIGINT、TEXT≠CHARACTER VARYING、NUMERIC(10,2)≠DECIMAL）/sizeMismatch 三处/pkMismatch 空（两侧主键标记一致）/sourceColumns+targetColumns 全量视图——**全部正确识别**；测试资产已清理。170 网段仍中断（连续第五轮）。
+- 下一步（Wave114）：schemaDiff 前端入口（迁移任务详情页「结构对比」按钮 + 差异弹窗）、170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、多表批量结构对比评估。

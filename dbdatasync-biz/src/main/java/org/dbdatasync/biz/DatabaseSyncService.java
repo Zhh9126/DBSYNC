@@ -124,6 +124,10 @@ public interface DatabaseSyncService {
      * Wave110：整库迁移任务级进度汇总（只读）——表级完成数 / 分片级进度 / 百分比与运行态。
      */
     java.util.Map<String, Object> taskProgress(String taskId);
+    /**
+     * Wave113：表结构对比（只读）——两侧列集合差异（仅源有/仅目标有/类型不一致/主键不一致/长度不一致）。
+     */
+    java.util.Map<String, Object> schemaDiff(java.util.Map<String, String> params);
 
     /**
      * Wave88：按表映射查询逐行失败明细（TASK_DETAIL IS_SUCCESS=FAIL 行，供详情页失败重推）。
