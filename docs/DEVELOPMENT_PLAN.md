@@ -1083,3 +1083,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave121UnifiedCompareTest` 3 例（structureOk 组成语义——同构过/类型差异不过/双侧 0 列不过、rowsOk 差值口径、双维度聚合）；Wave119/120 回归 4 例；biz 全量回归 **568 例全绿**（565+3）。过程修复一处测试编译错误（Object && Boolean 需 cast）。
 - **真机验证（SQLite 双侧四表对——四态全覆盖）**：双绿表 overall=true（10/10）；结构差异表 structOk=false + rowsOk=true（仅源有列）；行数差异表 structOk=true + rowsOk=false（9/6）；目标缺失表错误降级；汇总 1/1/1/1 全对；资产已清理。170 网段仍中断（连续第十三轮）。
 - 下一步（Wave122）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、联合检查结果导出 CSV 评估（双维度摘要导出）、结构差异驱动 validate-sync 抽样任务创建评估。
+
+
+## 103. Wave122 交付（2026-12-29 23:15，联合导出）：联合检查结果 CSV 导出
+
+- **联合导出接口**（`POST /database-sync/unifiedExport`，只读白名单，文件下载）：复用 unifiedCompare 组装——双维度摘要逐表一行（源表/目标表/结构判定（一致/差异）/源行数/目标行数/行数差值/行数判定/双维度总判定（全绿/不通过）/差异明细计数（仅源有/仅目标有/类型差异/主键差异/一致列）/错误）；`buildUnifiedCsvRow` 静态纯函数（错误降级行中间列空 + 错误列转义；null structure/rows 防御降级非全绿）；BOM + 中文表头 + CRLF + `X-Export-Rows`。
+- **前端**：「导出联合 CSV」按钮（与导出行数 CSV 并列）——隐藏表单 POST 带当前弹窗参数。
+- 测试：`Wave122UnifiedExportTest` 4 例（全绿行/行数不一致行/错误降级行/null 防御行）；Wave121 回归 3 例；biz 全量回归 **572 例全绿**（568+4）。过程修正一处测试期望串逗号计数笔误。
+- **真机验证（SQLite 双侧三表对导出）**：`X-Export-Rows: 3` + `text/csv`；CSV 完整——全绿行（一致/10/10/0/一致/全绿/明细计数）、不通过行（9/6/-3/不一致/不通过）、**错误降级行**（中间列空 + 错误列含逗号引号包裹）；js 资源导出函数 2 处；资产已清理。170 网段仍中断（连续第十四轮）。
+- 下一步（Wave123）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、结构差异驱动 validate-sync 抽样任务创建评估、对比工具链整体回归（结构/行数/联合三工具 + 三导出）。

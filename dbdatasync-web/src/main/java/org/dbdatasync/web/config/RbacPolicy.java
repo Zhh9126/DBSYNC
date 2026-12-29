@@ -97,6 +97,7 @@ public class RbacPolicy {
             "/database-sync/rowCountCompare",
             "/database-sync/rowCountExport",
             "/database-sync/unifiedCompare",
+            "/database-sync/unifiedExport",
             "/database-sync/failRows",
             "/monitor/syncBatchProgress",
             "/monitor/syncBatchHistory",

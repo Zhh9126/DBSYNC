@@ -1033,6 +1033,58 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave122：联合检查结果 CSV 导出（只读）——双维度摘要逐表一行：
+     * 源表/目标表/结构判定/行数判定（源/目标/差值）/双维度总判定/结构差异明细
+     * （仅源有/仅目标有/类型差异/主键差异/一致列）/错误（单表降级行）；
+     * UTF-8 BOM + 中文表头 + CRLF + 引号转义（与其他导出同模式）。
+     */
+    @Override
+    public String exportUnifiedCsv(Map<String, String> params) {
+        Map<String, Object> view = unifiedCompare(params);
+        List<Map<String, Object>> items = (List<Map<String, Object>>) view.get("items");
+        StringBuilder sb = new StringBuilder();
+        sb.append('\ufeff');
+        sb.append("源表,目标表,结构判定,源行数,目标行数,行数差值,行数判定,双维度总判定,仅源有,仅目标有,类型差异,主键差异,一致列,错误\r\n");
+        if (items != null) {
+            for (Map<String, Object> item : items) {
+                sb.append(buildUnifiedCsvRow(item)).append("\r\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Wave122：联合检查单表 CSV 行（静态纯函数，可单测）——结构/行数判定
+     * + 差异明细计数 + 错误降级（错误时各列降级为空、判定列为空）。
+     */
+    static String buildUnifiedCsvRow(Map<String, Object> item) {
+        String sourceTable = String.valueOf(item.get("sourceTable"));
+        String targetTable = String.valueOf(item.get("targetTable"));
+        if (StringUtil.isNotBlank(String.valueOf(item.get("error")))) {
+            // 单表失败降级行：表名 + 错误（中间列空）
+            return csvCellOf(sourceTable) + ',' + csvCellOf(targetTable)
+                    + ",,,,,,,,,,," + csvCellOf(String.valueOf(item.get("error")));
+        }
+        Map<String, Object> structure = (Map<String, Object>) item.get("structure");
+        Map<String, Object> rows = (Map<String, Object>) item.get("rows");
+        Map<String, Object> safeStructure = structure == null ? new LinkedHashMap<>() : structure;
+        Map<String, Object> safeRows = rows == null ? new LinkedHashMap<>() : rows;
+        return csvCellOf(sourceTable) + ',' + csvCellOf(targetTable) + ','
+                + (Boolean.TRUE.equals(item.get("structureOk")) ? "一致" : "差异") + ','
+                + (safeRows.get("sourceRows") == null ? "" : safeRows.get("sourceRows")) + ','
+                + (safeRows.get("targetRows") == null ? "" : safeRows.get("targetRows")) + ','
+                + (safeRows.get("rowsDiff") == null ? "" : safeRows.get("rowsDiff")) + ','
+                + (Boolean.TRUE.equals(item.get("rowsOk")) ? "一致" : "不一致") + ','
+                + (Boolean.TRUE.equals(item.get("overallOk")) ? "全绿" : "不通过") + ','
+                + sizeOf(safeStructure.get("onlyInSource")) + ','
+                + sizeOf(safeStructure.get("onlyInTarget")) + ','
+                + sizeOf(safeStructure.get("typeMismatch")) + ','
+                + sizeOf(safeStructure.get("pkMismatch")) + ','
+                + (safeStructure.get("sameCount") == null ? "" : safeStructure.get("sameCount")) + ','
+                + "";
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
      */
     @Override

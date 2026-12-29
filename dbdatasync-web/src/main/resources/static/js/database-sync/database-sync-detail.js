@@ -624,10 +624,63 @@
                 + ' title="导出批量对比结果为 CSV 文件（逐表差异摘要——列数/一致列/各差异计数/0 列标记）"><i class="fa fa-download"></i> 导出结构 CSV</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportRowCountCsv()"'
                 + ' title="导出行数对比结果为 CSV 文件（逐表源/目标行数/差值/一致性）"><i class="fa fa-download"></i> 导出行数 CSV</button>'
+                + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportUnifiedCsv()"'
+                + ' title="导出联合检查结果为 CSV 文件（逐表双维度摘要——结构/行数判定 + 差异明细计数）"><i class="fa fa-download"></i> 导出联合 CSV</button>'
                 + '</div>'
                 + '<div id="sdResult"></div>'
                 + '</div>';
         }
+
+        /** Wave122：导出联合检查结果为 CSV（隐藏表单 POST 文件下载，带当前弹窗参数） */
+        window.exportUnifiedCsv = function () {
+            var srcApi = $('#sdSrcConn').data('dbSelect');
+            var tgtApi = $('#sdTgtConn').data('dbSelect');
+            var srcConn = srcApi && srcApi.getValues ? (srcApi.getValues()[0] || '') : ($('#sdSrcConn').val() || '');
+            var tgtConn = tgtApi && tgtApi.getValues ? (tgtApi.getValues()[0] || '') : ($('#sdTgtConn').val() || '');
+            var batchMode = document.getElementById('sdBatchMode');
+            var isBatch = batchMode && batchMode.checked;
+            var tablePairs = isBatch ? ($('#sdBatchArea').val() || '').trim() : '';
+            if (!isBatch) {
+                var srcTable = $('#sdSrcTable').val() || '';
+                var tgtTable = $('#sdTgtTable').val() || '';
+                if (srcTable && tgtTable) {
+                    tablePairs = srcTable + '|' + tgtTable;
+                } else if (srcTable) {
+                    tablePairs = srcTable;
+                }
+            }
+            if (!srcConn || !tgtConn || !tablePairs) {
+                bootGrowl('请选择两侧连接器并填写表对（批量模式填多表对）', 'warning');
+                return;
+            }
+            var f = document.createElement('form');
+            f.method = 'post';
+            f.style.display = 'none';
+            f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/database-sync/unifiedExport';
+            var fields = {
+                sourceConnectorId: srcConn,
+                sourceDatabase: $('#sdSrcDb').val() || '',
+                sourceSchema: $('#sdSrcSchema').val() || '',
+                targetConnectorId: tgtConn,
+                targetDatabase: $('#sdTgtDb').val() || '',
+                targetSchema: $('#sdTgtSchema').val() || '',
+                tablePairs: tablePairs
+            };
+            Object.keys(fields).forEach(function (k) {
+                var input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = k;
+                input.value = fields[k] == null ? '' : fields[k];
+                f.appendChild(input);
+            });
+            document.body.appendChild(f);
+            f.submit();
+            setTimeout(function () {
+                if (f.parentNode) {
+                    f.parentNode.removeChild(f);
+                }
+            }, 500);
+        };
 
         /** Wave121：联合检查（结构差异 + 行数一致性双维度一次调用） */
         window.runUnifiedCompare = function () {

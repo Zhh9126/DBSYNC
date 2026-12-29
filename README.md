@@ -1771,3 +1771,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`POST /database-sync/unifiedCompare`**（只读白名单）：批量表对一次调用双维度——每表 structure（列差异）+ rows（行数一致性）+ structureOk/rowsOk/overallOk；汇总四计数；单表降级。
 - 前端「联合检查」按钮（主按钮排）→ 汇总行 + 每表双徽章表格（结构/行数）+ 差异明细列。
 - 测试 3 例；biz 全量回归 **568 例全绿**；真机验证四态全覆盖（双绿/结构差异/行数差异/错误 1/1/1/1）。
+
+
+---
+
+## 138. Wave122：联合检查结果 CSV 导出（2026-12-29）
+
+- **`POST /database-sync/unifiedExport`**（只读白名单，文件下载）：双维度摘要逐表一行（结构/行数判定 + 总判定 + 差异明细计数 + 错误降级）；BOM + `X-Export-Rows`。
+- 前端「导出联合 CSV」按钮（与其他导出并列）。
+- 测试 4 例（行组装四态）；biz 全量回归 **572 例全绿**；真机验证（全绿/不通过/错误降级 + 转义正确）。

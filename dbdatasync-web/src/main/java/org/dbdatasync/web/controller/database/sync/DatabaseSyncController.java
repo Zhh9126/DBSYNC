@@ -378,6 +378,32 @@ public class DatabaseSyncController extends BaseController {
     }
 
     /**
+     * Wave122：联合检查结果 CSV 导出（只读文件下载）——双维度摘要逐表一行；
+     * UTF-8 BOM + 中文表头 + X-Export-Rows（与其他导出模式一致）。
+     */
+    @PostMapping("/unifiedExport")
+    @ResponseBody
+    public ResponseEntity<byte[]> unifiedExport(HttpServletRequest request) {
+        try {
+            String csv = databaseSyncService.exportUnifiedCsv(getParams(request));
+            String stamp = new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date());
+            String encoded = java.net.URLEncoder.encode("联合检查-" + stamp + ".csv", "UTF-8").replace("+", "%20");
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"));
+            headers.set(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"unified-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+            headers.set("X-Export-Rows", String.valueOf(countCsvDataRows(csv)));
+            return ResponseEntity.ok().headers(headers).body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.error("联合检查 CSV 导出失败", e);
+            org.springframework.http.HttpHeaders errorHeaders = new org.springframework.http.HttpHeaders();
+            errorHeaders.setContentType(org.springframework.http.MediaType.parseMediaType("application/json;charset=UTF-8"));
+            byte[] body = com.alibaba.fastjson2.JSON.toJSONString(RestResult.restFail("联合检查 CSV 导出失败：" + e.getMessage()))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return ResponseEntity.status(500).headers(errorHeaders).body(body);
+        }
+    }
+    /**
      * Wave121：联合检查（只读）——批量表对「结构差异 + 行数一致性」双维度一次调用
      * （结构对比与行数对比的联合摘要，前端「联合检查」入口）。
      */
