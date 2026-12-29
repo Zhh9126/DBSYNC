@@ -983,3 +983,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave110TaskProgressTest` 4 例；Wave83 回归 4 例通过；biz 全量回归 **538 例全绿**（534+4）。
 - 端点验证：空参「任务ID不能为空」、不存在「任务不存在」业务校验正常。**运行级真机验证待 170 网段恢复**（本轮开始即探测：54321/3306/6389 全部不可达——数据源侧网络持续中断，与 Wave106 期间同因；单测已覆盖聚合逻辑，接口校验通过）。
 - 下一步（Wave111）：170 网段恢复后补 taskProgress 运行级真机验证（迁移任务 + 进度条实时刷新）、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、导出 CSV 与筛选条件联动评估。
+
+
+## 92. Wave111 交付（2026-12-29 17:40，筛选联动）：重推历史导出 CSV 时间窗 + 仅失败批次
+
+- **导出筛选联动**（完成 Wave109 计划项「导出 CSV 与筛选条件联动」）：`exportHistoryCsv(maxRows, startTime, endTime, onlyFailed)`——完成时间窗 [startTime, endTime]（毫秒，null 不限；无 endTime 的 JSON 兜底行按行 CREATE_TIME 判）+ onlyFailed（只导含失败的批次，failed<=0 剔除）；无筛选调用等同全量导出（旧签名保留转发）。Controller 解析 `startTime/endTime/onlyFailed`（parseNullableMillis 非法值 null 兜底）。
+- **前端**：历史批次弹窗导出按钮拆两个——「导出全部」+「仅失败批次」（frExportHistory(onlyFailed) 隐藏表单带 onlyFailed 标志）。
+- 测试：`Wave111ReplayExportFilterTest` 4 例（时间窗窗内保留/窗前窗后剔除/未来窗仅表头/endTime 上界、onlyFailed 过滤、组合筛选、无筛选等同全量）；Wave109 回归 5 例通过；biz 全量回归 **542 例全绿**（538+4）。
+- **真机验证**：全量导出 5 行（表头+4 批次）；onlyFailed=1 → 仅表头（现有批次全部成功，符合预期）；未来时间窗仅表头；过去 1 天窗口 5 行（批次均当日）——筛选三口径全对。
+- 下一步（Wave112）：170 网段恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、前端导出时间范围选择器评估（当前接口支持、UI 未暴露）。

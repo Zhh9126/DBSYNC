@@ -300,6 +300,14 @@ public class ReplayBatchService {
      * @return CSV 文本（含 BOM）
      */
     public String exportHistoryCsv(int maxRows) {
+        return exportHistoryCsv(maxRows, null, null, false);
+    }
+
+    /**
+     * Wave111：历史批次 CSV 导出筛选联动——完成时间窗 [startTime, endTime]（毫秒，
+     * null 不限）+ onlyFailed（只导含失败的批次）；其余语义同无参版本。
+     */
+    public String exportHistoryCsv(int maxRows, Long startTime, Long endTime, boolean onlyFailed) {
         if (maxRows <= 0 || maxRows > 5000) {
             maxRows = 1000;
         }
@@ -335,15 +343,27 @@ public class ReplayBatchService {
                     snapshot = new LinkedHashMap<>(2);
                     snapshot.put("batchId", String.valueOf(row.get(ConfigConstant.CONFIG_MODEL_ID)));
                 }
-                long startTime = toLongV(snapshot.get("startTime"));
-                long endTime = toLongV(snapshot.get("endTime"));
+                long endTimeMs = toLongV(snapshot.get("endTime"));
+                // Wave111：完成时间窗过滤（无 endTime 的兜底行按 CREATE_TIME 判）
+                long effectiveEnd = endTimeMs > 0 ? endTimeMs : toLongV(row.get(ConfigConstant.CONFIG_MODEL_CREATE_TIME));
+                if (startTime != null && effectiveEnd < startTime) {
+                    continue;
+                }
+                if (endTime != null && effectiveEnd > endTime) {
+                    continue;
+                }
+                // Wave111：仅失败批次过滤
+                if (onlyFailed && toLongV(snapshot.get("failed")) <= 0) {
+                    continue;
+                }
+                long startTimeMs = toLongV(snapshot.get("startTime"));
                 sb.append(csvCell(String.valueOf(snapshot.get("batchId")))).append(',')
                         .append(csvCell(String.valueOf(snapshot.get("total")))).append(',')
                         .append(csvCell(String.valueOf(snapshot.get("ok")))).append(',')
                         .append(csvCell(String.valueOf(snapshot.get("failed")))).append(',')
                         .append(csvCell(String.valueOf(snapshot.get("costMs")))).append(',')
-                        .append(csvCell(startTime > 0 ? formatCsvTime(startTime) : "")).append(',')
-                        .append(csvCell(endTime > 0 ? formatCsvTime(endTime) : "")).append(',')
+                        .append(csvCell(startTimeMs > 0 ? formatCsvTime(startTimeMs) : "")).append(',')
+                        .append(csvCell(endTimeMs > 0 ? formatCsvTime(endTimeMs) : "")).append(',')
                         .append(csvCell(joinErrors(snapshot.get("errors")))).append("\r\n");
                 exported++;
             }

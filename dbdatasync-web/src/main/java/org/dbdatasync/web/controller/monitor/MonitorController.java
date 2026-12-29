@@ -338,7 +338,11 @@ public class MonitorController extends BaseController {
         try {
             Map<String, String> params = getParams(request);
             int maxRows = org.dbdatasync.common.util.NumberUtil.toInt(params.get("maxRows"), 1000);
-            String csv = replayBatchService.exportHistoryCsv(maxRows);
+            // Wave111：导出筛选联动——完成时间窗 [startTime, endTime]（毫秒）+ 仅含失败批次
+            Long startTime = parseNullableMillis(params.get("startTime"));
+            Long endTime = parseNullableMillis(params.get("endTime"));
+            boolean onlyFailed = "1".equals(params.get("onlyFailed")) || "true".equalsIgnoreCase(params.get("onlyFailed"));
+            String csv = replayBatchService.exportHistoryCsv(maxRows, startTime, endTime, onlyFailed);
             String stamp = new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date());
             String encoded = java.net.URLEncoder.encode("重推历史-" + stamp + ".csv", "UTF-8").replace("+", "%20");
             org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
@@ -562,6 +566,19 @@ public class MonitorController extends BaseController {
     private void optimizeStackOverflow(List<Object> stack) {
         if (stack.size() >= COUNT) {
             stack.remove(0);
+        }
+    }
+
+
+    /** Wave111：可空毫秒时间戳解析（空/非法返回 null——不限时间窗） */
+    private static Long parseNullableMillis(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            return null;
         }
     }
 
