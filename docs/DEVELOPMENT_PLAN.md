@@ -973,3 +973,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave109ReplayHistoryExportTest` 5 例（BOM 与中文表头/行内容与失败摘要转义/空历史仅表头与 maxRows 兜底/截断（降序最老被截）/csvCell 转义矩阵）；修复一处测试不稳定（同毫秒时间戳降序排序不稳定 → seed 拉开时间差）；biz 全量回归 **534 例全绿**（529+5）。
 - **真机验证**：导出返回 `text/csv;charset=UTF-8` + `attachment; filename="replay-history-*.csv"; filename*=UTF-8''重推历史-*.csv`——BOM + 中文表头 + 4 行历史批次（统计/时间/耗时）完整。过程发现 patch 生成代码的 Content-Disposition 引号转义错误导致编译失败（即时修复后重启验证）。
 - 下一步（Wave110）：Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、Doris/ClickHouse 真机实例接入评估、导出 CSV 与筛选条件联动评估（当前全量导出）。
+
+
+## 91. Wave110 交付（2026-12-29 17:15，进度条）：整库迁移任务级进度汇总
+
+- **任务级进度接口**（`POST /database-sync/taskProgress`，只读白名单，对标 NineData 任务进度条）：`DatabaseSyncServiceImpl.taskProgress(taskId)` 聚合口径与 sliceProgress 同源（Meta.snapshot.tableProgress）——表级 done/total 与百分比、分片级 done/total 与百分比（无分片表 percentSlices=null，串行表按表级计入）、任务运行态（taskService.isRunning）。
+- **聚合函数**（`buildTaskProgress` 静态纯函数，复用 buildSliceItems 条目）：单测覆盖分片+串行混合（表级 33%/分片 75% 口径）、全部完成 100%、全串行 percentSlices=null、空表组 0 兜底；表级 done 语义实证（只认表级键——分片全完成后由 FullTableProgressUtil 写入表级完成态，测试按真实语义补表级键）。
+- **前端任务级进度条**（database-sync-detail.js updateSliceStatusBar 增强）：本地聚合 sliceProgressMap（与后端同口径）渲染进度条（分片口径优先）+ 百分比 + 「任务整体：N/M 张表完成，分片 X/Y」+ 原状态行；百分比完成变绿（#16a34a）；融入既有 3 秒轮询（Wave86 链路，无新增请求）。
+- 测试：`Wave110TaskProgressTest` 4 例；Wave83 回归 4 例通过；biz 全量回归 **538 例全绿**（534+4）。
+- 端点验证：空参「任务ID不能为空」、不存在「任务不存在」业务校验正常。**运行级真机验证待 170 网段恢复**（本轮开始即探测：54321/3306/6389 全部不可达——数据源侧网络持续中断，与 Wave106 期间同因；单测已覆盖聚合逻辑，接口校验通过）。
+- 下一步（Wave111）：170 网段恢复后补 taskProgress 运行级真机验证（迁移任务 + 进度条实时刷新）、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、导出 CSV 与筛选条件联动评估。

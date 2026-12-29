@@ -120,6 +120,10 @@ public interface DatabaseSyncService {
      * @return 每表一项：{tableGroupId, sourceTable, targetTable, sliced, totalSlices, doneSlices, done, pageIndex, cursor}
      */
     java.util.List<java.util.Map<String, Object>> sliceProgress(String taskId);
+    /**
+     * Wave110：整库迁移任务级进度汇总（只读）——表级完成数 / 分片级进度 / 百分比与运行态。
+     */
+    java.util.Map<String, Object> taskProgress(String taskId);
 
     /**
      * Wave88：按表映射查询逐行失败明细（TASK_DETAIL IS_SUCCESS=FAIL 行，供详情页失败重推）。

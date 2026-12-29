@@ -436,33 +436,63 @@
             if (!bar) {
                 return;
             }
+            // Wave110：任务级进度聚合（本地聚合 sliceProgressMap，与后端 taskProgress 同口径）
+            var totalTables = Object.keys(sliceProgressMap).length;
+            var doneTables = 0;
             var running = 0;
             var finished = 0;
             var slicedTables = 0;
+            var totalSlices = 0;
+            var doneSlices = 0;
             Object.keys(sliceProgressMap).forEach(function (key) {
                 var item = sliceProgressMap[key];
-                if (!item || !item.sliced) {
+                if (!item) {
+                    return;
+                }
+                if (item.done) {
+                    doneTables++;
+                }
+                if (!item.sliced) {
                     return;
                 }
                 slicedTables++;
                 var done = Number(item.doneSlices) || 0;
                 var total = Number(item.totalSlices) || 0;
+                totalSlices += total;
+                doneSlices += done;
                 if (total > 0 && done >= total) {
                     finished++;
                 } else {
                     running++;
                 }
             });
+            // 进度百分比：分片口径优先（更细），无分片表用表级口径
+            var percent = slicedTables > 0 && totalSlices > 0
+                ? Math.floor(doneSlices * 100 / totalSlices)
+                : (totalTables > 0 ? Math.floor(doneTables * 100 / totalTables) : 0);
+            var progressHtml = '<div style="margin:4px 0 6px;">'
+                + '<div style="display:flex;align-items:center;gap:8px;">'
+                + '<div style="flex:1;height:8px;border-radius:4px;background:#e5e7eb;overflow:hidden;">'
+                + '<div style="width:' + Math.min(100, percent) + '%;height:100%;border-radius:4px;'
+                + (percent >= 100 ? 'background:#16a34a;' : 'background:#2563eb;') + '"></div></div>'
+                + '<span class="text-tertiary" style="font-size:12px;white-space:nowrap;">' + percent + '%</span></div>'
+                + '<span class="text-tertiary" style="font-size:12px;">任务整体：'
+                + doneTables + '/' + totalTables + ' 张表完成'
+                + (slicedTables > 0 ? '，分片 ' + doneSlices + '/' + totalSlices : '')
+                + '</span></div>';
             if (running > 0) {
-                bar.innerHTML = '<i class="fa fa-refresh fa-spin" aria-hidden="true"></i> 分片迁移进行中：'
+                bar.innerHTML = progressHtml
+                    + '<i class="fa fa-refresh fa-spin" aria-hidden="true"></i> 分片迁移进行中：'
                     + slicedTables + ' 个分片表，已完成 ' + finished + ' 个（每 3 秒自动刷新进度）';
                 bar.style.color = '';
             } else if (slicedTables > 0) {
-                bar.innerHTML = '<i class="fa fa-check-circle-o" aria-hidden="true"></i> 全部 '
+                bar.innerHTML = progressHtml
+                    + '<i class="fa fa-check-circle-o" aria-hidden="true"></i> 全部 '
                     + slicedTables + ' 个分片表已完成（分片断点与明细实时同源）';
                 bar.style.color = '#16a34a';
             } else {
-                bar.innerHTML = '<i class="fa fa-info-circle" aria-hidden="true"></i> 本任务无分片表（串行迁移，进度见明细行状态）';
+                bar.innerHTML = progressHtml
+                    + '<i class="fa fa-info-circle" aria-hidden="true"></i> 本任务无分片表（串行迁移，进度见明细行状态）';
                 bar.style.color = '';
             }
         }

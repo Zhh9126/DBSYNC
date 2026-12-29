@@ -416,6 +416,70 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave110：整库迁移任务级进度汇总（只读）：表级完成数 / 分片级进度 / 百分比 / 运行态。
+     * <p>聚合口径与 {@link #sliceProgress(String)} 同源（Meta.snapshot.tableProgress），
+     * 前端任务级进度条数据源；无分片的串行表按表级 done 计入。</p>
+     */
+    @Override
+    public Map<String, Object> taskProgress(String taskId) {
+        Assert.hasText(taskId, "任务ID不能为空");
+        DatabaseSyncTask task = taskProfile.getTask(taskId, DatabaseSyncTask.class);
+        Assert.notNull(task, "任务不存在");
+        List<TableGroup> groups = new ArrayList<>();
+        tableGroupProfile.pageScanTableGroups(taskId, 1000, groups::addAll);
+        Meta meta = metaProfile.getMeta(taskId);
+        Map<String, TableSyncProgress> progress =
+                FullTableProgressUtil.load(meta == null ? null : meta.getSnapshot());
+        Map<String, Object> view = buildTaskProgress(groups, progress);
+        view.put("running", taskService.isRunning(taskId));
+        return view;
+    }
+
+    /**
+     * Wave110：任务级进度聚合（静态纯函数，可单测）：表级 done/total 与百分比、
+     * 分片级 done/total 与百分比（无分片表 percentSlices 为 null——串行表按表级计入）。
+     */
+    static Map<String, Object> buildTaskProgress(List<TableGroup> groups, Map<String, TableSyncProgress> progress) {
+        List<Map<String, Object>> items = buildSliceItems(groups, progress);
+        long totalTables = items.size();
+        long doneTables = 0;
+        long slicedTables = 0;
+        long totalSlices = 0;
+        long doneSlices = 0;
+        for (Map<String, Object> item : items) {
+            if (Boolean.TRUE.equals(item.get("done"))) {
+                doneTables++;
+            }
+            if (Boolean.TRUE.equals(item.get("sliced"))) {
+                slicedTables++;
+            }
+            totalSlices += toLongProgress(item.get("totalSlices"));
+            doneSlices += toLongProgress(item.get("doneSlices"));
+        }
+        Map<String, Object> view = new LinkedHashMap<>();
+        view.put("totalTables", totalTables);
+        view.put("doneTables", doneTables);
+        view.put("slicedTables", slicedTables);
+        view.put("totalSlices", totalSlices);
+        view.put("doneSlices", doneSlices);
+        view.put("percentTables", totalTables == 0 ? 0 : doneTables * 100 / totalTables);
+        view.put("percentSlices", totalSlices == 0 ? null : doneSlices * 100 / totalSlices);
+        return view;
+    }
+
+    /** Wave110：进度数值安全转 long（null/非数值返回 0） */
+    static long toLongProgress(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        try {
+            return value == null ? 0L : Long.parseLong(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
      */
     @Override

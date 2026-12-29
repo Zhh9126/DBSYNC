@@ -1664,3 +1664,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`POST /monitor/syncBatchHistoryExport`**（只读白名单）：分页遍历全部历史（上限 5000 行）→ UTF-8 BOM + CSV 转义（逗号/引号/换行）+ 中文表头 + 失败摘要拼串；文件下载（text/csv + Content-Disposition 中文名）。
 - 前端历史批次弹窗「导出 CSV」按钮（隐藏表单 POST 下载，与审计日志导出同模式）。
 - 测试 5 例；biz 全量回归 **534 例全绿**；真机验证导出文件头与 4 行历史数据完整。
+
+
+---
+
+## 126. Wave110：整库迁移任务级进度汇总（进度条，2026-12-29）
+
+- **`POST /database-sync/taskProgress`**（只读白名单）：表级/分片级 done/total 与百分比 + 运行态（与 sliceProgress 同源聚合）。
+- 前端详情页任务级进度条（百分比 + N/M 张表 + 分片 X/Y，分片口径优先）——本地聚合融入既有 3 秒轮询。
+- 测试 4 例（混合/全部完成/全串行/空兜底）；biz 全量回归 **538 例全绿**；运行级真机验证待 170 网段恢复（单测与接口校验已通过）。

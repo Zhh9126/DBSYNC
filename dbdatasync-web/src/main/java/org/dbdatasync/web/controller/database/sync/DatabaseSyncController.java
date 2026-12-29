@@ -298,6 +298,21 @@ public class DatabaseSyncController extends BaseController {
     }
 
     /**
+     * Wave110：整库迁移任务级进度汇总（只读）——表级完成数/分片级进度/百分比/运行态，
+     * 详情页任务级进度条数据源。
+     */
+    @PostMapping("/taskProgress")
+    @ResponseBody
+    public RestResult taskProgress(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(databaseSyncService.taskProgress(getParams(request).get("taskId")));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（只读，加入 RBAC 白名单）：TASK_DETAIL 中 IS_SUCCESS=FAIL
      * 的行（可重试级与死信级统一来源）；行 id 用于 POST /monitor/sync（metaId=tableGroupId）重推。
      */
