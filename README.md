@@ -1628,3 +1628,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **超期批次历史惰性淘汰**：保留 30 天，每次批量重推提交时触发（无需独立定时线程）——分页扫描 replay_batch LOG 行，超期逐行删除；清理失败不阻断提交。补齐 Wave101 历史无限累积短板（与「清空日志」清理语义联动）。
 - **竞态修复**（测试发现 Wave101 遗留）：批次 `finished` 置位先于历史落库——调用方看到完成即查历史有「尚未写入」窗口；修正为历史落库后才宣告完结。
 - 测试：`Wave105ReplayHistoryRetentionTest` 4 例；biz 全量回归 **525 例全绿**；真机验证（SQLite 直插 40 天前超期行 → 新批次提交触发 → 超期行被删、其余保留）。
+
+
+---
+
+## 122. Wave106：结构迁移 DDL 能力矩阵盘点 + SQLite 真机闭环（2026-12-29）
+
+- **覆盖度盘点结论：数据库连接器 100% 覆盖**——11 个直接实现 + 5 个继承（dameng←Oracle、starrocks/tidb←MySQL、kingbase/opengauss/gaussdb←PG）；非关系型 7 个不适用。
+- **SQLite 结构迁移真机闭环**（PRAGMA table_info 路径首验）：SQLite 源 → SQLite 目标空库 + 结构迁移 → 平台自动建表（类型/NOT NULL/PK 全保真）→ 5 分片 **8 行 SUM=414.0 精确一致、中文无损**（原计划 MySQL 目标因 170 网段再中断改本地 SQLite）。
+- 无代码改动（纯真机验证）；biz 全量回归 **525 例全绿**；测试资产已清理。

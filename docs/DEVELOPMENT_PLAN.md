@@ -938,3 +938,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机验证**：SQLite 元库直插 40 天前超期 replay_batch 行（`w105-old-40d`）→ 提交新批次（`1798526754685-1`）触发惰性清理 → 超期行被删、Wave101 批次与新批次保留、历史查询 total=2 正常。
 - 本轮开始时遭遇本机到 192.168.220.x 网段整体中断（140/170 均不可达，ping/TCP 全失败，网关 220.1 可达）——等待恢复后服务自动拉起重启（login=200）继续交付。
 - 下一步（Wave106）：Doris/ClickHouse/Oracle 等 getSourceTableDDL 覆盖度盘点与补齐、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、重推历史保留天数系统配置化评估（联动手册配置字段门禁）。
+
+
+## 87. Wave106 交付（2026-12-29 15:10，覆盖度盘点）：结构迁移 DDL 能力矩阵盘点 + SQLite 真机闭环
+
+- **getSourceTableDDL 覆盖度盘点（结论：数据库连接器 100% 覆盖）**：16 个数据库连接器中 11 个直接实现（clickhouse/doris/duckdb/h2/mysql/oceanbase/oceanbase-oracle/oracle/postgresql/sqlite/sqlserver），5 个继承复用（**dameng←Oracle、starrocks←MySQL、tidb←MySQL、kingbase/opengauss/gaussdb←PostgreSQL**——本轮逐一 grep 确认继承关系）；其余 7 个（elasticsearch/mongodb/file/http/kafka/rocketmq/redis）为非关系型/非表结构不适用。此前 Wave102 记录的「PG 系不支持」短板经 Wave103 修复后，结构迁移（自动建表）能力在数据库类连接器已无缺口。
+- **SQLite 结构迁移真机闭环**（getSourceTableDDL 从未真机验证过该路径）：SQLite 源连接器（type=SQLite，serviceName=/tmp/w106_ddl.db，PRAGMA table_info 路径）→ SQLite 目标空库 + enableCopySchema → **平台自动建表**（`id INTEGER, name TEXT NOT NULL, amt NUMERIC, flag INTEGER, ts TEXT, PRIMARY KEY (id)`——类型/NOT NULL/主键全保真，Wave84 剥离精度括号策略正常）→ 5 分片并发迁移 **8 行、SUM=414.0 精确一致、flagSum=4、中文无损** ✓。原计划 SQLite→MySQL 因 MySQL-170 网段再中断（No route to host）改为 SQLite→SQLite（本地文件零网络依赖，类型天然兼容）。
+- 无代码改动（纯真机验证轮）；biz 全量回归 **525 例全绿**；测试资产已清理（任务/两连接器/两个 SQLite 文件/临时文件）。
+- 下一步（Wave107）：Oracle-170 凭据修正后真机回归（Oracle getSourceTableDDL 已实现但未真机验证）、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、Doris/ClickHouse 真机实例接入评估、非关系型连接器（Redis 源）结构语义文档化。
