@@ -137,7 +137,26 @@ public class ConnectorFactory implements DisposableBean {
         if (instance != null) {
             return getConnectorService(config).isAlive(instance);
         }
-        return false;
+        // Wave97：池中无实例（dbdatasync.preload.enabled=false 启动不预热、连接器
+        // 尚未被任何任务使用）时，临时建立连接做一次真实探测后立即关闭——
+        // 此前直接返回 false 导致该场景下健康检查/连接测试全部误报失败
+        ConnectorService service = getConnectorService(config);
+        ConnectorInstance temp = null;
+        try {
+            temp = service.connect(config, new DefaultConnectorServiceContext());
+            return temp != null && service.isAlive(temp);
+        } catch (Exception e) {
+            logger.warn("连接健康探测失败 {}: {}", instanceId, e.getMessage());
+            return false;
+        } finally {
+            if (temp != null) {
+                try {
+                    service.disconnect(temp);
+                } catch (Exception ignore) {
+                    // 探测连接关闭失败可忽略
+                }
+            }
+        }
     }
 
     /**

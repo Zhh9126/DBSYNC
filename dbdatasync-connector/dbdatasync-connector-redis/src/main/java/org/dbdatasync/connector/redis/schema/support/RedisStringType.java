@@ -48,6 +48,16 @@ public final class RedisStringType extends StringType {
     public Set<String> getSupportedTypeName() {
         Set<String> types = new HashSet<>();
         types.add(getType().name());
+        // Wave97：redis_kv 半结构化列使用 varchar / text 类型名（见 RedisConnector.buildRedisKvColumns），
+        // 整库迁移值转换按列 typeName 匹配 DataType——补齐文本族类型名（此前只注册 STRING，
+        // redis_kv 列 merge 时找不到类型直接抛不支持）
+        types.add("TEXT");
+        types.add("VARCHAR");
+        types.add("CHAR");
+        types.add("CLOB");
+        types.add("TINYTEXT");
+        types.add("MEDIUMTEXT");
+        types.add("LONGTEXT");
         return types;
     }
 }

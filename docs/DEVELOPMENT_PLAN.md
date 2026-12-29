@@ -853,3 +853,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - .m2 持续治理：清理 sources/javadoc/lastUpdated 与空目录（502M→501M，收益有限如实记录）；磁盘可用维持 1.5G。
 - 纯验证轮（无代码改动），巡检即交付；biz 512 例回归基线维持全绿。
 - 下一步（Wave97）：openGauss/GaussDB 真机实操（视数据源可达性）、DB2/GBase 连接器评估（视驱动可得性）、批量重推进度反馈优化、LLM 用量趋势区间切换的记忆恢复回归。
+
+
+## 78. Wave97 交付（2026-12-29 09:00，真机回归触发修复）：连接健康池外探测、Redis→H2 端到端打通
+
+- 触发：外部数据源恢复可达（170 的 MySQL/PG/Oracle/Redis 端口通、171 不通）——真机回归暴露两项缺陷。
+- 修复① ConnectorFactory.isAlive：此前只查连接池（pool.get 无实例直接 false），preload.enabled=false 启动不预热时全部连接器健康检查/连接测试永远误报失败——池中无实例时临时 connect + isAlive + disconnect 真实探测；部署后 Redis-170 与 PG-170 连接测试转成功（Oracle-170 仍失败属数据源凭据/服务名问题，非平台缺陷）。
+- 修复② Redis 源端整库迁移两处阻断：getMetaInfo 回显 pattern 列（建组快照空→「源表缺少字段元数据」）改为无条件返回 redis_kv 固定列；RedisStringType 只注册 STRING（varchar/text 匹配不到）补齐 TEXT/VARCHAR/CHAR/CLOB/TINYTEXT/MEDIUMTEXT/LONGTEXT。
+- Redis→H2 端到端（Wave92 留下的回归补齐）：Redis-170 13 键（hash JSON + 中文）→ H2 redis_kv 任务完成、13 行精确一致、抽样数据无损。
+- biz 512 例回归全绿；测试资产已清理。
+- 下一步（Wave98）：openGauss/GaussDB 真机实操（PG 协议口 170:5432 已通但已有 PG-170 连接器占用——需辨认同库）、Oracle-170 连接失败排查（凭据/服务名）、DB2/GBase 连接器评估、批量重推进度反馈优化。

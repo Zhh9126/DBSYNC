@@ -114,14 +114,19 @@ public class RedisConnector extends AbstractConnector implements ConnectorServic
         Table table = new Table();
         table.setName("redis_kv");
         table.setType(TableTypeEnum.SEMI.getCode());
+        table.setColumn(buildRedisKvColumns());
+        List<Table> tables = new ArrayList<>();
+        tables.add(table);
+        return tables;
+    }
+
+    /** redis_kv 半结构化表的固定列（redis_key 主键 / redis_type / redis_value 文本）。 */
+    private static List<Field> buildRedisKvColumns() {
         List<Field> fields = new ArrayList<>();
         fields.add(new Field("redis_key", "varchar", 0, true));
         fields.add(new Field("redis_type", "varchar", 0, false));
         fields.add(new Field("redis_value", "text", 0, false));
-        table.setColumn(fields);
-        List<Table> tables = new ArrayList<>();
-        tables.add(table);
-        return tables;
+        return fields;
     }
 
     @Override
@@ -131,7 +136,9 @@ public class RedisConnector extends AbstractConnector implements ConnectorServic
             MetaInfo metaInfo = new MetaInfo();
             metaInfo.setTable(table.getName());
             metaInfo.setTableType(getExtendedTableType().getCode());
-            metaInfo.setColumn(table.getColumn());
+            // Wave97：无条件返回 redis_kv 固定列（与 getTable 一致）——此前回显 pattern
+            // 的 column，整库迁移建组快照时 pattern 列为空导致「源表缺少字段元数据」
+            metaInfo.setColumn(buildRedisKvColumns());
             metaInfo.setExtInfo(table.getExtInfo());
             metaInfos.add(metaInfo);
         }

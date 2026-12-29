@@ -1544,3 +1544,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **40 个侧栏菜单逐页巡检**（距 Wave76 上次全站巡检已 20 轮）：渲染内容全部非空（/manual 113K 完整）、**0 console 错误 / 0 pageerror**。
 - **43 个 JS 文件** fetch + `new Function` 语法全检全部通过。
 - .m2 持续治理（502M→501M，收益有限）；磁盘可用 1.5G。纯验证轮（无代码改动），巡检即交付。
+
+
+---
+
+## 113. Wave97：连接健康池外探测、Redis→H2 端到端打通（2026-12-29，真机回归触发修复）
+
+- **修复① `ConnectorFactory.isAlive`**：池中无实例时（`preload.enabled=false` 不预热场景）临时建连真实探测——此前直接 false 导致全部连接器健康检查误报失败。实测 Redis-170 / PG-170 连接测试转成功。
+- **修复② Redis 源端整库迁移**：`getMetaInfo` 无条件返回 redis_kv 固定列（此前回显 pattern 空→「源表缺少字段元数据」）；`RedisStringType` 补齐 varchar/text 等文本族类型名（此前只注册 STRING）。
+- **Redis→H2 端到端**（Wave92 回归补齐）：13 键（hash JSON + 中文）→ H2 redis_kv **任务完成、13 行精确一致、数据无损**。biz 512 例回归全绿。
