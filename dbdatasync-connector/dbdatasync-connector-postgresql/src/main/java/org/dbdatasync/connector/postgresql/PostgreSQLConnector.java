@@ -139,9 +139,171 @@ public class PostgreSQLConnector extends AbstractDatabaseConnector {
         return "CREATE TABLE IF NOT EXISTS " + qualifiedTable + " (" + sourceDDL + ")";
     }
 
+    /**
+     * Wave103：从 information_schema 生成源表列定义 DDL（PG 系作为整库迁移/结构迁移源），
+     * 返回「列定义串 [, PRIMARY KEY (...)]」（配合 {@link #getTargetTableDDL} 拼
+     * CREATE TABLE IF NOT EXISTS）。类型名归一为跨库通用名（VARCHAR/DECIMAL/TIMESTAMP 等，
+     * 与 Wave85 H2 的 normalizeH2TypeName 同策略），DEFAULT 仅保留简单字面量
+     * （数字/字符串/布尔，序列 nextval 等表达式跳过——目标库不识别）。
+     * 子类 OpenGauss/GaussDB/Kingbase 继承即得，补齐结构迁移（自动建表）短板。
+     */
     @Override
     public String getSourceTableDDL(DatabaseConnectorInstance sourceInstance, String sourceTableName) {
-        return StringUtil.EMPTY;
+        if (sourceInstance == null || StringUtil.isBlank(sourceTableName)) {
+            return StringUtil.EMPTY;
+        }
+        final String table = sourceTableName.trim();
+        return sourceInstance.execute(databaseTemplate -> {
+            // 列定义：按 ordinal_position 顺序（表不在当前 schema 时返回空，由上层报「无法读取」）
+            List<java.util.Map<String, Object>> columns = databaseTemplate.queryForList(
+                    "SELECT column_name, data_type, is_nullable, character_maximum_length, numeric_precision, numeric_scale, column_default "
+                            + "FROM information_schema.columns WHERE table_name = ? AND table_schema = current_schema() ORDER BY ordinal_position",
+                    table);
+            if (CollectionUtils.isEmpty(columns)) {
+                return StringUtil.EMPTY;
+            }
+            StringBuilder sb = new StringBuilder(buildPgColumnDefinitions(columns));
+            // 主键（table_constraints + key_column_usage，失败按无主键建表不影响数据迁移）
+            try {
+                List<String> pkColumns = new ArrayList<>();
+                List<java.util.Map<String, Object>> pks = databaseTemplate.queryForList(
+                        "SELECT kcu.column_name FROM information_schema.table_constraints tc "
+                                + "JOIN information_schema.key_column_usage kcu "
+                                + "ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema "
+                                + "WHERE tc.constraint_type = 'PRIMARY KEY' AND tc.table_name = ? "
+                                + "AND tc.table_schema = current_schema() ORDER BY kcu.ordinal_position",
+                        table);
+                for (java.util.Map<String, Object> pk : pks) {
+                    String pkCol = String.valueOf(pk.get("column_name"));
+                    if (StringUtil.isNotBlank(pkCol)) {
+                        pkColumns.add(pkCol);
+                    }
+                }
+                if (!pkColumns.isEmpty()) {
+                    sb.append(", PRIMARY KEY (").append(String.join(", ", pkColumns)).append(')');
+                }
+            } catch (Exception ignore) {
+                // 主键信息获取失败时按无主键建表（不影响全量数据迁移）
+            }
+            return sb.toString();
+        });
+    }
+
+    /**
+     * Wave103：列定义串组装（纯函数便于单测）——类型归一 + 长度/精度 + 简单字面量
+     * DEFAULT + NOT NULL（is_nullable=NO）。
+     */
+    static String buildPgColumnDefinitions(List<java.util.Map<String, Object>> columns) {
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map<String, Object> col : columns) {
+            if (sb.length() > 0) {
+                sb.append(", ");
+            }
+            String name = String.valueOf(col.get("column_name"));
+            String type = normalizePgTypeName(String.valueOf(col.get("data_type")));
+            sb.append(name).append(' ').append(type);
+            long charLen = asLong(col.get("character_maximum_length"));
+            long numPrec = asLong(col.get("numeric_precision"));
+            long numScale = asLong(col.get("numeric_scale"));
+            if (charLen > 0 && ("VARCHAR".equals(type) || "CHAR".equals(type))) {
+                sb.append('(').append(charLen).append(')');
+            } else if ("DECIMAL".equals(type) && numPrec > 0) {
+                sb.append('(').append(numPrec).append(numScale > 0 ? "," + numScale : "").append(')');
+            }
+            Object defObj = col.get("column_default");
+            String def = defObj == null ? null : String.valueOf(defObj).trim();
+            String defLiteral = extractPgStringDefault(def);
+            if (defLiteral != null) {
+                // 'x' / 'x'::type —— PG 字符串字面量（去掉 ::cast 后缀保真默认值）
+                sb.append(" DEFAULT ").append(defLiteral);
+            } else if (isSimplePgDefault(def)) {
+                sb.append(" DEFAULT ").append(def);
+            }
+            if ("NO".equalsIgnoreCase(String.valueOf(col.get("is_nullable")))) {
+                sb.append(" NOT NULL");
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Wave103：PG data_type 名归一为跨库通用名（information_schema 返回 SQL 标准名，
+     * MySQL/SQLite 等目标方言不认识——与 Wave85 H2 归一同策略）。
+     */
+    static String normalizePgTypeName(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "VARCHAR";
+        }
+        String t = raw.trim().toUpperCase(Locale.ROOT);
+        if ("CHARACTER VARYING".equals(t) || "CHAR VARYING".equals(t)) {
+            return "VARCHAR";
+        }
+        if ("CHARACTER".equals(t)) {
+            return "CHAR";
+        }
+        if ("DOUBLE PRECISION".equals(t)) {
+            return "DOUBLE";
+        }
+        if ("TIMESTAMP WITHOUT TIME ZONE".equals(t) || "TIMESTAMP WITH TIME ZONE".equals(t)) {
+            return "TIMESTAMP";
+        }
+        if ("TIME WITHOUT TIME ZONE".equals(t) || "TIME WITH TIME ZONE".equals(t)) {
+            return "TIME";
+        }
+        if ("NUMERIC".equals(t)) {
+            return "DECIMAL";
+        }
+        if ("INTEGER".equals(t) || "INT".equals(t)) {
+            return "INT";
+        }
+        return t;
+    }
+
+    /**
+     * Wave103：DEFAULT 仅保留简单字面量（数字/带引号字符串/true/false），
+     * 序列 nextval(...)::regclass、函数表达式等跳过（目标库不识别会建表失败）。
+     */
+    static boolean isSimplePgDefault(String def) {
+        if (def == null || def.isEmpty() || "null".equalsIgnoreCase(def)) {
+            return false;
+        }
+        if (extractPgStringDefault(def) != null) {
+            return true;
+        }
+        return def.matches("-?\\d+(\\.\\d+)?") || "true".equalsIgnoreCase(def) || "false".equalsIgnoreCase(def);
+    }
+
+    /**
+     * Wave103：提取 PG 字符串字面量默认值——'xxx' 或 'xxx'::type 形式
+     * （information_schema 对带类型转换的默认值返回 'x'::character varying 等），
+     * 返回 'xxx'（含引号）；非该形式返回 null。含转义引号或函数调用的复杂串不提取。
+     */
+    static String extractPgStringDefault(String def) {
+        if (def == null || !def.startsWith("'")) {
+            return null;
+        }
+        int end = def.indexOf('\'', 1);
+        if (end <= 1) {
+            // 空串 '' 或起始即闭合的异常形式（含转义引号场景按复杂串放弃）
+            return end == 1 ? "''" : null;
+        }
+        String rest = def.substring(end + 1).trim();
+        if (rest.isEmpty() || rest.startsWith("::")) {
+            return def.substring(0, end + 1);
+        }
+        return null;
+    }
+
+    /** 数值列值安全转 long（null/非数值返回 0） */
+    private static long asLong(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        try {
+            return value == null ? 0L : Long.parseLong(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
     }
 
     @Override

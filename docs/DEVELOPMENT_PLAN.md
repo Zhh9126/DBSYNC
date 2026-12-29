@@ -910,3 +910,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **产品限制实证（如实记录）**：① PG 系连接器（PostgreSQL/OpenGauss/GaussDB/Kingbase）`getSourceTableDDL` 返回 EMPTY——**结构迁移（自动建表）不支持**（报「自动建表失败：无法读取源表结构 DDL」），目标表需先建（Wave98 openGauss→H2 同一限制，此前未显式记录）；② H2 嵌入式文件锁：连接器持有 w102dst.mv.db 时外部 JVM 与平台 SQL 控制台（只读白名单仅 SELECT/WITH/SHOW/DESC/EXPLAIN）均无法建表——H2 目标建表需先删连接器释放锁再外部建表再重建连接器（三步绕行，记录为操作手册注意事项）；③ 本轮由此改用 MySQL 目标（server 模式无锁问题）完成真异构验证。
 - 无代码改动（纯真机验证轮）；biz 全量回归 **521 例全绿**；测试资产已清理（任务/两个连接器/MySQL w102db/Kingbase w102_gauss/临时文件，连接器残留二次清理完成）。
 - 下一步（Wave103）：**实现 PG 系 getSourceTableDDL（information_schema 列元数据生成列定义 DDL，覆盖 PostgreSQL/OpenGauss/GaussDB/Kingbase 四连接器 + 测试）**——补齐结构迁移自动建表短板；GaussDB 链路同步（mapping）通道全量验证；批量重推历史保留期治理。
+
+
+## 84. Wave103 交付（2026-12-29 13:15，结构迁移补齐）：PG 系 getSourceTableDDL 实现——自动建表打通
+
+- **PG 系源表结构 DDL 生成**（`PostgreSQLConnector.getSourceTableDDL`，Wave102 发现的短板）：从 `information_schema.columns` 按 ordinal 生成「列定义串 [, PRIMARY KEY (...)]」（配合目标方言 getTargetTableDDL 拼 CREATE TABLE IF NOT EXISTS，与 Wave80 H2 同约定）；主键走 `table_constraints + key_column_usage`（失败按无主键建表不影响数据迁移）。**一次实现覆盖四连接器**（OpenGauss/GaussDB/Kingbase 继承 PostgreSQLConnector）——补齐结构迁移（自动建表）短板，Wave102 的「自动建表失败：无法读取源表结构 DDL」不再出现。
+- **类型名归一**（`normalizePgTypeName`）：information_schema SQL 标准名 → 跨库通用名（character varying→VARCHAR、numeric→DECIMAL、double precision→DOUBLE、timestamp with/without time zone→TIMESTAMP、integer→INT 等，与 Wave85 H2 归一同策略）——目标方言可识别。
+- **DEFAULT 保真**（`extractPgStringDefault` + `isSimplePgDefault`）：字符串字面量支持 `'x'` 与 `'x'::type` 形式（information_schema 对带类型转换的默认值返回 `'INSERT'::character varying`，提取字面量去掉 cast 后缀——首轮实测发现 cast 后缀被跳过丢 DEFAULT 后修正）；数字/布尔字面量保留；序列 nextval()/now()/CURRENT_TIMESTAMP 等表达式跳过（目标库不识别会建表失败）；含转义引号复杂串跳过。
+- **真机端到端验证**（GaussDB→MySQL，PG 协议→MySQL 协议）：Kingbase w103_ddl（8 行：BIGINT PK/VARCHAR(40) NN/NUMERIC(10,2)/BOOLEAN DEFAULT false/TIMESTAMP/VARCHAR(16) DEFAULT 'INSERT'）→ MySQL w103db 空库 + enableCopySchema=1 → **平台自动建表**（`id bigint NOT NULL, name varchar(40) NOT NULL, amt decimal(10,2), flag tinyint(1) DEFAULT '0', ts timestamp NULL, op varchar(16) DEFAULT 'INSERT', PRIMARY KEY (id)`——列类型/长度/精度/NOT NULL/PK/DEFAULT 全保真，MySQL 方言 BOOLEAN→tinyint(1) 转换正常）→ 5 分片并发迁移 **8 行、SUM=441.00 精确一致、中文无损**。
+- 测试：`Wave103PgSourceDDLTest` 6 例（类型归一 15 断言/简单 DEFAULT 判定含 cast 后缀与序列跳过/extract 字面量提取/列定义串组装/边界（空列表/无精度 DECIMAL/'no' 大小写）/空参守卫）；PG 模块全量 **18 例全绿**；biz 全量回归 **521 例全绿**；测试资产已清理（任务/连接器/MySQL w103db/Kingbase w103_ddl）。
+- 下一步（Wave104）：GaussDB 链路同步（mapping）通道全量验证、Kingbase/openGauss 连接器同场景自动建表回归（预期一致）、批量重推历史保留期治理、Doris/ClickHouse getSourceTableDDL 覆盖度盘点。

@@ -1600,3 +1600,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **PG 协议 → MySQL 协议真异构全量迁移**：GaussDB 连接器（连 Kingbase 54321）→ MySQL-170；5 分片并发 → **10 行、SUM=577.50 精确一致、中文无损**。
 - **产品限制实证**：PG 系连接器（PostgreSQL/OpenGauss/GaussDB/Kingbase）结构迁移（自动建表）不支持（getSourceTableDDL 未实现）；H2 嵌入式目标建表受文件锁限制（需删连接器→外部建表→重建三步绕行）。
 - 无代码改动（纯真机验证）；biz 全量回归 **521 例全绿**；测试资产已清理。
+
+
+---
+
+## 119. Wave103：PG 系结构迁移打通——getSourceTableDDL 实现（自动建表，2026-12-29）
+
+- **`PostgreSQLConnector.getSourceTableDDL`**（一次覆盖 PostgreSQL/OpenGauss/GaussDB/Kingbase 四连接器）：information_schema 生成「列定义串 + PRIMARY KEY」，补齐 Wave102 发现的结构迁移短板（此前返回 EMPTY → 自动建表失败）。
+- **类型归一**：SQL 标准名 → 跨库通用名（VARCHAR/DECIMAL/TIMESTAMP/INT…，目标方言可识别）；**DEFAULT 保真**：`'x'`/`'x'::type` 字面量提取（cast 后缀剥离），序列/函数表达式跳过。
+- **真机端到端**（GaussDB→MySQL）：空目标库 + enableCopySchema → 平台自动建表（类型/长度/精度/NOT NULL/PK/DEFAULT 全保真，BOOLEAN→tinyint(1)）→ 5 分片 8 行 SUM=441.00 精确一致、中文无损。
+- 测试：`Wave103PgSourceDDLTest` 6 例；PG 模块 **18 例全绿**；biz 回归 **521 例全绿**。
