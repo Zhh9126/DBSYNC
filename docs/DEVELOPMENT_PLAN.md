@@ -882,3 +882,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 产品行为记录：mapping add 表匹配/计数异步（start 前需等完成）；mapping/get 的表列表置空是设计（走 searchTables 分页）。
 - 无代码改动（纯真机验证轮）——openGauss 连接器两条数据通道（整库迁移 + 链路同步）均真机闭环。biz 512 例回归全绿；测试资产已清理。
 - 下一步（Wave100）：GaussDB 连接器同场景回归（同 PG 协议预期一致）、Oracle-170 凭据修正后真机回归、DB2/GBase 连接器评估、批量重推进度反馈优化。
+
+
+## 81. Wave100 交付（2026-12-29 12:10，批量重推服务端化）：进度实时反馈
+
+- **服务端批量重推**（`ReplayBatchService`，biz/replay 纯新增）：一次提交全部失败行（`POST /monitor/syncBatch`：metaId 兜底 + messageIds 逗号分隔 + rowMetaIds 行级对齐 + migration 标记），服务端单线程串行重推（链路 Router 重放确认与迁移直写的连接时序均不宜并发），复用 `DataSyncService.sync` 全部既有语义（迁移直写/链路确认/成功删明细自减/失败保留）；立即返回批次 ID。
+- **进度查询**（`POST /monitor/syncBatchProgress`，已入 RbacPolicy 只读白名单）：返回 total/done/ok/failed/running/finished/current/startTime/endTime/costMs/errors（前 10 条失败摘要，200 字截断）；批次 FIFO 保留最近 50 个（防内存膨胀），进度内存态不落库（重推幂等可重提，重启丢进度会话属预期）。
+- **前端改造**（database-sync-detail.js）：frReplayAll 改为提交批次 + 2 秒轮询进度（「已重推 N/M（成功 X / 失败 Y），当前：...」），完成弹窗 + 重拉失败明细刷新 + 明细 failTotal 刷新；关弹窗停止轮询（服务端批次继续执行不受影响）；30 分钟兜底防悬挂；进行中禁止重复提交。替代 Wave89 前端逐行串行 HTTP（每行一个往返、浏览器阻塞、关页即失进度）——对标 NineData 任务进度实时反馈。
+- 测试：`Wave100ReplayBatchTest` 5 例（参数校验/混合成败统计+错误摘要/执行中 running+current 可见（Latch 阻塞验证）/FIFO 淘汰/单线程串行顺序）；biz 全量回归 **517 例全绿**。
+- 端点真机验证：空参/缺参/不存在批次均返回明确业务错误；真实批次提交（batchId 1798515835492-1）→ 2 项执行完成（costMs=9）→ 进度查询返回完整状态机。
+- 下一步（Wave101）：GaussDB 连接器同场景回归（同 PG 协议预期一致）、Oracle-170 凭据修正后真机回归、批量重推批次历史持久化评估、DB2/GBase 连接器评估。

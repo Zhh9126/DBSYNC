@@ -142,6 +142,8 @@
     var failReplayRows = [];
     var failReplayTaskId = '';
     var failReplayTableGroupId = '';
+    // Wave100：服务端批量重推的进度轮询定时器（批次进行中禁止重复提交）
+    var frBatchTimer = null;
 
     function frEsc(v) {
         return String(v == null ? '' : v)
@@ -155,11 +157,13 @@
                 + '<p class="text-gray-400">未找到该表关联的失败明细</p>'
                 + '<p class="text-gray-400" style="font-size:12px;">（可能已全部重推成功；链路级死信可到【智能运维 → 链路健康】处理）</p></div>';
         }
-        // Wave89：一键批量重推（串行逐行，成功行内移除，完成后刷新明细 failTotal）
+        // Wave100：一键批量重推改走服务端批量（POST /monitor/syncBatch 一次提交全部
+        // 失败行，服务端单线程串行重推，进度轮询 /monitor/syncBatchProgress——替代
+        // Wave89 前端逐行串行 HTTP：每行一个往返、浏览器侧阻塞、关页即失进度）
         var html = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">'
-            + '<span class="text-tertiary" style="font-size:12px;">共 ' + failReplayRows.length + ' 行失败（重推成功后自动移除并刷新明细）</span>'
+            + '<span class="text-tertiary" style="font-size:12px;">共 ' + failReplayRows.length + ' 行失败（服务端批量重推，可实时查看进度）</span>'
             + '<button type="button" class="btn btn-primary btn-sm" id="frReplayAllBtn" onclick="window.frReplayAll()"'
-            + ' title="按顺序重推全部失败行（串行执行，成功后自动移除；完成后自动刷新明细失败数）"><i class="fa fa-repeat"></i> 一键重推全部</button>'
+            + ' title="服务端串行重推全部失败行（提交后实时显示进度，关闭页面不影响执行；完成后自动刷新明细失败数）"><i class="fa fa-repeat"></i> 一键重推全部</button>'
             + '<span class="text-tertiary" id="frReplayAllProgress" style="font-size:12px;"></span></div>'
             + '<table class="table"><thead><tr>'
             + '<th style="width:90px;">事件</th>'
@@ -197,6 +201,11 @@
             confirmText: '关闭',
             showCancel: false,
             onConfirm: function () {
+                // Wave100：关闭弹窗即停止进度轮询（服务端批次继续执行不受影响）
+                if (frBatchTimer) {
+                    window.clearInterval(frBatchTimer);
+                    frBatchTimer = null;
+                }
                 failReplayModal = null;
             }
         });
@@ -553,49 +562,113 @@
             });
         };
 
-        // Wave89：一键批量重推（串行逐行执行，成功行内移除；失败的行移出队列继续，完成后
-        // 刷新失败明细列表与明细行 failTotal——失败行仍会出现在重新拉取的列表中）
+        // Wave100：一键批量重推改为服务端批量——POST /monitor/syncBatch 一次提交全部
+        // 失败行（metaId 兜底任务级 + rowMetaIds 行级表级 Meta 对齐传入），服务端单线程
+        // 串行重推并返回批次 ID；前端每 2 秒轮询 /monitor/syncBatchProgress 展示
+        // 已重推/成功/失败/当前项，批次完成后重拉失败明细刷新弹窗并刷新明细 failTotal。
+        // 服务端执行不依赖页面存活（关闭/刷新页面不影响重推继续）。
         window.frReplayAll = function () {
             if (!failReplayRows.length) {
                 bootGrowl('当前没有可重推的失败行', 'warning');
                 return;
             }
-            var total = failReplayRows.length;
-            var ok = 0;
-            var failed = 0;
+            if (frBatchTimer) {
+                bootGrowl('批量重推正在进行中，请等待当前批次完成', 'warning');
+                return;
+            }
             var btn = document.getElementById('frReplayAllBtn');
             if (btn) {
                 btn.disabled = true;
             }
-            (function next() {
-                if (!failReplayRows.length) {
+            var items = failReplayRows.slice();
+            var messageIds = items.map(function (r) { return r.id; }).join(',');
+            var rowMetaIds = items.map(function (r) { return r.metaId || failReplayTaskId; }).join(',');
+            doPoster('/monitor/syncBatch', {
+                metaId: failReplayTaskId,
+                messageIds: messageIds,
+                rowMetaIds: rowMetaIds,
+                migration: '1'
+            }, function (response) {
+                if (!response || !response.success) {
                     if (btn) {
                         btn.disabled = false;
                     }
-                    bootGrowl('批量重推完成：成功 ' + ok + ' 行 / 失败 ' + failed + ' 行',
-                            ok > 0 ? 'success' : 'danger');
-                    scheduleDetailRefresh();
+                    bootGrowl('批量重推提交失败：' + ((response && response.message) || '未知错误'), 'danger');
                     return;
                 }
-                var item = failReplayRows[0];
-            doPoster('/monitor/sync', {metaId: item.metaId || failReplayTaskId, messageId: item.id, migration: '1'}, function (response) {
-                    if (response && response.success) {
-                        ok++;
-                    } else {
-                        failed++;
-                    }
-                    failReplayRows.splice(0, 1);
-                    var body = document.getElementById('failReplayBody');
-                    if (body) {
-                        body.innerHTML = frRenderBody();
-                    }
+                var batchId = response.data;
+                var progress = document.getElementById('frReplayAllProgress');
+                if (progress) {
+                    progress.textContent = '批次已提交：' + batchId + '，正在排队执行…';
+                }
+                frPollBatchProgress(batchId, items.length, btn);
+            });
+        };
+
+        // Wave100：批次进度轮询（2 秒一次；30 分钟兜底停止防悬挂）
+        function frPollBatchProgress(batchId, fallbackTotal, btn) {
+            var ticks = 0;
+            frBatchTimer = setInterval(function () {
+                ticks++;
+                doPoster('/monitor/syncBatchProgress', {batchId: batchId}, function (response) {
                     var progress = document.getElementById('frReplayAllProgress');
-                    if (progress) {
-                        progress.textContent = (ok + failed) + '/' + total + (failed > 0 ? '（失败 ' + failed + '）' : '');
+                    if (!response || !response.success) {
+                        window.clearInterval(frBatchTimer);
+                        frBatchTimer = null;
+                        if (btn) {
+                            btn.disabled = false;
+                        }
+                        bootGrowl('批量重推进度查询中断：' + ((response && response.message) || '未知错误'), 'danger');
+                        return;
                     }
-                    next();
+                    var p = response.data || {};
+                    var total = p.total || fallbackTotal;
+                    var done = p.done || 0;
+                    var ok = p.ok || 0;
+                    var failed = p.failed || 0;
+                    if (progress) {
+                        progress.textContent = '已重推 ' + done + '/' + total
+                            + '（成功 ' + ok + ' / 失败 ' + failed + '）'
+                            + (p.current ? '，当前：' + p.current : '');
+                    }
+                    if (p.finished) {
+                        window.clearInterval(frBatchTimer);
+                        frBatchTimer = null;
+                        if (btn) {
+                            btn.disabled = false;
+                        }
+                        bootGrowl('批量重推完成：成功 ' + ok + ' 行 / 失败 ' + failed + ' 行',
+                                ok > 0 ? 'success' : 'danger');
+                        frReloadRows();
+                        scheduleDetailRefresh();
+                    }
                 });
-            })();
+                if (ticks > 900) {
+                    window.clearInterval(frBatchTimer);
+                    frBatchTimer = null;
+                    if (btn) {
+                        btn.disabled = false;
+                    }
+                    bootGrowl('批量重推进度轮询超时停止（服务端仍在执行，可稍后重查）', 'warning');
+                }
+            }, 2000);
+        }
+
+        // Wave100：批次完成后重拉失败明细（服务端已删除成功行，重拉即最新状态）
+        function frReloadRows() {
+            if (!failReplayTaskId || !failReplayTableGroupId) {
+                return;
+            }
+            doPoster('/database-sync/failRows', {taskId: failReplayTaskId, tableGroupId: failReplayTableGroupId, limit: '200'}, function (response) {
+                if (!response || !response.success) {
+                    return;
+                }
+                failReplayRows = Array.isArray(response.data) ? response.data : [];
+                var body = document.getElementById('failReplayBody');
+                if (body) {
+                    body.innerHTML = frRenderBody();
+                }
+            });
         };
 
         var resultPagination = new PaginationManager({

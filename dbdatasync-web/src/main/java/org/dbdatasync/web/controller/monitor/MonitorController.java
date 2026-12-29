@@ -77,6 +77,10 @@ public class MonitorController extends BaseController {
     @Resource
     private DataSyncService dataSyncService;
 
+    /** Wave100：服务端批量重推编排（进度可查） */
+    @Resource
+    private org.dbdatasync.biz.replay.ReplayBatchService replayBatchService;
+
     @Resource
     private ConnectorService connectorService;
 
@@ -213,6 +217,75 @@ public class MonitorController extends BaseController {
         try {
             Map<String, String> params = getParams(request);
             return RestResult.restSuccess(dataSyncService.sync(params));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
+     * Wave100：服务端批量重推——一次提交全部失败行，服务端单线程串行重推并返回
+     * 批次 ID；进度走 /monitor/syncBatchProgress 轮询（替代 Wave89 前端逐行串行
+     * HTTP 的模式：每行一个往返、关页即失进度、无整体视图）。
+     * 参数：metaId=任务级 Meta ID（兜底）、messageIds=失败行 ID 逗号分隔、
+     * rowMetaIds=行级 Meta ID 逗号分隔（与 messageIds 对齐，缺省用 metaId）、
+     * migration=1 表示整库迁移直写场景。
+     */
+    @PostMapping("/syncBatch")
+    @ResponseBody
+    public RestResult syncBatch(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            List<Map<String, String>> items = buildReplayItems(params);
+            return RestResult.restSuccess(replayBatchService.startBatch(items));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 解析批量重推参数为单行重推项列表（metaId/messageId/migration 原样透传） */
+    private List<Map<String, String>> buildReplayItems(Map<String, String> params) {
+        String metaId = params.get("metaId");
+        if (StringUtil.isBlank(metaId)) {
+            throw new BizException("The metaId is null.");
+        }
+        String messageIds = params.get("messageIds");
+        if (StringUtil.isBlank(messageIds)) {
+            throw new BizException("The messageIds is null.");
+        }
+        boolean migration = "1".equals(params.get("migration")) || "true".equalsIgnoreCase(params.get("migration"));
+        String[] ids = messageIds.split(",");
+        String rowMetaIds = params.get("rowMetaIds");
+        String[] rows = StringUtil.isBlank(rowMetaIds) ? new String[0] : rowMetaIds.split(",");
+        List<Map<String, String>> items = new ArrayList<>(ids.length);
+        for (int i = 0; i < ids.length; i++) {
+            String messageId = ids[i] == null ? "" : ids[i].trim();
+            if (StringUtil.isBlank(messageId)) {
+                continue;
+            }
+            Map<String, String> item = new java.util.HashMap<>(4);
+            item.put("metaId", i < rows.length && StringUtil.isNotBlank(rows[i]) ? rows[i].trim() : metaId);
+            item.put("messageId", messageId);
+            item.put("migration", migration ? "1" : "0");
+            items.add(item);
+        }
+        if (items.isEmpty()) {
+            throw new BizException("messageIds 解析后为空");
+        }
+        return items;
+    }
+
+    /**
+     * Wave100：批量重推进度查询（只读）——返回 total/done/ok/failed/running/
+     * finished/current/startTime/endTime/costMs/errors（前 10 条失败摘要）。
+     */
+    @PostMapping("/syncBatchProgress")
+    @ResponseBody
+    public RestResult syncBatchProgress(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(replayBatchService.getProgress(params.get("batchId")));
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());

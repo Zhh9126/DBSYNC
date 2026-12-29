@@ -1571,3 +1571,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **链路（mapping）通道全量**：FullPuller 10 行初始数据 → H2 精确一致（tableGroups 按两侧实际大小写）。
 - **Timing 增量**：eventFieldName=**状态列**（值命中 timingInsert 集合才发事件）+ cron 10s → 插 5 行增量实时写入 H2（10→15）。
 - 无代码改动（纯真机验证）——openGauss 连接器两条数据通道（整库迁移 + 链路同步）均真机闭环。biz 512 例回归全绿。
+
+
+---
+
+## 116. Wave100：批量重推服务端化 + 进度实时反馈（2026-12-29）
+
+- **`POST /monitor/syncBatch`**：一次提交全部失败行（messageIds 逗号分隔 + rowMetaIds 行级对齐 + migration），服务端**单线程串行**重推（复用单行重推全部语义），立即返回批次 ID；**关闭页面不影响执行**。
+- **`POST /monitor/syncBatchProgress`**（只读白名单）：total/done/ok/failed/current/costMs/errors（前 10 条失败摘要）；批次 FIFO 保留最近 50 个。
+- 前端弹窗改批次进度轮询（2 秒），完成后重拉失败明细 + 刷新明细 failTotal；替代 Wave89 前端逐行串行 HTTP。对标 NineData 任务进度实时反馈。
+- 测试：`Wave100ReplayBatchTest` 5 例；biz 全量回归 **517 例全绿**；真实批次端到端验证通过。

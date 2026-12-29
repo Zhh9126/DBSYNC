@@ -89,7 +89,8 @@ public class RbacPolicy {
             "/llm-config/usage/trend/export",
             "/connector/capability",
             "/database-sync/sliceProgress",
-            "/database-sync/failRows");
+            "/database-sync/failRows",
+            "/monitor/syncBatchProgress");
 
     private final WebSecurityPolicy webSecurityPolicy;
 
