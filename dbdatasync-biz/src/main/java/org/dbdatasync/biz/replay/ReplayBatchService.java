@@ -66,6 +66,18 @@ public class ReplayBatchService {
     /** 批次历史在 LOG 存储中的类型标识（与连接器/驱动等系统日志区分） */
     private static final String LOG_TYPE_REPLAY_BATCH = "replay_batch";
 
+    /**
+     * Wave105：批次历史保留天数（超期历史在批次提交时惰性淘汰；
+     * 手动「清空日志」仍即时全清，两者与日志清理语义联动）。
+     */
+    private static final long HISTORY_RETENTION_DAYS = 30;
+
+    /** 历史清理分页扫描每页行数 */
+    private static final int HISTORY_SCAN_PAGE_SIZE = 100;
+
+    /** 历史清理分页扫描页数上限（兜底防死循环：极端量级下截断本轮清理） */
+    private static final int HISTORY_SCAN_MAX_PAGES = 100;
+
     @Resource
     private DataSyncService dataSyncService;
 
@@ -110,6 +122,8 @@ public class ReplayBatchService {
         batches.put(batchId, batch);
         order.offer(batchId);
         evict();
+        // Wave105：惰性清理超期批次历史（失败只告警不阻断提交）
+        evictExpiredHistory();
         executor.execute(() -> run(batch));
         logger.info("批量重推批次已提交: batchId={}, size={}", batchId, items.size());
         return batchId;
@@ -170,13 +184,15 @@ public class ReplayBatchService {
                 batch.done++;
             }
         } finally {
-            batch.finished = true;
             batch.endTime = System.currentTimeMillis();
             batch.current = "";
             logger.info("批量重推批次完成: batchId={}, total={}, ok={}, failed={}",
                     batch.batchId, batch.items.size(), batch.ok, batch.failed);
             // Wave101：完成快照落 LOG 存储（失败不影响批次结果，只告警）
             persistBatch(batch);
+            // Wave105：finished 必须最后置位——历史落库完成后才宣告批次完结，
+            // 消除「调用方看到 finished 即查历史却尚未写入」的竞态窗口
+            batch.finished = true;
         }
     }
 
@@ -251,6 +267,61 @@ public class ReplayBatchService {
         } catch (Exception e) {
             logger.warn("批量重推批次历史写入失败（不影响批次执行结果）: batchId={}, error={}",
                     batch.batchId, e.getMessage());
+        }
+    }
+
+    /**
+     * Wave105：淘汰超期批次历史（保留 {@link #HISTORY_RETENTION_DAYS} 天）——
+     * 在批次提交时惰性触发（批量重推频率低但足够及时，无需独立定时线程）。
+     * 分页扫描 type=replay_batch 的 LOG 行，CREATE_TIME 早于截止时间的逐行删除；
+     * 删除会使分页移位，故每删一页即重查第一页；无删除则翻页推进。
+     * 手动「清空日志」（clearLog）不受影响（即时全清）。
+     */
+    private void evictExpiredHistory() {
+        if (storageService == null) {
+            return;
+        }
+        try {
+            long deadline = System.currentTimeMillis() - HISTORY_RETENTION_DAYS * 24L * 3600L * 1000L;
+            int pageNum = 1;
+            while (pageNum <= HISTORY_SCAN_MAX_PAGES) {
+                Query query = new Query(pageNum, HISTORY_SCAN_PAGE_SIZE);
+                query.addFilter(ConfigConstant.CONFIG_MODEL_TYPE, LOG_TYPE_REPLAY_BATCH);
+                query.setType(StorageEnum.LOG);
+                Paging paging = storageService.query(query);
+                List<Map> rows = (List<Map>) paging.getData();
+                if (rows == null || rows.isEmpty()) {
+                    return;
+                }
+                int removed = 0;
+                for (Map row : rows) {
+                    Object id = row.get(ConfigConstant.CONFIG_MODEL_ID);
+                    long createTime = toLong(row.get(ConfigConstant.CONFIG_MODEL_CREATE_TIME));
+                    if (id != null && createTime > 0 && createTime < deadline) {
+                        storageService.remove(StorageEnum.LOG, String.valueOf(id));
+                        removed++;
+                    }
+                }
+                if (removed == 0) {
+                    // 本页无超期行：翻页继续（后续页更旧或已到末尾）
+                    pageNum++;
+                }
+                // 有删除时行集移位，重查当前页
+            }
+        } catch (Exception e) {
+            logger.warn("批量重推历史保留期清理失败（不影响批次提交）: {}", e.getMessage());
+        }
+    }
+
+    /** 数值/字符串安全转 long（null/非法返回 0） */
+    private static long toLong(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        try {
+            return value == null ? 0L : Long.parseLong(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return 0L;
         }
     }
 

@@ -928,3 +928,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **GaussDB 链路同步（mapping）通道全量验证**（连 MySQL-170，PG 协议→MySQL 协议异构链路）：mapping/add（tableGroups=`w104_ddl|w104_map_t` 按两侧实际大小写）→ mapping/start（表匹配/计数异步完成后一次启动成功，日志「完成统计: 1张表, 总数:6」）→ FullPuller 全量同步（`w104_ddl >> w104_map_t` 完成）→ MySQL 目标 **6 行、SUM=162.75 精确一致、中文无损**。补齐 GaussDB 两条通道（Wave103 整库迁移 + 本轮链路同步）。
 - 无代码改动（纯真机验证轮）；biz 全量回归 **521 例全绿**；测试资产已清理（mapping/两迁移任务/两连接器/MySQL w104db/Kingbase w104_ddl/临时文件）。
 - 下一步（Wave105）：批量重推历史保留期治理（与日志定期清理联动）、Doris/ClickHouse/Oracle 等 getSourceTableDDL 覆盖度盘点与补齐、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）。
+
+
+## 86. Wave105 交付（2026-12-29 14:50，历史可治理）：批量重推历史保留期治理（惰性淘汰）
+
+- **超期批次历史惰性淘汰**（`ReplayBatchService.evictExpiredHistory`）：保留 30 天（`HISTORY_RETENTION_DAYS` 常量），**在每次 startBatch 提交时惰性触发**（批量重推频率低但足够及时，无需独立定时线程）——分页扫描 LOG 中 type=replay_batch 行（每页 100、页数上限 100 兜底防死循环），CREATE_TIME 早于截止时间的逐行 remove；删除使分页移位故每删一页重查当前页、无删除则翻页推进；清理失败只告警不阻断批次提交。补齐 Wave101 历史无限累积的短板（手动「清空日志」仍即时全清，两者与日志清理语义联动）。
+- **竞态修复**（测试发现）：`run()` 的 finally 中 `finished=true` 原先先于 `persistBatch` 置位——调用方看到 finished 立即查历史存在「尚未写入」竞态窗口（Wave101 遗留，测试以内存 stub 复现）。修正为**历史落库完成后才宣告批次完结**（persistBatch 先执行、finished 最后置位），进度语义与历史可见性一致。
+- 测试：`Wave105ReplayHistoryRetentionTest` 4 例（超期删除与未超期保留/全未超期零副作用/清理失败不阻断提交/无存储依赖批次仍完整执行）；Wave100/101 回归 9 例通过；biz 全量回归 **525 例全绿**（521+4）。
+- **真机验证**：SQLite 元库直插 40 天前超期 replay_batch 行（`w105-old-40d`）→ 提交新批次（`1798526754685-1`）触发惰性清理 → 超期行被删、Wave101 批次与新批次保留、历史查询 total=2 正常。
+- 本轮开始时遭遇本机到 192.168.220.x 网段整体中断（140/170 均不可达，ping/TCP 全失败，网关 220.1 可达）——等待恢复后服务自动拉起重启（login=200）继续交付。
+- 下一步（Wave106）：Doris/ClickHouse/Oracle 等 getSourceTableDDL 覆盖度盘点与补齐、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、重推历史保留天数系统配置化评估（联动手册配置字段门禁）。
