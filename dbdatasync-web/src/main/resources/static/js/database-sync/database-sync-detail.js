@@ -706,6 +706,7 @@
                     + (item.sourceCount != null ? item.sourceCount : '-') + ' 列 / 目标 '
                     + (item.targetCount != null ? item.targetCount : '-') + ' 列 / 一致 '
                     + (item.sameCount != null ? item.sameCount : '-') + ' 列</span></div>';
+                html += renderSchemaDiffEmptyHint(item);
                 html += renderSchemaDiffGroups(item);
                 html += '</div>';
             });
@@ -719,7 +720,25 @@
                 + '：源 ' + (data.sourceCount != null ? data.sourceCount : '-') + ' 列 / 目标 '
                 + (data.targetCount != null ? data.targetCount : '-') + ' 列 / 一致 '
                 + (data.sameCount != null ? data.sameCount : '-') + ' 列</div>'
+                + renderSchemaDiffEmptyHint(data)
                 + renderSchemaDiffGroups(data);
+        }
+
+        /** Wave116：0 列显式提示（表不存在或无列——避免 0/0 差异被误读为完全一致） */
+        function renderSchemaDiffEmptyHint(data) {
+            var hints = [];
+            if (data && data.sourceEmpty) {
+                hints.push('源表不存在或无列（0 列）');
+            }
+            if (data && data.targetEmpty) {
+                hints.push('目标表不存在或无列（0 列）');
+            }
+            if (!hints.length) {
+                return '';
+            }
+            return '<div class="text-warning" style="font-size:12px;padding:4px 0;">'
+                + '<i class="fa fa-exclamation-triangle"></i> ' + escapeHtml(hints.join('；'))
+                + '——两侧 0 列不代表结构一致，请确认表名与连接器</div>';
         }
 
         /** Wave115：差异分组渲染（单表与批量共用）：仅源有/仅目标有/类型/主键/长度不一致/一致列 */

@@ -599,6 +599,9 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
         view.put("targetTable", targetTable);
         view.put("sourceCount", sourceIdx.size());
         view.put("targetCount", targetIdx.size());
+        // Wave116：0 列显式标记（表不存在或无列——避免 0/0 差异被误读为完全一致）
+        view.put("sourceEmpty", sourceIdx.isEmpty());
+        view.put("targetEmpty", targetIdx.isEmpty());
         view.put("onlyInSource", onlyInSource);
         view.put("onlyInTarget", onlyInTarget);
         view.put("typeMismatch", typeMismatch);
