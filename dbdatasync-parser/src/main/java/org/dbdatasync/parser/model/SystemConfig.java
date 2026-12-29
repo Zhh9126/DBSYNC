@@ -35,6 +35,12 @@ public class SystemConfig extends ConfigModel {
     private int expireLogDays = 30;
 
     /**
+     * 批量重推历史保留时间（天）——Wave107：超期批次历史在批量重推提交时惰性淘汰
+     * （Wave105 引入时为 30 天硬编码，现改为系统配置可调；非法值（<=0）按默认 30 兜底）
+     */
+    private int replayBatchHistoryRetentionDays = 30;
+
+    /**
      * 日志文件过期时间（天）
      */
     private int expireFileLogDays = 15;
@@ -176,6 +182,14 @@ public class SystemConfig extends ConfigModel {
 
     public void setExpireLogDays(int expireLogDays) {
         this.expireLogDays = expireLogDays;
+    }
+
+    public int getReplayBatchHistoryRetentionDays() {
+        return replayBatchHistoryRetentionDays;
+    }
+
+    public void setReplayBatchHistoryRetentionDays(int replayBatchHistoryRetentionDays) {
+        this.replayBatchHistoryRetentionDays = replayBatchHistoryRetentionDays;
     }
 
     public int getExpireFileLogDays() {

@@ -1637,3 +1637,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **覆盖度盘点结论：数据库连接器 100% 覆盖**——11 个直接实现 + 5 个继承（dameng←Oracle、starrocks/tidb←MySQL、kingbase/opengauss/gaussdb←PG）；非关系型 7 个不适用。
 - **SQLite 结构迁移真机闭环**（PRAGMA table_info 路径首验）：SQLite 源 → SQLite 目标空库 + 结构迁移 → 平台自动建表（类型/NOT NULL/PK 全保真）→ 5 分片 **8 行 SUM=414.0 精确一致、中文无损**（原计划 MySQL 目标因 170 网段再中断改本地 SQLite）。
 - 无代码改动（纯真机验证）；biz 全量回归 **525 例全绿**；测试资产已清理。
+
+
+---
+
+## 123. Wave107：重推历史保留天数系统配置化（2026-12-29）
+
+- **`replayBatchHistoryRetentionDays`**：系统配置模型 + 配置页「重推历史保留时间(天)」（1-365，默认 30）——Wave105 硬编码改运维可调，**配置字段门禁 47→48**（手册同步）。
+- 清理逻辑 `resolveRetentionDays()`：缺省/异常回落 30、非法值兜底 30、超上限钳 365；每次查库读取——**配置修改即时生效**。
+- 测试 2 例（全场景 + 配置化清理生效）；biz 全量回归 **527 例全绿**；真机验证（7 天配置下 8/40 天前历史被删、6 天前保留，配置恢复 30）。

@@ -946,3 +946,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **SQLite 结构迁移真机闭环**（getSourceTableDDL 从未真机验证过该路径）：SQLite 源连接器（type=SQLite，serviceName=/tmp/w106_ddl.db，PRAGMA table_info 路径）→ SQLite 目标空库 + enableCopySchema → **平台自动建表**（`id INTEGER, name TEXT NOT NULL, amt NUMERIC, flag INTEGER, ts TEXT, PRIMARY KEY (id)`——类型/NOT NULL/主键全保真，Wave84 剥离精度括号策略正常）→ 5 分片并发迁移 **8 行、SUM=414.0 精确一致、flagSum=4、中文无损** ✓。原计划 SQLite→MySQL 因 MySQL-170 网段再中断（No route to host）改为 SQLite→SQLite（本地文件零网络依赖，类型天然兼容）。
 - 无代码改动（纯真机验证轮）；biz 全量回归 **525 例全绿**；测试资产已清理（任务/两连接器/两个 SQLite 文件/临时文件）。
 - 下一步（Wave107）：Oracle-170 凭据修正后真机回归（Oracle getSourceTableDDL 已实现但未真机验证）、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、Doris/ClickHouse 真机实例接入评估、非关系型连接器（Redis 源）结构语义文档化。
+
+
+## 88. Wave107 交付（2026-12-29 15:45，配置化收尾）：重推历史保留天数系统配置化
+
+- **`replayBatchHistoryRetentionDays` 系统配置**（完成 Wave105 计划项）：SystemConfig 模型新增字段（默认 30 天，手写 getter/setter）；系统配置页新增「重推历史保留时间(天)」表单项（min 1/max 365，同名字段自动绑定保存链路）——**配置字段门禁 47→48**（手册同步加配置说明行）。
+- **清理逻辑读配置**（`ReplayBatchService.resolveRetentionDays`）：系统配置缺省/未注入组件/读取异常回落默认 30；非法值（0/负数）兜底 30；超上限钳 365；读取走 `SystemConfigProfile` 每次查库——**配置修改即时生效（无缓存时滞）**。
+- 测试：`Wave107ReplayRetentionConfigTest` 2 例（resolveRetentionDays 全场景：默认/配置 7/非法 0 与负/超上限钳 365/组件异常回落；配置化后惰性清理按 7 天配置执行——8 天前删、6 天前保留）；重推系列回归 15 例；biz 全量回归 **527 例全绿**（525+2）。
+- **真机验证**：`POST /system/edit` 保存 7 天（库 JSON 确认 `replayBatchHistoryRetentionDays=7`）→ 插 8/6/40 天前三条 replay_batch 行 → 提交批次 → **40 天与 8 天前历史被删、6 天前保留（配置真实生效）**；验证后配置恢复 30、测试行清理。验证中发现会话过期会导致批次提交失败（清理未触发的假象）——重新登录复验通过，无人值守验证脚本需注意登录会话时效。
+- 下一步（Wave108）：Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、Doris/ClickHouse 真机实例接入评估、批量重推前端「历史批次」入口的配置项联动提示（保留天数变更即时展示）。

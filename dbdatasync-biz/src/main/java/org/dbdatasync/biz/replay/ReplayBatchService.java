@@ -7,6 +7,8 @@ import com.alibaba.fastjson2.JSON;
 import org.dbdatasync.biz.DataSyncService;
 import org.dbdatasync.common.model.Paging;
 import org.dbdatasync.common.util.StringUtil;
+import org.dbdatasync.parser.ProfileComponent;
+import org.dbdatasync.parser.model.SystemConfig;
 import org.dbdatasync.sdk.constant.ConfigConstant;
 import org.dbdatasync.sdk.enums.StorageEnum;
 import org.dbdatasync.sdk.filter.Query;
@@ -69,6 +71,8 @@ public class ReplayBatchService {
     /**
      * Wave105：批次历史保留天数（超期历史在批次提交时惰性淘汰；
      * 手动「清空日志」仍即时全清，两者与日志清理语义联动）。
+     * Wave107：改为系统配置 replayBatchHistoryRetentionDays 可调（默认 30、
+     * 非法值兜底），未配置时回落该常量。
      */
     private static final long HISTORY_RETENTION_DAYS = 30;
 
@@ -84,6 +88,10 @@ public class ReplayBatchService {
     /** Wave101：批次历史持久化（LOG 存储，复用现有建表与清理机制） */
     @Resource
     private StorageService storageService;
+
+    /** Wave107：系统配置读取（重推历史保留天数可调） */
+    @Resource
+    private ProfileComponent profileComponent;
 
     /** 批次表：batchId -&gt; 批次状态 */
     private final ConcurrentHashMap<String, ReplayBatch> batches = new ConcurrentHashMap<>();
@@ -271,7 +279,26 @@ public class ReplayBatchService {
     }
 
     /**
-     * Wave105：淘汰超期批次历史（保留 {@link #HISTORY_RETENTION_DAYS} 天）——
+     * Wave107：解析重推历史保留天数——系统配置 replayBatchHistoryRetentionDays
+     * （默认 30），非法值（<=0）或未配置组件时回落默认；上限 365 防误配。
+     */
+    long resolveRetentionDays() {
+        try {
+            SystemConfig config = profileComponent == null ? null : profileComponent.getSystemConfig();
+            if (config != null) {
+                int days = config.getReplayBatchHistoryRetentionDays();
+                if (days > 0) {
+                    return Math.min(days, 365);
+                }
+            }
+        } catch (Exception e) {
+            logger.warn("读取重推历史保留配置失败（回落默认 {} 天）: {}", HISTORY_RETENTION_DAYS, e.getMessage());
+        }
+        return HISTORY_RETENTION_DAYS;
+    }
+
+    /**
+     * Wave105：淘汰超期批次历史（保留 {@link #resolveRetentionDays()} 天）——
      * 在批次提交时惰性触发（批量重推频率低但足够及时，无需独立定时线程）。
      * 分页扫描 type=replay_batch 的 LOG 行，CREATE_TIME 早于截止时间的逐行删除；
      * 删除会使分页移位，故每删一页即重查第一页；无删除则翻页推进。
@@ -282,7 +309,7 @@ public class ReplayBatchService {
             return;
         }
         try {
-            long deadline = System.currentTimeMillis() - HISTORY_RETENTION_DAYS * 24L * 3600L * 1000L;
+            long deadline = System.currentTimeMillis() - resolveRetentionDays() * 24L * 3600L * 1000L;
             int pageNum = 1;
             while (pageNum <= HISTORY_SCAN_MAX_PAGES) {
                 Query query = new Query(pageNum, HISTORY_SCAN_PAGE_SIZE);
