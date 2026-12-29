@@ -328,6 +328,21 @@ public class DatabaseSyncController extends BaseController {
     }
 
     /**
+     * Wave115：多表批量表结构对比（只读）——同侧连接器/库下一组表对
+     * （tablePairs 每行「源表|目标表」）的差异列表；单表失败降级为错误项不影响整批。
+     */
+    @PostMapping("/schemaDiffBatch")
+    @ResponseBody
+    public RestResult schemaDiffBatch(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(databaseSyncService.schemaDiffBatch(getParams(request)));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（只读，加入 RBAC 白名单）：TASK_DETAIL 中 IS_SUCCESS=FAIL
      * 的行（可重试级与死信级统一来源）；行 id 用于 POST /monitor/sync（metaId=tableGroupId）重推。
      */

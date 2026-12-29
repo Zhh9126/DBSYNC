@@ -660,6 +660,82 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave115：多表批量表结构对比（只读）——同侧连接器/库下的一组表对
+     * （tablePairs 每行「源表|目标表」，换行分隔；单行只有源表时目标表同名），
+     * 逐表加载两侧列并计算差异（复用单表逻辑）；单表失败降级为该表的错误项不影响整批。
+     */
+    @Override
+    public List<Map<String, Object>> schemaDiffBatch(Map<String, String> params) {
+        String sourceConnectorId = params.get("sourceConnectorId");
+        String targetConnectorId = params.get("targetConnectorId");
+        String tablePairs = params.get("tablePairs");
+        Assert.hasText(sourceConnectorId, "源连接器不能为空");
+        Assert.hasText(targetConnectorId, "目标连接器不能为空");
+        Assert.hasText(tablePairs, "表对列表不能为空");
+        List<String[]> pairs = parseTablePairs(tablePairs);
+        Assert.notEmpty(pairs, "表对列表解析后为空");
+        List<Map<String, Object>> results = new ArrayList<>(pairs.size());
+        for (String[] pair : pairs) {
+            String sourceTable = pair[0];
+            String targetTable = pair[1];
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("sourceTable", sourceTable);
+            item.put("targetTable", targetTable);
+            try {
+                List<Field> sourceColumns = loadColumns(sourceConnectorId, params.get("sourceDatabase"),
+                        params.get("sourceSchema"), sourceTable);
+                List<Field> targetColumns = loadColumns(targetConnectorId, params.get("targetDatabase"),
+                        params.get("targetSchema"), targetTable);
+                Map<String, Object> view = buildSchemaDiff(sourceTable, targetTable, sourceColumns, targetColumns);
+                view.put("error", "");
+                results.add(view);
+            } catch (Exception e) {
+                // 单表失败降级：错误项不影响整批（批量对比部分可用）
+                item.put("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                results.add(item);
+            }
+        }
+        return results;
+    }
+
+    /**
+     * Wave115：表对解析（静态纯函数，可单测）——每行「源表|目标表」（目标缺省同名）；
+     * 空白行跳过、竖线两侧 trim；逗号分隔也兼容（竖线优先）。
+     */
+    static List<String[]> parseTablePairs(String tablePairs) {
+        List<String[]> pairs = new ArrayList<>();
+        if (tablePairs == null) {
+            return pairs;
+        }
+        // 统一换行符后按行解析（兼容逗号分隔）
+        String normalized = tablePairs.replace("\r\n", "\n").replace("\r", "\n");
+        String[] lines = normalized.split("\n|,");
+        for (String line : lines) {
+            if (line == null) {
+                continue;
+            }
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int split = trimmed.indexOf('|');
+            String sourceTable;
+            String targetTable;
+            if (split >= 0) {
+                sourceTable = trimmed.substring(0, split).trim();
+                targetTable = trimmed.substring(split + 1).trim();
+            } else {
+                sourceTable = trimmed;
+                targetTable = trimmed;
+            }
+            if (!sourceTable.isEmpty()) {
+                pairs.add(new String[]{sourceTable, targetTable.isEmpty() ? sourceTable : targetTable});
+            }
+        }
+        return pairs;
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
      */
     @Override

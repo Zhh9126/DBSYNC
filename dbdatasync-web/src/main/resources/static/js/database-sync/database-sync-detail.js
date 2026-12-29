@@ -604,6 +604,12 @@
                 + half('sdSrc', 'sdSrcConn', srcDb, srcSchema, row.sourceTable || '', '源表名')
                 + half('sdTgt', 'sdTgtConn', tgtDb, tgtSchema, row.targetTable || '', '目标表名')
                 + '</div>'
+                + '<div style="margin-bottom:10px;">'
+                + '<label class="form-label" style="cursor:pointer;font-size:12px;">'
+                + '<input type="checkbox" id="sdBatchMode" onchange="document.getElementById(\'sdBatchArea\').style.display=this.checked?\'block\':\'none\'"/> 批量模式（一次对比多张表，每行「源表|目标表」，目标缺省同名）</label>'
+                + '<textarea id="sdBatchArea" class="form-control" rows="4" style="display:none;margin-top:6px;"'
+                + ' placeholder="t_order|T_ORDER&#10;t_user|T_USER&#10;w115_a（目标同名）"></textarea>'
+                + '</div>'
                 + '<div style="text-align:center;margin-bottom:10px;">'
                 + '<button type="button" class="btn btn-primary btn-sm" onclick="window.runSchemaDiff()"><i class="fa fa-columns"></i> 开始对比</button>'
                 + '</div>'
@@ -611,21 +617,55 @@
                 + '</div>';
         }
 
-        /** Wave114：执行结构对比并渲染差异结果 */
+        /** Wave114：执行结构对比并渲染差异结果；Wave115：批量模式（textarea 多表对）走批量接口 */
         window.runSchemaDiff = function () {
             var srcApi = $('#sdSrcConn').data('dbSelect');
             var tgtApi = $('#sdTgtConn').data('dbSelect');
             var srcConn = srcApi && srcApi.getValues ? (srcApi.getValues()[0] || '') : ($('#sdSrcConn').val() || '');
             var tgtConn = tgtApi && tgtApi.getValues ? (tgtApi.getValues()[0] || '') : ($('#sdTgtConn').val() || '');
-            var srcTable = $('#sdSrcTable').val() || '';
-            var tgtTable = $('#sdTgtTable').val() || '';
-            if (!srcConn || !srcTable || !tgtConn || !tgtTable) {
-                bootGrowl('请选择两侧连接器并填写表名', 'warning');
+            var result = document.getElementById('sdResult');
+            if (!srcConn || !tgtConn) {
+                bootGrowl('请选择两侧连接器', 'warning');
                 return;
             }
-            var result = document.getElementById('sdResult');
+            var batchMode = document.getElementById('sdBatchMode');
+            var isBatch = batchMode && batchMode.checked;
+            var tablePairs = isBatch ? ($('#sdBatchArea').val() || '').trim() : '';
+            if (isBatch && !tablePairs) {
+                bootGrowl('批量模式请填写表对（每行「源表|目标表」）', 'warning');
+                return;
+            }
+            var srcTable = $('#sdSrcTable').val() || '';
+            var tgtTable = $('#sdTgtTable').val() || '';
+            if (!isBatch && (!srcTable || !tgtTable)) {
+                bootGrowl('请填写两侧表名', 'warning');
+                return;
+            }
             if (result) {
                 result.innerHTML = '<div class="text-center" style="padding:12px;"><i class="fa fa-refresh fa-spin"></i> 正在比对两侧结构…</div>';
+            }
+            if (isBatch) {
+                doPoster('/database-sync/schemaDiffBatch', {
+                    sourceConnectorId: srcConn,
+                    sourceDatabase: $('#sdSrcDb').val() || '',
+                    sourceSchema: $('#sdSrcSchema').val() || '',
+                    targetConnectorId: tgtConn,
+                    targetDatabase: $('#sdTgtDb').val() || '',
+                    targetSchema: $('#sdTgtSchema').val() || '',
+                    tablePairs: tablePairs
+                }, function (response) {
+                    if (!response || !response.success) {
+                        if (result) {
+                            result.innerHTML = '<div class="text-danger" style="padding:12px;">批量结构对比失败'
+                                + escapeHtml(response && response.message ? '：' + response.message : '') + '</div>';
+                        }
+                        return;
+                    }
+                    if (result) {
+                        result.innerHTML = renderSchemaDiffBatchResult(response.data || []);
+                    }
+                });
+                return;
             }
             doPoster('/database-sync/schemaDiff', {
                 sourceConnectorId: srcConn,
@@ -650,8 +690,40 @@
             });
         };
 
-        /** Wave114：差异结果渲染（分组：仅源有/仅目标有/类型/主键/长度不一致/一致列） */
+        /** Wave115：批量结构对比结果渲染（每表一段：汇总行 + 差异分组；单表错误项降级展示） */
+        function renderSchemaDiffBatchResult(items) {
+            var list = Array.isArray(items) ? items : [];
+            var html = '<div class="text-tertiary" style="font-size:12px;margin-bottom:6px;">批量对比 ' + list.length + ' 张表</div>';
+            list.forEach(function (item, i) {
+                html += '<div style="margin-top:10px;border-top:1px solid #e5e7eb;padding-top:8px;">'
+                    + '<div style="font-weight:600;">#' + (i + 1) + ' '
+                    + escapeHtml(String(item.sourceTable || '-')) + ' → ' + escapeHtml(String(item.targetTable || '-'));
+                if (item.error) {
+                    html += ' <span class="text-danger" style="font-weight:400;">（对比失败：' + escapeHtml(String(item.error)) + '）</span></div></div>';
+                    return;
+                }
+                html += ' <span class="text-tertiary" style="font-weight:400;font-size:12px;">源 '
+                    + (item.sourceCount != null ? item.sourceCount : '-') + ' 列 / 目标 '
+                    + (item.targetCount != null ? item.targetCount : '-') + ' 列 / 一致 '
+                    + (item.sameCount != null ? item.sameCount : '-') + ' 列</span></div>';
+                html += renderSchemaDiffGroups(item);
+                html += '</div>';
+            });
+            return html;
+        }
+
+        /** Wave114：差异结果渲染（头部汇总 + 分组：仅源有/仅目标有/类型/主键/长度不一致/一致列） */
         function renderSchemaDiffResult(data) {
+            return '<div class="text-tertiary" style="font-size:12px;">'
+                + escapeHtml(String(data.sourceTable || '-')) + ' → ' + escapeHtml(String(data.targetTable || '-'))
+                + '：源 ' + (data.sourceCount != null ? data.sourceCount : '-') + ' 列 / 目标 '
+                + (data.targetCount != null ? data.targetCount : '-') + ' 列 / 一致 '
+                + (data.sameCount != null ? data.sameCount : '-') + ' 列</div>'
+                + renderSchemaDiffGroups(data);
+        }
+
+        /** Wave115：差异分组渲染（单表与批量共用）：仅源有/仅目标有/类型/主键/长度不一致/一致列 */
+        function renderSchemaDiffGroups(data) {
             function group(title, items, color, renderCell) {
                 var list = Array.isArray(items) ? items : [];
                 var html = '<div style="margin-top:10px;">'
@@ -669,16 +741,7 @@
                 return html;
             }
 
-            function colCell(prefix, item, key) {
-                return '<td>' + escapeHtml(String(item[key] == null ? '-' : item[key])) + '</td>';
-            }
-
-            return '<div class="text-tertiary" style="font-size:12px;">'
-                + escapeHtml(String(data.sourceTable || '-')) + ' → ' + escapeHtml(String(data.targetTable || '-'))
-                + '：源 ' + (data.sourceCount != null ? data.sourceCount : '-') + ' 列 / 目标 '
-                + (data.targetCount != null ? data.targetCount : '-') + ' 列 / 一致 '
-                + (data.sameCount != null ? data.sameCount : '-') + ' 列</div>'
-                + group('仅源有', data.onlyInSource, '#dc2626', function (item) {
+            return group('仅源有', data.onlyInSource, '#dc2626', function (item) {
                     return '<td>' + escapeHtml(item.name) + '</td><td>' + escapeHtml(item.type) + '</td><td>-</td>';
                 })
                 + group('仅目标有', data.onlyInTarget, '#dc2626', function (item) {
