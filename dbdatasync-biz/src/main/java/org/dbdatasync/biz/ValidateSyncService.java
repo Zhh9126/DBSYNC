@@ -48,6 +48,11 @@ public interface ValidateSyncService {
      *
      */
     String start(String id);
+    /**
+     * Wave130：任务执行摘要（只读）——state/total/success/fail/diff/fixed 汇总
+     * （一键创建结果面板回流显示）。
+     */
+    java.util.Map<String, Object> taskSummary(String taskId);
 
     /**
      * 停止任务

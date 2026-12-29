@@ -99,6 +99,7 @@ public class RbacPolicy {
             "/database-sync/unifiedCompare",
             "/database-sync/unifiedExport",
             "/database-sync/validateSuggest",
+            "/validate-sync/taskSummary",
             "/database-sync/failRows",
             "/monitor/syncBatchProgress",
             "/monitor/syncBatchHistory",

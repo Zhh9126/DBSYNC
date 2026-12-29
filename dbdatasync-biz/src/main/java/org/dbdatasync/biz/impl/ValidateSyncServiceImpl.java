@@ -149,7 +149,58 @@ public class ValidateSyncServiceImpl implements ValidateSyncService {
         return convertTask2Vo(taskService.get(id));
     }
 
+    /**
+     * Wave130：任务执行摘要（只读）——任务 VO（name/compareMode/state）+
+     * Meta 汇总（total/success/fail/diff/fixed/beginTime/endTime）+ 状态中文。
+     */
     @Override
+    public Map<String, Object> taskSummary(String taskId) {
+        Assert.hasText(taskId, "任务ID不能为空");
+        ValidateSyncTask task = taskProfile.getTask(taskId, ValidateSyncTask.class);
+        Assert.notNull(task, "任务不存在");
+        org.dbdatasync.parser.model.Meta meta = metaProfile.getMetaByTaskId(taskId, org.dbdatasync.common.enums.TaskLevelEnum.TASK);
+        return buildTaskSummaryView(task.getName(), task.getCompareMode(), meta);
+    }
+
+    /**
+     * Wave130：摘要视图组装（静态纯函数，可单测）——Meta 缺失时（未执行）
+     * 计数列归零并标注未执行。
+     */
+    static Map<String, Object> buildTaskSummaryView(String name, String compareMode,
+                                                    org.dbdatasync.parser.model.Meta meta) {
+        Map<String, Object> view = new java.util.LinkedHashMap<>(10);
+        view.put("name", name);
+        view.put("compareMode", compareMode == null ? "" : compareMode);
+        int state = meta == null ? 0 : meta.getState();
+        view.put("state", state);
+        // CommonTaskStatusEnum：0 未运行 / 1 运行中 / 2 停止中 / 3 已完成（真实枚举映射）
+        String stateText;
+        switch (state) {
+            case 1:
+                stateText = "运行中";
+                break;
+            case 2:
+                stateText = "停止中";
+                break;
+            case 3:
+                stateText = "已完成";
+                break;
+            default:
+                stateText = "未运行";
+                break;
+        }
+        view.put("stateText", stateText);
+        view.put("executed", meta != null && meta.getState() > 0);
+        view.put("total", meta == null || meta.getTotal() == null ? 0L : meta.getTotal().longValue());
+        view.put("success", meta == null || meta.getSuccess() == null ? 0L : meta.getSuccess().longValue());
+        view.put("fail", meta == null || meta.getFail() == null ? 0L : meta.getFail().longValue());
+        view.put("diff", meta == null || meta.getDiff() == null ? 0L : meta.getDiff().longValue());
+        view.put("fixed", meta == null || meta.getFixed() == null ? 0L : meta.getFixed().longValue());
+        view.put("beginTime", meta == null ? 0L : meta.getBeginTime());
+        view.put("endTime", meta == null ? 0L : meta.getEndTime());
+        return view;
+    }
+
     public String add(Map<String, String> params) {
         ValidateSyncTask task = new ValidateSyncTask();
         checkTask(task, params);

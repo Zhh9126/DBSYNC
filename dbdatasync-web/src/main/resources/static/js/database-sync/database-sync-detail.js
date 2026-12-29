@@ -637,6 +637,37 @@
                 + '</div>';
         }
 
+        /** Wave130：已启动校验任务的执行摘要回流（2 秒轮询——运行中/已完成状态 + diff 计数） */
+        function pollTaskSummary(taskId) {
+            var timer = setInterval(function () {
+                doPoster('/validate-sync/taskSummary', {taskId: taskId}, function (resp) {
+                    var el = document.getElementById('sdExec-' + taskId);
+                    if (!el) {
+                        window.clearInterval(timer);
+                        return;
+                    }
+                    if (!resp || !resp.success) {
+                        return; // 查询失败保留当前显示，下轮重试
+                    }
+                    var s = resp.data || {};
+                    if (!s.executed) {
+                        el.innerHTML = '<i class="fa fa-refresh fa-spin"></i> 等待执行…';
+                        return;
+                    }
+                    var done = s.stateText === '已完成';
+                    el.innerHTML = done
+                        ? '<span class="badge badge-success">已完成</span> 源 ' + (s.total != null ? s.total : '-')
+                            + ' 行 / <b>差异 ' + (s.diff != null ? s.diff : '-') + '</b> 行'
+                            + (Number(s.fixed) > 0 ? ' / 已修复 ' + s.fixed + ' 行' : '')
+                        : '<i class="fa fa-refresh fa-spin"></i> ' + (s.stateText || '运行中')
+                            + '：已比对 ' + (s.total != null ? s.total : '-') + ' 行';
+                    if (done) {
+                        window.clearInterval(timer);
+                    }
+                });
+            }, 2000);
+        }
+
         /** Wave127：按建议模式一键创建校验任务（同模式表对合并为一个任务，none 跳过） */
         window.createValidateTasksFromSuggest = function () {
             var srcApi = $('#sdSrcConn').data('dbSelect');
@@ -720,7 +751,13 @@
                     }, function (resp) {
                         done++;
                         if (resp && resp.success) {
-                            created.push((modeText[mode] || mode) + ' ' + groups[mode].length + ' 表（任务 ' + resp.data + (autoStart === '1' ? ' 已启动' : '') + '）');
+                            created.push('<div style="margin-top:4px;"><b>' + (modeText[mode] || mode) + '</b> ' + groups[mode].length + ' 表'
+                                + '<span id="sdExec-' + resp.data + '" class="text-tertiary" style="font-size:12px;margin-left:6px;">' + (autoStart === '1' ? '<i class="fa fa-refresh fa-spin"></i> 启动中…' : '') + '</span>'
+                                + '（任务 <b>' + resp.data + '</b>）</div>');
+                            if (autoStart === '1') {
+                                // Wave130：已启动任务回流执行摘要（2 秒轮询至完成）
+                                pollTaskSummary(String(resp.data));
+                            }
                         } else {
                             failed.push((modeText[mode] || mode) + '：' + ((resp && resp.message) || '未知错误'));
                         }

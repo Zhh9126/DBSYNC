@@ -212,6 +212,22 @@ public class ValidateSyncController extends BaseController {
     }
 
     /**
+     * Wave130：任务执行摘要（只读）——state/total/success/fail/diff/fixed 汇总
+     * （一键创建结果面板回流轮询显示执行 diff）。
+     */
+    @PostMapping("/taskSummary")
+    @ResponseBody
+    public RestResult taskSummary(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(validateSyncService.taskSummary(params.get("taskId")));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
      * 停止任务
      */
     @PostMapping("/stop")

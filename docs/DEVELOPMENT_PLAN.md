@@ -1149,3 +1149,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **手册第 22 章新增 22.4「校验建议与一键创建执行」**（Wave126-128 三轮能力使用指南串接）：四环流程说明（**对比发现差异 → 建议模式 → 创建任务 → 执行检出**）+ 操作表（校验建议四态模式语义/一键建校验任务按模式分组/创建后自动启动/任务启动后的执行输出说明：sourceTotal/targetTotal/diff）；API 一览表补两行（校验建议 + 一键创建端点含写操作标注）。
 - 纯文档轮（无代码改动、零构建——磁盘紧张适配）；门禁 48/48 通过。170 网段仍中断（连续第二十一轮）。
 - 下一步（Wave130）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、一键创建执行结果回流评估（创建结果面板显示校验 diff）、LLM 网关配置重探（元库 CONFIG 无 llm 类型——查真实存储位置）。
+
+
+## 111. Wave130 交付（2026-12-30 06:20，结果回流）：校验任务执行摘要回流（一键创建面板显示 diff）
+
+- **LLM 配置侦察（计划项结论）**：LLM 配置存 `data/llm-config.json`（非元库 CONFIG——谜底揭晓）；`apiUrl=http://127.0.0.1:18996` 本地网关无监听、apiKey 为空、enabled=false——**LLM 真实凭据实测仍阻塞**（需外部 LLM 服务与凭据）。
+- **执行摘要接口**（`POST /validate-sync/taskSummary`，只读白名单）：任务 VO（name/compareMode）+ 任务级 Meta（`getMetaByTaskId(taskId, TaskLevelEnum.TASK)`）——state/total/success/fail/**diff**/fixed + 状态中文（真实枚举映射：0 未运行/1 运行中/2 停止中/3 已完成）+ executed 标记；`buildTaskSummaryView` 静态纯函数。
+- **前端执行结果回流**（一键建校验任务结果面板）：已启动任务挂载行内状态槽 → `pollTaskSummary` 2 秒轮询——运行中（「已比对 N 行」）/ 已完成（「源 N 行 / **差异 D 行** / 已修复 F 行」绿徽章）→ 完成即停。
+- **两处真机发现即时修复**：① `getMeta(taskId)` 语义错误（任务级 Meta 的 ID 非 taskId——Wave89 同类坑）→ 改 `getMetaByTaskId(taskId, TASK)`；② stateText 映射错（DONE=3 非 2——真实枚举 0/1/2/3=未运行/运行中/停止中/已完成）→ switch 全映射。另修复一处 patch 孤立 @Override 与 int-null 比较、测试断言笔误。
+- 测试：`Wave130TaskSummaryTest` 4 例（完成态计数/运行中/null Meta 未运行/zero state）；biz 全量回归 **581 例全绿**（577+4）。
+- **真机终验（SQLite 双侧 10/8）**：createFromSuggest（full+autoStart）→ taskSummary 返回 **state=3「已完成」/ total=10 / diff=2**（行数差异正确回流）+ 空参/不存在任务业务校验；js 资源 pollTaskSummary 2 处；资产已清理。**至此五环闭环：对比 → 建议 → 创建 → 启动 → 结果回流**。170 网段仍中断（连续第二十二轮）。
+- 下一步（Wave131）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、执行摘要回流手册 22.4 补充（轮询说明）、五环链路整体回归脚本沉淀。
