@@ -93,6 +93,7 @@ public class RbacPolicy {
             "/database-sync/schemaDiff",
             "/database-sync/schemaDiffBatch",
             "/database-sync/schemaDiffExport",
+            "/database-sync/schemaDiffTaskPairs",
             "/database-sync/failRows",
             "/monitor/syncBatchProgress",
             "/monitor/syncBatchHistory",

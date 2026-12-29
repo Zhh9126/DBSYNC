@@ -1047,3 +1047,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave117SchemaDiffExportTest` 2 例（csvCellOf 转义矩阵 + sizeOf 计数）；Wave116 回归 4 例；biz 全量回归 **557 例全绿**（555+2）。过程修复两处 patch 生成代码编译错误（Controller 缺 ResponseEntity import / countCsvDataRows 未定义——补 import 与同款静态方法后通过）。
 - **真机验证**（SQLite 本地连接器三表对导出）：`X-Export-Rows: 3` + `text/csv;charset=UTF-8`；CSV 完整——w117_a 自比 3/3/3、w117_b 自比 2/2/2、缺失表 0/0/0 + **源 0 列=是/目标 0 列=是**（0 列标记导出正确）；js 资源 exportSchemaDiff 2 处；资产已清理。170 网段仍中断（连续第九轮）。
 - 下一步（Wave118）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、对比抽样与结构对比联动评估（结构差异表驱动抽样对比）。
+
+
+## 99. Wave118 交付（2026-12-29 21:10，任务联动）：任务表组生成结构对比表对（一键导入）
+
+- **任务表对接口**（`POST /database-sync/schemaDiffTaskPairs`，只读白名单）：扫迁移任务全部表组（pageScanTableGroups）→ 每表组一行「源表|目标表」（目标缺省同名、防御性跳过空源表组）——`buildTaskPairs` 静态纯函数。**打通「迁移任务 → 结构检查」闭环**（对标 NineData 任务结构检查入口）。
+- **前端「从任务导入表对」**（结构对比弹窗批量模式区）：点击拉取当前详情页任务的全部表对 → 自动勾选批量模式并填入 textarea → 一键对全任务表组做结构对比。
+- 测试：`Wave118TaskPairsTest` 4 例（常规表对/目标缺省同名/防御跳过 null 与空/空输入兜底）；Wave117 回归 2 例；biz 全量回归 **561 例全绿**（557+4）。
+- **真机验证（SQLite 源/目标两连接器 + 两表组任务）**：任务表对导入返回 `["w118_b|w118_b", "w118_a|w118_a_t"]` ✓；不存在任务「任务不存在」；**导入表对直接批量对比闭环**——`w118_a→w118_a_t same=2`（同构表全一致）、目标缺失表 0 列差异（语义正确）；资产已清理。170 网段仍中断（连续第十轮）。
+- 下一步（Wave119）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、结构差异驱动 validate-sync 抽样任务创建评估（差异表自动建校验任务）。

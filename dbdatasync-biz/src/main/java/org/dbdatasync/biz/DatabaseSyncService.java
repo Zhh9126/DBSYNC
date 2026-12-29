@@ -136,6 +136,10 @@ public interface DatabaseSyncService {
      * Wave117：结构对比结果 CSV 导出（只读，批量对比逐表一行差异摘要）。
      */
     String exportSchemaDiffCsv(java.util.Map<String, String> params);
+    /**
+     * Wave118：任务表组生成结构对比表对（只读）——每表组一行「源表|目标表」。
+     */
+    java.util.List<String> schemaDiffTaskPairs(String taskId);
 
     /**
      * Wave88：按表映射查询逐行失败明细（TASK_DETAIL IS_SUCCESS=FAIL 行，供详情页失败重推）。

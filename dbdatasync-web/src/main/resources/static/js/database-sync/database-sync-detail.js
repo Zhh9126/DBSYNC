@@ -607,8 +607,12 @@
                 + '<div style="margin-bottom:10px;">'
                 + '<label class="form-label" style="cursor:pointer;font-size:12px;">'
                 + '<input type="checkbox" id="sdBatchMode" onchange="document.getElementById(\'sdBatchArea\').style.display=this.checked?\'block\':\'none\'"/> 批量模式（一次对比多张表，每行「源表|目标表」，目标缺省同名）</label>'
+                + '<div style="margin-top:6px;">'
+                + '<button type="button" class="btn btn-default btn-sm" onclick="window.sdImportTaskPairs()"'
+                + ' title="导入当前迁移任务的全部表组为表对（源表|目标表，自动勾选批量模式）——迁移任务 → 结构检查联动"><i class="fa fa-download"></i> 从任务导入表对</button>'
+                + '</div>'
                 + '<textarea id="sdBatchArea" class="form-control" rows="4" style="display:none;margin-top:6px;"'
-                + ' placeholder="t_order|T_ORDER&#10;t_user|T_USER&#10;w115_a（目标同名）"></textarea>'
+                + ' placeholder="t_order|T_ORDER&#10;t_user|T_USER&#10;w118_a（目标同名）"></textarea>'
                 + '</div>'
                 +                 '<div style="text-align:center;margin-bottom:10px;">'
                 + '<button type="button" class="btn btn-primary btn-sm" onclick="window.runSchemaDiff()"><i class="fa fa-columns"></i> 开始对比</button>'
@@ -618,6 +622,36 @@
                 + '<div id="sdResult"></div>'
                 + '</div>';
         }
+
+        /** Wave118：从当前迁移任务导入表组为批量表对（任务 → 结构检查联动） */
+        window.sdImportTaskPairs = function () {
+            var taskId = currentTaskId;
+            if (!taskId) {
+                bootGrowl('未找到当前任务', 'warning');
+                return;
+            }
+            doPoster('/database-sync/schemaDiffTaskPairs', {taskId: taskId}, function (response) {
+                if (!response || !response.success) {
+                    bootGrowl('导入表对失败：' + ((response && response.message) || '未知错误'), 'danger');
+                    return;
+                }
+                var pairs = Array.isArray(response.data) ? response.data : [];
+                if (!pairs.length) {
+                    bootGrowl('当前任务没有表组（先在任务中添加表映射）', 'warning');
+                    return;
+                }
+                var batch = document.getElementById('sdBatchArea');
+                var mode = document.getElementById('sdBatchMode');
+                if (mode && !mode.checked) {
+                    mode.checked = true;
+                }
+                if (batch) {
+                    batch.style.display = 'block';
+                    batch.value = pairs.join('\n');
+                }
+                bootGrowl('已导入 ' + pairs.length + ' 个表对（任务表组）', 'success');
+            });
+        };
 
         /** Wave117：导出批量结构对比结果为 CSV（隐藏表单 POST 文件下载，带当前弹窗参数） */
         window.exportSchemaDiff = function () {

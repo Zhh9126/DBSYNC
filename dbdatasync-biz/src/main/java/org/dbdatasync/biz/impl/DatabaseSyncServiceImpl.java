@@ -808,6 +808,45 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave118：任务表组生成结构对比表对（只读）——扫任务的全部表组，
+     * 每表组输出一行「源表|目标表」（目标表缺省同名）——供结构对比批量模式
+     * 一键导入（打通迁移任务 → 结构检查闭环）。
+     */
+    @Override
+    public List<String> schemaDiffTaskPairs(String taskId) {
+        Assert.hasText(taskId, "任务ID不能为空");
+        DatabaseSyncTask task = taskProfile.getTask(taskId, DatabaseSyncTask.class);
+        Assert.notNull(task, "任务不存在");
+        List<TableGroup> groups = new ArrayList<>();
+        tableGroupProfile.pageScanTableGroups(taskId, 1000, groups::addAll);
+        return buildTaskPairs(groups);
+    }
+
+    /**
+     * Wave118：表组转表对列表（静态纯函数，可单测）——「源表|目标表」；
+     * 目标表空回退源表同名；表组防御性跳过（源表空）。
+     */
+    static List<String> buildTaskPairs(List<TableGroup> groups) {
+        List<String> pairs = new ArrayList<>();
+        if (groups == null) {
+            return pairs;
+        }
+        for (TableGroup group : groups) {
+            if (group == null) {
+                continue;
+            }
+            String sourceTable = group.getSourceTable() != null ? group.getSourceTable().getName() : null;
+            String targetTable = group.getTargetTable() != null ? group.getTargetTable().getName() : null;
+            if (StringUtil.isBlank(sourceTable)) {
+                continue;
+            }
+            String target = StringUtil.isBlank(targetTable) ? sourceTable : targetTable;
+            pairs.add(sourceTable + "|" + target);
+        }
+        return pairs;
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
      */
     @Override

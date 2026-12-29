@@ -347,6 +347,24 @@ public class DatabaseSyncController extends BaseController {
      * Wave117：结构对比结果 CSV 导出（只读文件下载）——批量对比逐表差异摘要；
      * UTF-8 BOM + 中文表头；错误返回 JSON（与重推历史导出模式一致）。
      */
+    /**
+     * Wave118：任务表组生成结构对比表对（只读）——每表组「源表|目标表」，
+     * 前端批量模式一键导入（迁移任务 → 结构检查联动）。
+     */
+    @PostMapping("/schemaDiffTaskPairs")
+    @ResponseBody
+    public RestResult schemaDiffTaskPairs(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(databaseSyncService.schemaDiffTaskPairs(getParams(request).get("taskId")));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+    /**
+     * Wave117：结构对比结果 CSV 导出（只读文件下载）——批量对比逐表差异摘要；
+     * UTF-8 BOM + 中文表头；错误返回 JSON（与重推历史导出模式一致）。
+     */
     @PostMapping("/schemaDiffExport")
     @ResponseBody
     public ResponseEntity<byte[]> schemaDiffExport(HttpServletRequest request) {
