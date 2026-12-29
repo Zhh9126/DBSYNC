@@ -361,6 +361,21 @@ public class DatabaseSyncController extends BaseController {
             return RestResult.restFail(e.getMessage());
         }
     }
+
+    /**
+     * Wave119：两侧行数对比（只读）——批量表对逐表 COUNT(1) 一致性（轻量数据校验，
+     * 结构对比之后的自然验证层）。
+     */
+    @PostMapping("/rowCountCompare")
+    @ResponseBody
+    public RestResult rowCountCompare(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(databaseSyncService.rowCountCompare(getParams(request)));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
     /**
      * Wave117：结构对比结果 CSV 导出（只读文件下载）——批量对比逐表差异摘要；
      * UTF-8 BOM + 中文表头；错误返回 JSON（与重推历史导出模式一致）。

@@ -616,11 +616,84 @@
                 + '</div>'
                 +                 '<div style="text-align:center;margin-bottom:10px;">'
                 + '<button type="button" class="btn btn-primary btn-sm" onclick="window.runSchemaDiff()"><i class="fa fa-columns"></i> 开始对比</button>'
+                + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runRowCountCompare()"'
+                + ' title="两侧行数对比：批量表对逐表 COUNT 一致性（轻量数据校验——结构对比之后的自然验证层）"><i class="fa fa-balance-scale"></i> 行数对比</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportSchemaDiff()"'
                 + ' title="导出批量对比结果为 CSV 文件（逐表差异摘要——列数/一致列/各差异计数/0 列标记）"><i class="fa fa-download"></i> 导出 CSV</button>'
                 + '</div>'
                 + '<div id="sdResult"></div>'
                 + '</div>';
+        }
+
+        /** Wave119：两侧行数对比（批量表对逐表 COUNT 一致性——轻量数据校验） */
+        window.runRowCountCompare = function () {
+            var srcApi = $('#sdSrcConn').data('dbSelect');
+            var tgtApi = $('#sdTgtConn').data('dbSelect');
+            var srcConn = srcApi && srcApi.getValues ? (srcApi.getValues()[0] || '') : ($('#sdSrcConn').val() || '');
+            var tgtConn = tgtApi && tgtApi.getValues ? (tgtApi.getValues()[0] || '') : ($('#sdTgtConn').val() || '');
+            var batchMode = document.getElementById('sdBatchMode');
+            var isBatch = batchMode && batchMode.checked;
+            var tablePairs = isBatch ? ($('#sdBatchArea').val() || '').trim() : '';
+            if (!isBatch) {
+                var srcTable = $('#sdSrcTable').val() || '';
+                var tgtTable = $('#sdTgtTable').val() || '';
+                if (srcTable && tgtTable) {
+                    tablePairs = srcTable + '|' + tgtTable;
+                } else if (srcTable) {
+                    tablePairs = srcTable;
+                }
+            }
+            if (!srcConn || !tgtConn || !tablePairs) {
+                bootGrowl('请选择两侧连接器并填写表对（批量模式填多表对）', 'warning');
+                return;
+            }
+            var result = document.getElementById('sdResult');
+            if (result) {
+                result.innerHTML = '<div class="text-center" style="padding:12px;"><i class="fa fa-refresh fa-spin"></i> 正在统计两侧行数…</div>';
+            }
+            doPoster('/database-sync/rowCountCompare', {
+                sourceConnectorId: srcConn,
+                sourceDatabase: $('#sdSrcDb').val() || '',
+                sourceSchema: $('#sdSrcSchema').val() || '',
+                targetConnectorId: tgtConn,
+                targetDatabase: $('#sdTgtDb').val() || '',
+                targetSchema: $('#sdTgtSchema').val() || '',
+                tablePairs: tablePairs
+            }, function (response) {
+                if (!response || !response.success) {
+                    if (result) {
+                        result.innerHTML = '<div class="text-danger" style="padding:12px;">行数对比失败'
+                            + escapeHtml(response && response.message ? '：' + response.message : '') + '</div>';
+                    }
+                    return;
+                }
+                if (result) {
+                    result.innerHTML = renderRowCountResult(response.data || []);
+                }
+            });
+        };
+
+        /** Wave119：行数对比结果渲染（每表：源行数/目标行数/差值/一致标记；单表错误降级） */
+        function renderRowCountResult(items) {
+            var list = Array.isArray(items) ? items : [];
+            var html = '<div class="text-tertiary" style="font-size:12px;margin-bottom:6px;">行数对比 ' + list.length + ' 张表</div>'
+                + '<table class="table"><thead><tr><th>源表</th><th>目标表</th><th>源行数</th><th>目标行数</th><th>差值</th><th>结果</th></tr></thead><tbody>';
+            list.forEach(function (item) {
+                var equalCell = item.error
+                    ? '<span class="text-danger">失败：' + escapeHtml(String(item.error)) + '</span>'
+                    : (item.equal ? '<span class="badge badge-success">一致</span>'
+                        : '<span class="badge badge-danger">差 ' + (Number(item.diff) || 0) + '</span>');
+                html += '<tr>'
+                    + '<td>' + escapeHtml(String(item.sourceTable || '-')) + '</td>'
+                    + '<td>' + escapeHtml(String(item.targetTable || '-')) + '</td>'
+                    + '<td>' + (item.error ? '-' : (item.sourceCount != null ? item.sourceCount : '-')) + '</td>'
+                    + '<td>' + (item.error ? '-' : (item.targetCount != null ? item.targetCount : '-')) + '</td>'
+                    + '<td>' + (item.error ? '-' : (item.diff != null ? item.diff : '-')) + '</td>'
+                    + '<td>' + equalCell + '</td>'
+                    + '</tr>';
+            });
+            html += '</tbody></table>';
+            return html;
         }
 
         /** Wave118：从当前迁移任务导入表组为批量表对（任务 → 结构检查联动） */

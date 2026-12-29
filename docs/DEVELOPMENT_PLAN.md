@@ -1056,3 +1056,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave118TaskPairsTest` 4 例（常规表对/目标缺省同名/防御跳过 null 与空/空输入兜底）；Wave117 回归 2 例；biz 全量回归 **561 例全绿**（557+4）。
 - **真机验证（SQLite 源/目标两连接器 + 两表组任务）**：任务表对导入返回 `["w118_b|w118_b", "w118_a|w118_a_t"]` ✓；不存在任务「任务不存在」；**导入表对直接批量对比闭环**——`w118_a→w118_a_t same=2`（同构表全一致）、目标缺失表 0 列差异（语义正确）；资产已清理。170 网段仍中断（连续第十轮）。
 - 下一步（Wave119）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、结构差异驱动 validate-sync 抽样任务创建评估（差异表自动建校验任务）。
+
+
+## 100. Wave119 交付（2026-12-29 21:30，轻量校验）：两侧行数对比（COUNT 一致性）
+
+- **行数对比接口**（`POST /database-sync/rowCountCompare`，只读白名单）：批量表对（复用 Wave115 parseTablePairs）逐表两侧行数对比——`countRowsOf` **池外临时连接**（与结构对比同模式）执行 `SELECT COUNT(1)`（`buildCountSql` 静态纯函数——MySQL 族反引号、其他双引号，与数据校验执行器表名包装语义一致）；输出 sourceCount/targetCount/diff（目标-源）/equal；**单表失败降级为错误项不影响整批**。
+- **前端「行数对比」按钮**（结构对比弹窗）：与「开始对比」「导出 CSV」并列——同弹窗参数（单表自动拼单表对/批量取 textarea 全量）→ 结果表格（源表/目标表/源行数/目标行数/差值/一致徽章——一致绿/差 N 红/失败红字降级）。
+- 测试：`Wave119RowCountTest` 1 例（计数 SQL 构建矩阵——MySQL 反引号/其他双引号/null 兜底）；Wave118 回归 4 例；biz 全量回归 **562 例全绿**（561+1）。过程修复一处编译错误（DatabaseConnectorInstance 真实包名 org.dbdatasync.sdk.connector.database——非 sdk.connector）。
+- **真机验证（SQLite 双侧三表对）**：一致表 src=10/tgt=10/diff=0/equal=true；不一致表 src=5/tgt=3/**diff=-2**/equal=false；目标缺失表**单表错误降级**（「no such table」明确报错、整批不受影响）；资产已清理。170 网段仍中断（连续第十一轮）。
+- 下一步（Wave120）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、行数对比结果导出 CSV 评估（复用结构对比导出模式）、结构差异驱动 validate-sync 抽样任务创建评估。

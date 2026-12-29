@@ -847,6 +847,89 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave119：两侧行数对比（只读）——批量表对逐表 COUNT(1)：池外临时连接
+     * （与结构对比同模式）分别执行计数查询，输出每表 sourceCount/targetCount/
+     * equal/diff；单表失败降级为错误项不影响整批。
+     */
+    @Override
+    public List<Map<String, Object>> rowCountCompare(Map<String, String> params) {
+        String sourceConnectorId = params.get("sourceConnectorId");
+        String targetConnectorId = params.get("targetConnectorId");
+        String tablePairs = params.get("tablePairs");
+        Assert.hasText(sourceConnectorId, "源连接器不能为空");
+        Assert.hasText(targetConnectorId, "目标连接器不能为空");
+        Assert.hasText(tablePairs, "表对列表不能为空");
+        List<String[]> pairs = parseTablePairs(tablePairs);
+        Assert.notEmpty(pairs, "表对列表解析后为空");
+        List<Map<String, Object>> results = new ArrayList<>(pairs.size());
+        for (String[] pair : pairs) {
+            String sourceTable = pair[0];
+            String targetTable = pair[1];
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("sourceTable", sourceTable);
+            item.put("targetTable", targetTable);
+            try {
+                long sourceCount = countRowsOf(sourceConnectorId, params.get("sourceDatabase"),
+                        params.get("sourceSchema"), sourceTable);
+                long targetCount = countRowsOf(targetConnectorId, params.get("targetDatabase"),
+                        params.get("targetSchema"), targetTable);
+                item.put("sourceCount", sourceCount);
+                item.put("targetCount", targetCount);
+                item.put("diff", targetCount - sourceCount);
+                item.put("equal", sourceCount == targetCount);
+                item.put("error", "");
+            } catch (Exception e) {
+                item.put("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            }
+            results.add(item);
+        }
+        return results;
+    }
+
+    /**
+     * Wave119：池外临时连接执行 COUNT(1)（与结构对比列加载同模式——独立查询
+     * 不依赖任务级连接池注册；用后立即关闭）。
+     */
+    private long countRowsOf(String connectorId, String database, String schema, String table) {
+        ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
+        DefaultConnectorServiceContext context = ConnectorServiceContextUtil.buildConnectorServiceContext(
+                "row-count", connectorId, database, schema, connectorId, database, schema, false);
+        org.dbdatasync.sdk.spi.ConnectorService service = connectorFactory.getConnectorService(config);
+        ConnectorInstance temp = null;
+        try {
+            temp = service.connect(config, context);
+            if (!(temp instanceof org.dbdatasync.sdk.connector.database.DatabaseConnectorInstance)) {
+                throw new IllegalArgumentException("连接器类型不支持行数对比: " + config.getConnectorType());
+            }
+            org.dbdatasync.sdk.connector.database.DatabaseConnectorInstance db =
+                    (org.dbdatasync.sdk.connector.database.DatabaseConnectorInstance) temp;
+            Object cnt = db.execute(t -> t.query(buildCountSql(config.getConnectorType(), table),
+                    rs -> rs.next() ? rs.getLong(1) : 0L));
+            return cnt instanceof Number ? ((Number) cnt).longValue() : 0L;
+        } finally {
+            if (temp != null) {
+                try {
+                    service.disconnect(temp);
+                } catch (Exception ignore) {
+                    // 临时连接关闭失败可忽略
+                }
+            }
+        }
+    }
+
+    /**
+     * Wave119：计数 SQL 构建（静态纯函数，可单测）——MySQL 族反引号、其他双引号
+     * （与数据校验执行器的表名包装语义一致；表名来自任务表组/用户输入的可信标识符）。
+     */
+    static String buildCountSql(String connectorType, String table) {
+        String type = connectorType == null ? "" : connectorType.toUpperCase(Locale.ROOT);
+        if (type.contains("MYSQL")) {
+            return "SELECT COUNT(1) AS cnt FROM `" + table + "`";
+        }
+        return "SELECT COUNT(1) AS cnt FROM \"" + table + "\"";
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
      */
     @Override
