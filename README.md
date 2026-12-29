@@ -1859,3 +1859,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`tools/regression_five_ring.sh`**（--keep 可选）：SQLite 固定场景一键跑通五环断言（联合检查 0/1/1、建议 health+full、一键创建+autoStart、摘要 3/9/3、清理）→ `FIVE_RING_ALL_PASS`；终跑 **PASS=7/0**。
 - 手册 22.4 补执行结果回流（2 秒轮询说明）+ 脚本用法两行。
 - 纯工具 + 文档轮；门禁 48/48 通过。
+
+
+---
+
+## 148. Wave132：站点巡检脚本（2026-12-30）
+
+- **`tools/site_inspect.sh`**（--quick/--init-baseline）：42 页全站可达性（菜单 40 + 核心 2）+ 43 js 语法**基线快照对比**（检出增量风险——差值漂移/新文件即 FAIL）+ 手册基线渲染 → `SITE_INSPECT_ALL_PASS`。
+- 首跑建基线 + 二次跑均 **PASS=46/0 全绿**。
+- **巡检三体系成型**：site_inspect（站点）+ regression_five_ring（五环链路）+ check_manual_sync（文档门禁）。
+- 纯工具轮；门禁 48/48 通过。

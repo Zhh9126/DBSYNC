@@ -1,0 +1,102 @@
+#!/bin/bash
+# 站点巡检脚本（Wave132 沉淀——curl 级全站页面可达性 + 全部 js 语法平衡 + 手册渲染）
+# 用法：bash tools/site_inspect.sh [ --quick 只查页面不扫 js ]
+# 输出：SITE_INSPECT_ALL_PASS / SITE_INSPECT_HAS_FAILURE（退出码=失败数）
+set -u
+BASE_URL="http://127.0.0.1:18686"
+ROOT="/datasync/DBSYNC"
+CK=$(mktemp /tmp/site_ck.XXXXXX)
+QUICK="${1:-}"
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS+1)); }
+bad() { FAIL=$((FAIL+1)); echo "  [FAIL] $1"; }
+
+echo "== 站点巡检 =="
+# 服务健康 + 登录
+code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 $BASE_URL/login.html)
+[ "$code" = "200" ] && ok || { echo "服务不可达($code)"; exit 1; }
+curl -s -c "$CK" -o /dev/null -d "username=admin&password=admin" $BASE_URL/login
+ok
+
+# 1) 全站页面可达性（sidebar 菜单 URL + login + manual）
+URLS=$(grep -o 'url="[^"]*"' $ROOT/dbdatasync-web/src/main/resources/public/sidebar.html | sed 's/url="//;s/"//' | sort -u)
+COUNT=0
+for u in $URLS; do
+  COUNT=$((COUNT+1))
+  c=$(curl -s -b "$CK" -o /dev/null -w "%{http_code}" --max-time 8 "$BASE_URL$u")
+  [ "$c" = "200" ] && ok || bad "页面 $u -> $c"
+done
+# 附加核心页
+for u in /login.html /manual; do
+  COUNT=$((COUNT+1))
+  c=$(curl -s -b "$CK" -o /dev/null -w "%{http_code}" --max-time 8 "$BASE_URL$u")
+  [ "$c" = "200" ] && ok || bad "核心页 $u -> $c"
+done
+echo "  页面巡检: $COUNT 个（含菜单 $((COUNT-2)) + 核心 2）"
+
+# 2) 全部 js 语法平衡（基线快照对比模式——简化检查器不识别正则字面量/模板字符串，
+#    历史文件普遍存在固有差值；巡检语义为「检出增量语法风险」：与基线快照 diff，
+#    任何差值漂移（新改动引入）都会被检出。--init-baseline 重建快照。）
+if [ "$QUICK" != "--quick" ]; then
+  BASELINE=$ROOT/tools/.js-syntax-baseline.txt
+  INIT=""
+  [ "${2:-}" = "--init-baseline" ] || [ "$QUICK" = "--init-baseline" ] && INIT=1
+  CUR=$(mktemp /tmp/js_cur.XXXXXX)
+  JSCOUNT=0
+  for f in $(find $ROOT/dbdatasync-web/src/main/resources/static/js -name "*.js" | sort); do
+    JSCOUNT=$((JSCOUNT+1))
+    OUT=$(python3 - "$f" <<'PYEOF'
+import sys
+src = open(sys.argv[1], encoding='utf-8').read()
+def strip_js(s):
+    out=[]; i=0; n=len(s)
+    while i<n:
+        c=s[i]
+        if c=='/' and i+1<n and s[i+1]=='/':
+            j=s.find('\n',i); i=n if j<0 else j
+        elif c=='/' and i+1<n and s[i+1]=='*':
+            j=s.find('*/',i+2); i=n if j<0 else j+2
+        elif c=='"' or c=="'" or c=='`':
+            q=c; i+=1
+            while i<n:
+                if s[i]=='\\': i+=2; continue
+                if s[i]==q: break
+                if q in '"`' and s[i]=='\n': break
+                i+=1
+            i+=1
+        else:
+            out.append(c); i+=1
+    return ''.join(out)
+core = strip_js(src)
+print("%d %d %d" % (core.count('{')-core.count('}'), core.count('(')-core.count(')'), core.count('[')-core.count(']')))
+PYEOF
+)
+    echo "$(basename $f):$OUT" >> "$CUR"
+  done
+  if [ -n "$INIT" ] || [ ! -f "$BASELINE" ]; then
+    cp "$CUR" "$BASELINE"
+    echo "  js 语法基线已建立/重建: $JSCOUNT 个文件 -> $BASELINE"
+    ok
+  else
+    DIFF=$(diff "$BASELINE" "$CUR" | grep '^<' | wc -l)
+    NEWF=$(diff "$BASELINE" "$CUR" | grep '^>' | wc -l)
+    if [ $DIFF -eq 0 ] && [ $NEWF -eq 0 ]; then
+      ok
+    else
+      diff "$BASELINE" "$CUR" | grep '^[<>]' | head -10 | sed 's/^/    /'
+      bad "js 语法基线漂移（变更 $DIFF 项 / 新增 $NEWF 项——新改动引入语法风险或新文件未入基线）"
+    fi
+  fi
+  rm -f "$CUR"
+  echo "  js 语法巡检: $JSCOUNT 个文件（基线快照对比）"
+fi
+
+# 3) 手册渲染（Wave 基线出现）
+W=$(grep -o '文档基线：Wave[0-9]*' $ROOT/dbdatasync-web/src/main/resources/public/manual/index.html | head -1)
+curl -s -b "$CK" $BASE_URL/manual | grep -q "$W" && ok || bad "手册渲染未含基线 $W"
+echo "  手册基线: $W"
+
+rm -f "$CK"
+echo "== 结果: PASS=$PASS FAIL=$FAIL =="
+[ $FAIL -eq 0 ] && echo "SITE_INSPECT_ALL_PASS" || echo "SITE_INSPECT_HAS_FAILURE"
+exit $FAIL
