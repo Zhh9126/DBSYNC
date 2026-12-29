@@ -1160,3 +1160,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave130TaskSummaryTest` 4 例（完成态计数/运行中/null Meta 未运行/zero state）；biz 全量回归 **581 例全绿**（577+4）。
 - **真机终验（SQLite 双侧 10/8）**：createFromSuggest（full+autoStart）→ taskSummary 返回 **state=3「已完成」/ total=10 / diff=2**（行数差异正确回流）+ 空参/不存在任务业务校验；js 资源 pollTaskSummary 2 处；资产已清理。**至此五环闭环：对比 → 建议 → 创建 → 启动 → 结果回流**。170 网段仍中断（连续第二十二轮）。
 - 下一步（Wave131）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、执行摘要回流手册 22.4 补充（轮询说明）、五环链路整体回归脚本沉淀。
+
+
+## 112. Wave131 交付（2026-12-30 06:40，工具沉淀）：五环回归脚本沉淀 + 手册 22.4 轮询说明
+
+- **五环回归脚本**（`tools/regression_five_ring.sh`，可选 `--keep`）：SQLite 双侧固定场景（双绿 10/10 + 行数差异 9/6）一键跑通**五环断言**——服务健康/场景就绪/联合检查汇总（0/1/1）/建议模式（health+full）/一键创建（full+autoStart）/执行摘要轮询至完成（state=3/total=9/diff=3）/资产清理；输出 `FIVE_RING_ALL_PASS` 判定（exit code=FAIL 数）。过程修复两处脚本问题（classpath 笔误、t3 场景期望值笔误）；终跑 **PASS=7 FAIL=0 全绿**。
+- **手册 22.4 补两行**：执行结果回流（2 秒轮询/运行中已比对 N/完成绿徽章源 N/差异 D/已修复 F——无需离开页面即见结果）+ 五环回归脚本用法。
+- 纯工具 + 文档轮（无业务代码改动——回归基线复用 Wave130 的 581 例）；门禁 48/48 通过。170 网段仍中断（连续第二十三轮）。
+- 下一步（Wave132）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、五环回归脚本接入巡检（与全站巡检并列）、LLM 外部服务接入后实测（配置已就绪 data/llm-config.json）。
