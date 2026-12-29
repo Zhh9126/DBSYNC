@@ -26,6 +26,16 @@ public class OpenGaussConnector extends PostgreSQLConnector {
     }
 
     /**
+     * Wave98：PG 系 catalog 过滤差异——实测 PG 驱动连 Kingbase/openGauss 系时
+     * DatabaseMetaData.getColumns(catalog, ...) 按当前库名过滤返回 0 列（catalog 匹配失效），
+     * 返回 null（不过滤）才正确返回列；与 Wave80 H2 的处理同策略。
+     */
+    @Override
+    protected String getCatalog(String database, java.sql.Connection connection) throws java.sql.SQLException {
+        return null;
+    }
+
+    /**
      * openGauss 逻辑复制与 PostgreSQL 存在差异，log 增量未验证仅返回 null；
      * Timing（定时轮询）增量可用。
      */

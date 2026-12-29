@@ -863,3 +863,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - Redis→H2 端到端（Wave92 留下的回归补齐）：Redis-170 13 键（hash JSON + 中文）→ H2 redis_kv 任务完成、13 行精确一致、抽样数据无损。
 - biz 512 例回归全绿；测试资产已清理。
 - 下一步（Wave98）：openGauss/GaussDB 真机实操（PG 协议口 170:5432 已通但已有 PG-170 连接器占用——需辨认同库）、Oracle-170 连接失败排查（凭据/服务名）、DB2/GBase 连接器评估、批量重推进度反馈优化。
+
+
+## 79. Wave98 交付（2026-12-29 09:35，真机闭环）：openGauss/GaussDB catalog 过滤差异修复与端到端打通
+
+- 环境调研修正：170:5432 实际是 MySQL 8.0.42（此前误认为 PG——平台 SQL 控制台实测 MySQL 方言）；PG-170 连 5432 报密码认证失败（数据源凭据问题）；Kingbase-170（54321）凭据可用。
+- 修复（openGauss/GaussDB 真机验证暴露）：PG 驱动 DatabaseMetaData.getColumns(catalog=库名, ...) 在 Kingbase/openGauss 系按 catalog 过滤返回 0 列（与真实 PG 行为不同）——OpenGaussConnector/GaussDBConnector 覆写 getCatalog 返回 null（与 Wave80 H2 同策略）；JDBC 直测实证（null catalog → 4 列 / catalog="TEST" → 0 列）。
+- openGauss→H2 端到端打通（连 Kingbase 54321，PG 协议）：建带主键测试表 w98_og（50 行含中文）→ 4 分片值域均分并发读（151ms）→ 任务完成 → 目标 50 行、SUM(AMT)=3837.50 精确一致、中文无损。
+- 已知限制：Kingbase TEST 既有表均无主键（整库迁移命令构建依赖主键，数据源侧表设计限制）；新建连接器需等 10-60 秒健康刷新周期才显示正确状态。
+- biz 512 例回归全绿；测试资产已清理（含 Kingbase 测试表 DROP）。
+- 下一步（Wave99）：openGauss/GaussDB 增量（Timing 轮询）链路验证、Oracle-170 凭据修正后真机回归、DB2/GBase 连接器评估、批量重推进度反馈优化。

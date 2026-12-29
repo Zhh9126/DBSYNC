@@ -1553,3 +1553,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **修复① `ConnectorFactory.isAlive`**：池中无实例时（`preload.enabled=false` 不预热场景）临时建连真实探测——此前直接 false 导致全部连接器健康检查误报失败。实测 Redis-170 / PG-170 连接测试转成功。
 - **修复② Redis 源端整库迁移**：`getMetaInfo` 无条件返回 redis_kv 固定列（此前回显 pattern 空→「源表缺少字段元数据」）；`RedisStringType` 补齐 varchar/text 等文本族类型名（此前只注册 STRING）。
 - **Redis→H2 端到端**（Wave92 回归补齐）：13 键（hash JSON + 中文）→ H2 redis_kv **任务完成、13 行精确一致、数据无损**。biz 512 例回归全绿。
+
+
+---
+
+## 114. Wave98：openGauss/GaussDB catalog 修复与端到端打通（2026-12-29，真机闭环）
+
+- **环境修正**：170:5432 实为 MySQL 8.0.42（此前误记为 PG）；PG-170 凭据错误；Kingbase-170（54321）可用。
+- **修复**：PG 驱动 `getColumns(catalog=库名,...)` 在 Kingbase/openGauss 系返回 0 列——openGauss/GaussDB 覆写 `getCatalog` 返回 null（JDBC 直测实证）。
+- **openGauss→H2 端到端**（连 Kingbase 54321）：4 分片并发（151ms）→ **50 行、SUM=3837.50 精确一致、中文无损**。已知限制：Kingbase TEST 既有表无主键（数据源侧设计）。biz 512 例回归全绿。
