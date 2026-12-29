@@ -610,6 +610,8 @@
                 + '<div style="margin-top:6px;">'
                 + '<button type="button" class="btn btn-default btn-sm" onclick="window.sdImportTaskPairs()"'
                 + ' title="导入当前迁移任务的全部表组为表对（源表|目标表，自动勾选批量模式）——迁移任务 → 结构检查联动"><i class="fa fa-download"></i> 从任务导入表对</button>'
+                + ' <label style="cursor:pointer;font-size:12px;margin-left:10px;" title="创建校验任务后立即启动对比执行（启动失败不影响创建，可到数据校验页手动启动）">'
+                + '<input type="checkbox" id="sdAutoStart"/> 创建后自动启动</label>'
                 + '</div>'
                 + '<textarea id="sdBatchArea" class="form-control" rows="4" style="display:none;margin-top:6px;"'
                 + ' placeholder="t_order|T_ORDER&#10;t_user|T_USER&#10;w118_a（目标同名）"></textarea>'
@@ -690,6 +692,8 @@
                     (groups[mode] = groups[mode] || []).push(item.sourceTable + '|' + item.targetTable);
                 });
                 var modes = Object.keys(groups);
+                var autoStartEl = document.getElementById('sdAutoStart');
+                var autoStart = autoStartEl && autoStartEl.checked ? '1' : '0';
                 if (!modes.length) {
                     if (result) {
                         result.innerHTML = '<div class="text-warning" style="padding:12px;">全部表对均不建议创建校验任务（'
@@ -711,11 +715,12 @@
                         targetSchema: $('#sdTgtSchema').val() || '',
                         compareMode: mode,
                         tablePairs: groups[mode].join('\n'),
-                        name: '校验建议-' + mode + '-' + groups[mode].length + '表'
+                        name: '校验建议-' + mode + '-' + groups[mode].length + '表',
+                        autoStart: autoStart
                     }, function (resp) {
                         done++;
                         if (resp && resp.success) {
-                            created.push((modeText[mode] || mode) + ' ' + groups[mode].length + ' 表（任务 ' + resp.data + '）');
+                            created.push((modeText[mode] || mode) + ' ' + groups[mode].length + ' 表（任务 ' + resp.data + (autoStart === '1' ? ' 已启动' : '') + '）');
                         } else {
                             failed.push((modeText[mode] || mode) + '：' + ((resp && resp.message) || '未知错误'));
                         }
@@ -733,7 +738,7 @@
                             if (result) {
                                 result.innerHTML = html;
                             }
-                            bootGrowl('已创建 ' + created.length + ' 个校验任务（跳过 ' + skipped + ' 张不建议表）', 'success');
+                            bootGrowl('已创建 ' + created.length + ' 个校验任务' + (autoStart === '1' ? '并启动' : '') + '（跳过 ' + skipped + ' 张不建议表）', 'success');
                         }
                     });
                 });

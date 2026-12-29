@@ -1823,3 +1823,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`POST /validate-sync/createFromSuggest`**（写操作，薄封装 add）：compareMode 白名单（full/sample/health——none 拒绝）+ tablePairs 直接透传 tableGroups（格式兼容）+ name 兜底。
 - 前端「一键建校验任务」（fa-magic）：建议 → 按模式分组 → 同模式合并创建 → 结果面板（成功/失败/跳过 + 指引）。
 - 纯 web 层薄封装；biz 全量回归 **577 例全绿**；真机验证（空参/none 拒绝/health+full 双任务创建成功且落库可查）。
+
+
+---
+
+## 144. Wave128：一键创建「创建后自动启动」（2026-12-30）
+
+- `createFromSuggest` 加 `autoStart`（1/true）：创建后调 start——失败不影响创建（带任务 ID 提示可手动启动）；前端 checkbox「创建后自动启动」。
+- 纯 web 层薄增强；biz 全量回归 **577 例全绿**。
+- **真机全链路闭环**（日志实证）：10/8 行数不一致 → full+autoStart 创建 → 已启动 → countRows 10/8 → **diff=2 检出**——**对比→建议→创建→执行四环全通**（Wave113-128 十六轮工具链闭环）。

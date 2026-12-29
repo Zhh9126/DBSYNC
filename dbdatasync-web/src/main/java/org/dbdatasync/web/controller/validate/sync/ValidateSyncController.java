@@ -139,7 +139,18 @@ public class ValidateSyncController extends BaseController {
             if (StringUtil.isBlank(params.get("name"))) {
                 params.put("name", "校验建议-" + new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date()));
             }
-            return RestResult.restSuccess(validateSyncService.add(params));
+            String taskId = validateSyncService.add(params);
+            // Wave128：创建后自动启动（autoStart=1/true）——启动失败不影响创建结果，
+            // 抛带任务 ID 的提示（用户可到数据校验页手动启动）
+            if ("1".equals(params.get("autoStart")) || "true".equalsIgnoreCase(params.get("autoStart"))) {
+                try {
+                    validateSyncService.start(taskId);
+                } catch (Exception e) {
+                    logger.warn("校验建议任务已创建但自动启动失败: taskId={}, error={}", taskId, e.getMessage());
+                    throw new BizException("任务已创建（ID=" + taskId + "）但自动启动失败：" + e.getMessage());
+                }
+            }
+            return RestResult.restSuccess(taskId);
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());
