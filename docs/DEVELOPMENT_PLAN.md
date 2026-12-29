@@ -1092,3 +1092,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave122UnifiedExportTest` 4 例（全绿行/行数不一致行/错误降级行/null 防御行）；Wave121 回归 3 例；biz 全量回归 **572 例全绿**（568+4）。过程修正一处测试期望串逗号计数笔误。
 - **真机验证（SQLite 双侧三表对导出）**：`X-Export-Rows: 3` + `text/csv`；CSV 完整——全绿行（一致/10/10/0/一致/全绿/明细计数）、不通过行（9/6/-3/不一致/不通过）、**错误降级行**（中间列空 + 错误列含逗号引号包裹）；js 资源导出函数 2 处；资产已清理。170 网段仍中断（连续第十四轮）。
 - 下一步（Wave123）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、结构差异驱动 validate-sync 抽样任务创建评估、对比工具链整体回归（结构/行数/联合三工具 + 三导出）。
+
+
+## 104. Wave123 交付（2026-12-29 23:45，链路回归）：对比工具链整体回归（Wave113-122 十轮互洽验证）
+
+- **对比工具链整体回归（纯验证轮）**：SQLite 双侧固定场景（t1 双绿 10/10、t2 结构差异源多列 8/8、t3 行数差异 9/6、t_missing 目标缺失）→ **7 端点全链路互洽验证**：① schemaDiff 单表（t2 onlySrc=1/same=2）与 schemaDiffBatch **逐项一致**（互洽）；② rowCountCompare（10/10、8/8、9/6 equal=False、t_missing ERROR）；③ unifiedCompare 汇总 structDiff=1（t2）/rowsMismatch=1（t3）/bothOk=1（t1）/error=1——**行数与 rowCountCompare 互洽、结构判定与 schemaDiffBatch 互洽**；④ 三导出（schemaDiffExport/rowCountExport/unifiedExport）均 `X-Export-Rows: 4` + `text/csv` + 5 行（表头+4）；unified 抽检（t1 全绿、t2 差异/一致/不通过）正确。
+- **前端 8 入口资源验证**：结构对比弹窗 8 函数（单表对比/批量对比/联合检查/行数对比/从任务导入表对/三导出/明细行入口）js 全部 2 处渲染。
+- 无代码改动；biz 全量回归 **572 例全绿**（基线复验）；测试资产已清理。170 网段仍中断（连续第十五轮）。
+- 下一步（Wave124）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、结构差异驱动 validate-sync 抽样任务创建评估、对比工具链文档专章评估（手册对比工具使用指南整合）。
