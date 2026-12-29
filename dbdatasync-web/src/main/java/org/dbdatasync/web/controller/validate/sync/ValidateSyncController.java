@@ -17,6 +17,8 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.dbdatasync.biz.BizException;
+import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -104,6 +106,39 @@ public class ValidateSyncController extends BaseController {
     public RestResult add(HttpServletRequest request) {
         try {
             Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(validateSyncService.add(params));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
+     * Wave127：校验建议一键创建校验任务（写操作——按建议模式薄封装 add）：
+     * 参数 compareMode（full/sample/health，none 拒绝）+ tablePairs（每行「源表|目标表」，
+     * 与自定义表映射文本同格式透传 tableGroups）+ 两侧连接器/库/Schema + name（可选，
+     * 兜底「校验建议-时间戳」）；前端按建议模式分组调用（同模式表对合并为一个任务）。
+     */
+    @PostMapping("/createFromSuggest")
+    @ResponseBody
+    public RestResult createFromSuggest(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            String compareMode = params.get("compareMode");
+            Assert.hasText(compareMode, "对比模式不能为空");
+            String mode = compareMode.trim().toLowerCase();
+            // 对比模式白名单：校验建议输出 full/sample/health（none 表示不建议——拒绝创建）
+            if (!"full".equals(mode) && !"sample".equals(mode) && !"health".equals(mode)) {
+                throw new BizException("对比模式非法（仅支持 full/sample/health——none 不建议创建）: " + compareMode);
+            }
+            String tablePairs = params.get("tablePairs");
+            Assert.hasText(tablePairs, "表对列表不能为空");
+            // tablePairs 即自定义表映射文本格式（每行「源表|目标表」）——直接透传
+            params.put("tableGroups", tablePairs);
+            params.put("compareMode", mode);
+            if (StringUtil.isBlank(params.get("name"))) {
+                params.put("name", "校验建议-" + new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date()));
+            }
             return RestResult.restSuccess(validateSyncService.add(params));
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);

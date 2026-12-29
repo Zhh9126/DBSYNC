@@ -1814,3 +1814,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`POST /database-sync/validateSuggest`**（只读白名单）：联合检查结果驱动 validate-sync 模式推荐——行数不一致→full 逐行 / 结构差异→sample 抽样 / 双绿→health 健康抽查 / 错误或 0 列→none 先修复（mode + 中文 reason）。
 - 前端「校验建议」按钮（模式徽章红橙绿灰 + 原因）。
 - 测试 5 例（五态规则）；biz 全量回归 **577 例全绿**；真机验证四态全覆盖。
+
+
+---
+
+## 143. Wave127：校验建议一键创建校验任务（2026-12-30）
+
+- **`POST /validate-sync/createFromSuggest`**（写操作，薄封装 add）：compareMode 白名单（full/sample/health——none 拒绝）+ tablePairs 直接透传 tableGroups（格式兼容）+ name 兜底。
+- 前端「一键建校验任务」（fa-magic）：建议 → 按模式分组 → 同模式合并创建 → 结果面板（成功/失败/跳过 + 指引）。
+- 纯 web 层薄封装；biz 全量回归 **577 例全绿**；真机验证（空参/none 拒绝/health+full 双任务创建成功且落库可查）。

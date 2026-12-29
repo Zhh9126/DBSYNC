@@ -620,6 +620,8 @@
                 + ' title="联合检查：一次调用同时做结构差异与行数一致性双维度检查（结构 + 行数联合摘要）"><i class="fa fa-check-double"></i> 联合检查</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runValidateSuggest()"'
                 + ' title="校验模式建议：按联合检查结果推荐数据校验同步任务的对比模式（全量逐行/抽样/健康抽查/不建议）"><i class="fa fa-lightbulb-o"></i> 校验建议</button>'
+                + ' <button type="button" class="btn btn-primary btn-sm" onclick="window.createValidateTasksFromSuggest()"'
+                + ' title="按建议一键创建数据校验任务：同模式表对合并为一个任务（全量逐行/抽样/健康抽查——不建议的表跳过）"><i class="fa fa-magic"></i> 一键建校验任务</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runRowCountCompare()"'
                 + ' title="两侧行数对比：批量表对逐表 COUNT 一致性（轻量数据校验——结构对比之后的自然验证层）"><i class="fa fa-balance-scale"></i> 行数对比</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportSchemaDiff()"'
@@ -632,6 +634,111 @@
                 + '<div id="sdResult"></div>'
                 + '</div>';
         }
+
+        /** Wave127：按建议模式一键创建校验任务（同模式表对合并为一个任务，none 跳过） */
+        window.createValidateTasksFromSuggest = function () {
+            var srcApi = $('#sdSrcConn').data('dbSelect');
+            var tgtApi = $('#sdTgtConn').data('dbSelect');
+            var srcConn = srcApi && srcApi.getValues ? (srcApi.getValues()[0] || '') : ($('#sdSrcConn').val() || '');
+            var tgtConn = tgtApi && tgtApi.getValues ? (tgtApi.getValues()[0] || '') : ($('#sdTgtConn').val() || '');
+            var batchMode = document.getElementById('sdBatchMode');
+            var isBatch = batchMode && batchMode.checked;
+            var tablePairs = isBatch ? ($('#sdBatchArea').val() || '').trim() : '';
+            if (!isBatch) {
+                var srcTable = $('#sdSrcTable').val() || '';
+                var tgtTable = $('#sdTgtTable').val() || '';
+                if (srcTable && tgtTable) {
+                    tablePairs = srcTable + '|' + tgtTable;
+                } else if (srcTable) {
+                    tablePairs = srcTable;
+                }
+            }
+            if (!srcConn || !tgtConn || !tablePairs) {
+                bootGrowl('请选择两侧连接器并填写表对（批量模式填多表对）', 'warning');
+                return;
+            }
+            var result = document.getElementById('sdResult');
+            if (result) {
+                result.innerHTML = '<div class="text-center" style="padding:12px;"><i class="fa fa-refresh fa-spin"></i> 正在按建议模式创建校验任务…</div>';
+            }
+            // 先取建议，再按模式分组创建（同模式表对合并为一个任务）
+            doPoster('/database-sync/validateSuggest', {
+                sourceConnectorId: srcConn,
+                sourceDatabase: $('#sdSrcDb').val() || '',
+                sourceSchema: $('#sdSrcSchema').val() || '',
+                targetConnectorId: tgtConn,
+                targetDatabase: $('#sdTgtDb').val() || '',
+                targetSchema: $('#sdTgtSchema').val() || '',
+                tablePairs: tablePairs
+            }, function (response) {
+                if (!response || !response.success) {
+                    if (result) {
+                        result.innerHTML = '<div class="text-danger" style="padding:12px;">获取校验建议失败'
+                            + escapeHtml(response && response.message ? '：' + response.message : '') + '</div>';
+                    }
+                    return;
+                }
+                var items = Array.isArray(response.data) ? response.data : [];
+                var groups = {};
+                var skipped = 0;
+                items.forEach(function (item) {
+                    var mode = String(item.mode || 'none');
+                    if (mode === 'none') {
+                        skipped++;
+                        return;
+                    }
+                    (groups[mode] = groups[mode] || []).push(item.sourceTable + '|' + item.targetTable);
+                });
+                var modes = Object.keys(groups);
+                if (!modes.length) {
+                    if (result) {
+                        result.innerHTML = '<div class="text-warning" style="padding:12px;">全部表对均不建议创建校验任务（'
+                            + skipped + ' 张表需先修复连接或结构）</div>';
+                    }
+                    return;
+                }
+                var created = [];
+                var failed = [];
+                var done = 0;
+                var modeText = {full: '全量逐行', sample: '抽样校验', health: '健康抽查'};
+                modes.forEach(function (mode) {
+                    doPoster('/validate-sync/createFromSuggest', {
+                        sourceConnectorId: srcConn,
+                        sourceDatabase: $('#sdSrcDb').val() || '',
+                        sourceSchema: $('#sdSrcSchema').val() || '',
+                        targetConnectorId: tgtConn,
+                        targetDatabase: $('#sdTgtDb').val() || '',
+                        targetSchema: $('#sdTgtSchema').val() || '',
+                        compareMode: mode,
+                        tablePairs: groups[mode].join('\n'),
+                        name: '校验建议-' + mode + '-' + groups[mode].length + '表'
+                    }, function (resp) {
+                        done++;
+                        if (resp && resp.success) {
+                            created.push((modeText[mode] || mode) + ' ' + groups[mode].length + ' 表（任务 ' + resp.data + '）');
+                        } else {
+                            failed.push((modeText[mode] || mode) + '：' + ((resp && resp.message) || '未知错误'));
+                        }
+                        if (done === modes.length) {
+                            var html = '<div style="padding:8px 0;">'
+                                + '<div style="font-weight:600;">校验任务创建完成</div>'
+                                + '<div class="text-success" style="font-size:12px;padding:4px 0;">成功：' + created.join('；') + '</div>';
+                            if (failed.length) {
+                                html += '<div class="text-danger" style="font-size:12px;">失败：' + escapeHtml(failed.join('；')) + '</div>';
+                            }
+                            if (skipped) {
+                                html += '<div class="text-warning" style="font-size:12px;">跳过（不建议）：' + skipped + ' 张表</div>';
+                            }
+                            html += '<div class="text-tertiary" style="font-size:12px;">到【数据校验】页面查看并启动任务</div></div>';
+                            if (result) {
+                                result.innerHTML = html;
+                            }
+                            bootGrowl('已创建 ' + created.length + ' 个校验任务（跳过 ' + skipped + ' 张不建议表）', 'success');
+                        }
+                    });
+                });
+            });
+        };
 
         /** Wave126：校验模式建议（联合检查结果驱动 validate-sync 模式推荐） */
         window.runValidateSuggest = function () {
