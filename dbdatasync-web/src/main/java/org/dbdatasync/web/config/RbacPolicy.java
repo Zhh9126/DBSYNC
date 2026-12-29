@@ -92,7 +92,8 @@ public class RbacPolicy {
             "/database-sync/failRows",
             "/monitor/syncBatchProgress",
             "/monitor/syncBatchHistory",
-            "/monitor/syncBatchRetentionDays");
+            "/monitor/syncBatchRetentionDays",
+            "/monitor/syncBatchHistoryExport");
 
     private final WebSecurityPolicy webSecurityPolicy;
 

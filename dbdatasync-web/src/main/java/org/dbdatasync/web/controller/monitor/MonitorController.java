@@ -38,6 +38,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.ModelMap;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -323,6 +324,35 @@ public class MonitorController extends BaseController {
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
+     * Wave109：重推历史批次 CSV 导出（只读文件下载，对标 NineData 历史导出）——
+     * UTF-8 BOM + CSV 转义（逗号/引号/换行），行上限 5000（非法值按 1000 兜底）；
+     * 错误时返回 JSON（与 AuditLogController 导出模式一致）。
+     */
+    @PostMapping("/syncBatchHistoryExport")
+    @ResponseBody
+    public ResponseEntity<byte[]> syncBatchHistoryExport(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            int maxRows = org.dbdatasync.common.util.NumberUtil.toInt(params.get("maxRows"), 1000);
+            String csv = replayBatchService.exportHistoryCsv(maxRows);
+            String stamp = new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date());
+            String encoded = java.net.URLEncoder.encode("重推历史-" + stamp + ".csv", "UTF-8").replace("+", "%20");
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"));
+            headers.set(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"replay-history-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+            return ResponseEntity.ok().headers(headers).body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.error("重推历史 CSV 导出失败", e);
+            org.springframework.http.HttpHeaders errorHeaders = new org.springframework.http.HttpHeaders();
+            errorHeaders.setContentType(org.springframework.http.MediaType.parseMediaType("application/json;charset=UTF-8"));
+            byte[] body = com.alibaba.fastjson2.JSON.toJSONString(RestResult.restFail("重推历史 CSV 导出失败：" + e.getMessage()))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return ResponseEntity.status(500).headers(errorHeaders).body(body);
         }
     }
 

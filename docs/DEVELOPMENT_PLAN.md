@@ -964,3 +964,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave108ReplayRetentionInfoTest` 2 例（默认配置 usingDefault=true/自定义 7 天 usingDefault=false + defaultDays=30）；biz 全量回归 **529 例全绿**（527+2）。
 - **真机验证**：端点默认返回 `{usingDefault:true, retentionDays:30, defaultDays:30}` → 系统配置改 15 天 → 端点即时返回 `{usingDefault:false, retentionDays:15, defaultDays:30}` → 配置恢复 30 后返回默认态。
 - 下一步（Wave109）：Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、Doris/ClickHouse 真机实例接入评估、重推历史「导出 CSV」评估（对标 NineData 历史导出）。
+
+
+## 90. Wave109 交付（2026-12-29 16:50，历史导出）：重推历史批次 CSV 导出
+
+- **CSV 导出服务**（`ReplayBatchService.exportHistoryCsv(maxRows)`）：分页遍历全部历史批次（行上限 5000，非法值按 1000 兜底）；UTF-8 **BOM 头**（Excel 中文表头识别）+ **CSV 转义**（含逗号/引号字段引号包裹并双引号翻倍、换行合并单空格）；列含批次 ID/总数/成功/失败/耗时/开始时间/完成时间（yyyy-MM-dd HH:mm:ss 格式化）/失败摘要（前 10 条 messageId：message 拼串）；JSON 解析失败行用行主键兜底。
+- **导出端点**（`POST /monitor/syncBatchHistoryExport`，只读白名单，与 AuditLogController 导出同模式）：text/csv;charset=UTF-8 + Content-Disposition（ASCII 文件名 + UTF-8 编码中文文件名）；错误返回 JSON。**前端**：历史批次弹窗头部「导出 CSV」按钮——隐藏表单 POST 文件下载（与审计日志导出同模式）。
+- 测试：`Wave109ReplayHistoryExportTest` 5 例（BOM 与中文表头/行内容与失败摘要转义/空历史仅表头与 maxRows 兜底/截断（降序最老被截）/csvCell 转义矩阵）；修复一处测试不稳定（同毫秒时间戳降序排序不稳定 → seed 拉开时间差）；biz 全量回归 **534 例全绿**（529+5）。
+- **真机验证**：导出返回 `text/csv;charset=UTF-8` + `attachment; filename="replay-history-*.csv"; filename*=UTF-8''重推历史-*.csv`——BOM + 中文表头 + 4 行历史批次（统计/时间/耗时）完整。过程发现 patch 生成代码的 Content-Disposition 引号转义错误导致编译失败（即时修复后重启验证）。
+- 下一步（Wave110）：Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、Doris/ClickHouse 真机实例接入评估、导出 CSV 与筛选条件联动评估（当前全量导出）。

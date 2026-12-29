@@ -292,6 +292,116 @@ public class ReplayBatchService {
     }
 
     /**
+     * Wave109：历史批次 CSV 导出（对标 NineData 历史导出）——分页遍历全部历史
+     * 批次（最多 maxRows 行兜底防超大导出），UTF-8 BOM 头 + CSV 转义（逗号/
+     * 引号/换行字段加引号包裹并双引号转义）。空历史返回仅表头。
+     *
+     * @param maxRows 导出上限（<=0 或超 5000 按 1000 兜底）
+     * @return CSV 文本（含 BOM）
+     */
+    public String exportHistoryCsv(int maxRows) {
+        if (maxRows <= 0 || maxRows > 5000) {
+            maxRows = 1000;
+        }
+        StringBuilder sb = new StringBuilder();
+        // UTF-8 BOM：Excel 识别中文表头
+        sb.append('\ufeff');
+        sb.append("批次ID,总数,成功,失败,耗时(ms),开始时间,完成时间,失败摘要\r\n");
+        int exported = 0;
+        int pageNum = 1;
+        while (exported < maxRows && pageNum <= HISTORY_SCAN_MAX_PAGES) {
+            Query query = new Query(pageNum, HISTORY_SCAN_PAGE_SIZE);
+            query.addFilter(ConfigConstant.CONFIG_MODEL_TYPE, LOG_TYPE_REPLAY_BATCH);
+            query.setType(StorageEnum.LOG);
+            Paging paging = storageService.query(query);
+            List<Map> rows = (List<Map>) paging.getData();
+            if (rows == null || rows.isEmpty()) {
+                break;
+            }
+            for (Map row : rows) {
+                if (exported >= maxRows) {
+                    break;
+                }
+                Map<String, Object> snapshot = null;
+                Object json = row.get(ConfigConstant.CONFIG_MODEL_JSON);
+                if (json != null && StringUtil.isNotBlank(String.valueOf(json))) {
+                    try {
+                        snapshot = JSON.parseObject(String.valueOf(json));
+                    } catch (Exception ignore) {
+                        // 解析失败的行用原始字段兜底
+                    }
+                }
+                if (snapshot == null) {
+                    snapshot = new LinkedHashMap<>(2);
+                    snapshot.put("batchId", String.valueOf(row.get(ConfigConstant.CONFIG_MODEL_ID)));
+                }
+                long startTime = toLongV(snapshot.get("startTime"));
+                long endTime = toLongV(snapshot.get("endTime"));
+                sb.append(csvCell(String.valueOf(snapshot.get("batchId")))).append(',')
+                        .append(csvCell(String.valueOf(snapshot.get("total")))).append(',')
+                        .append(csvCell(String.valueOf(snapshot.get("ok")))).append(',')
+                        .append(csvCell(String.valueOf(snapshot.get("failed")))).append(',')
+                        .append(csvCell(String.valueOf(snapshot.get("costMs")))).append(',')
+                        .append(csvCell(startTime > 0 ? formatCsvTime(startTime) : "")).append(',')
+                        .append(csvCell(endTime > 0 ? formatCsvTime(endTime) : "")).append(',')
+                        .append(csvCell(joinErrors(snapshot.get("errors")))).append("\r\n");
+                exported++;
+            }
+            pageNum++;
+        }
+        return sb.toString();
+    }
+
+    /** 失败摘要拼串（前 10 条：messageId：message；分隔） */
+    private static String joinErrors(Object errors) {
+        if (!(errors instanceof List) || ((List<?>) errors).isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Object e : (List<?>) errors) {
+            if (!(e instanceof Map)) {
+                continue;
+            }
+            Map<?, ?> err = (Map<?, ?>) e;
+            if (sb.length() > 0) {
+                sb.append("；");
+            }
+            sb.append(String.valueOf(err.get("messageId"))).append("：")
+                    .append(String.valueOf(err.get("message")));
+        }
+        return sb.toString();
+    }
+
+    /** 毫秒时间戳 → yyyy-MM-dd HH:mm:ss（CSV 展示用） */
+    private static String formatCsvTime(long millis) {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date(millis));
+    }
+
+    /** CSV 单元格转义：含逗号/引号/换行时引号包裹并把内部引号翻倍（换行合并为单空格） */
+    static String csvCell(String value) {
+        if (value == null) {
+            return "";
+        }
+        String v = value.replaceAll("[\\r\\n]+", " ");
+        if (v.indexOf(',') >= 0 || v.indexOf('"') >= 0) {
+            return '"' + v.replace("\"", "\"\"") + '"';
+        }
+        return v;
+    }
+
+    /** 数值列值安全转 long（null/非法返回 0） */
+    private static long toLongV(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        try {
+            return value == null ? 0L : Long.parseLong(String.valueOf(value).trim());
+        } catch (NumberFormatException e) {
+            return 0L;
+        }
+    }
+
+    /**
      * Wave107：解析重推历史保留天数——系统配置 replayBatchHistoryRetentionDays
      * （默认 30），非法值（<=0）或未配置组件时回落默认；上限 365 防误配。
      */

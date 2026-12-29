@@ -674,6 +674,26 @@
             });
         };
 
+        // Wave109：导出全部历史批次为 CSV（隐藏表单 POST 文件下载，与审计日志导出同模式）
+        window.frExportHistory = function () {
+            var f = document.createElement('form');
+            f.method = 'post';
+            f.style.display = 'none';
+            f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/monitor/syncBatchHistoryExport';
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = 'maxRows';
+            input.value = '1000';
+            f.appendChild(input);
+            document.body.appendChild(f);
+            f.submit();
+            setTimeout(function () {
+                if (f.parentNode) {
+                    f.parentNode.removeChild(f);
+                }
+            }, 500);
+        };
+
         // Wave101：历史批次弹窗（分页 10 条）——批次完成时统计快照落 LOG 存储
         // （type=replay_batch），服务重启后仍可查询；清空日志会连带清除
         window.frShowHistory = function (pageNum) {
@@ -723,8 +743,11 @@
                     return;
                 }
                 var totalPages = Math.max(1, Math.ceil(total / 10));
-                var html = '<div class="text-tertiary" id="frHistoryTip" style="font-size:12px;margin-bottom:6px;">'
+                var html = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
+                    + '<div class="text-tertiary" id="frHistoryTip" style="font-size:12px;">'
                     + '共 ' + total + ' 个批次（服务重启后仍可查询）' + retentionText + '</div>'
+                    + '<button type="button" class="btn btn-default btn-sm" onclick="window.frExportHistory()"'
+                    + ' title="导出全部历史批次为 CSV 文件（含批次统计与失败摘要）"><i class="fa fa-download"></i> 导出 CSV</button></div>'
                     + '<table class="table"><thead><tr>'
                     + '<th style="width:180px;">批次 ID</th>'
                     + '<th style="width:70px;">总数</th><th style="width:70px;">成功</th><th style="width:70px;">失败</th>'
