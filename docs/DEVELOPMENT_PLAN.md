@@ -844,3 +844,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 分片失败自动重跑评估结论（不建议默认自动重跑）：失败根因未修复时反复重跑浪费资源；维持现状——Wave81 失败分片不标记完成（人工重跑不丢数据）+ Wave86 进度展示 + Wave88-94 失败行重推闭环已完整。
 - Playwright 验证：H2 失败 10 行重推 1 行后 data-fail-value 10→9、单元格绿色闪烁 + transition 生效、0 JS 错误；biz 512 例回归全绿；测试资产已清理。
 - 下一步（Wave96）：openGauss/GaussDB 真机实操（视数据源可达性）、DB2/GBase 连接器评估（视驱动可得性）、任务详情页失败行批量重推后的进度反馈优化、磁盘持续治理（.m2 清理策略）。
+
+
+## 77. Wave96 交付（2026-12-29 08:30，质量回归）：全站页面巡检（距上次 20 轮零回归）
+
+- 全站 Playwright 巡检：40 个侧栏菜单逐页点击——渲染内容全部非空（/manual 113K 字符完整）、0 console 错误、0 pageerror；覆盖 Wave76-95 期间改动的全部页面（database-sync detail、llm-config、data-trace、audit-log、connector 矩阵、system 运行参数等）。
+- 43 个静态 JS 文件 fetch + new Function 语法全检全部通过。
+- .m2 持续治理：清理 sources/javadoc/lastUpdated 与空目录（502M→501M，收益有限如实记录）；磁盘可用维持 1.5G。
+- 纯验证轮（无代码改动），巡检即交付；biz 512 例回归基线维持全绿。
+- 下一步（Wave97）：openGauss/GaussDB 真机实操（视数据源可达性）、DB2/GBase 连接器评估（视驱动可得性）、批量重推进度反馈优化、LLM 用量趋势区间切换的记忆恢复回归。
