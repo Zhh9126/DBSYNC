@@ -404,6 +404,20 @@ public class DatabaseSyncController extends BaseController {
         }
     }
     /**
+     * Wave126：校验模式建议（只读）——联合检查结果驱动 validate-sync 模式推荐
+     * （full 逐行 / sample 抽样 / health 健康抽查 / none 不建议——先修复）。
+     */
+    @PostMapping("/validateSuggest")
+    @ResponseBody
+    public RestResult validateSuggest(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(databaseSyncService.validateSuggest(getParams(request)));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+    /**
      * Wave121：联合检查（只读）——批量表对「结构差异 + 行数一致性」双维度一次调用
      * （结构对比与行数对比的联合摘要，前端「联合检查」入口）。
      */

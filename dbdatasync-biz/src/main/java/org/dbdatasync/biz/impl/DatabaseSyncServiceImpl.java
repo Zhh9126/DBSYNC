@@ -1033,6 +1033,75 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave126：校验模式建议（只读）——复用联合检查结果逐表推荐 validate-sync 模式：
+     * 行数不一致 → full（逐行全量定位差异行）；行数一致但结构差异 → sample
+     * （抽样确认数据内容）；双维度全绿 → health（健康抽查）；单表错误 → none
+     * （先修复连接/表再校验）。
+     */
+    @Override
+    public List<Map<String, Object>> validateSuggest(Map<String, String> params) {
+        Map<String, Object> view = unifiedCompare(params);
+        List<Map<String, Object>> items = (List<Map<String, Object>>) view.get("items");
+        List<Map<String, Object>> suggestions = new ArrayList<>(items == null ? 0 : items.size());
+        if (items != null) {
+            for (Map<String, Object> item : items) {
+                Map<String, Object> suggestion = new LinkedHashMap<>();
+                suggestion.put("sourceTable", item.get("sourceTable"));
+                suggestion.put("targetTable", item.get("targetTable"));
+                Map<String, Object> advice = buildValidateSuggestion(item);
+                suggestion.put("mode", advice.get("mode"));
+                suggestion.put("reason", advice.get("reason"));
+                suggestion.put("error", item.get("error"));
+                suggestions.add(suggestion);
+            }
+        }
+        return suggestions;
+    }
+
+    /**
+     * Wave126：校验模式建议规则（静态纯函数，可单测）——按联合检查单表结果推荐：
+     * <ul>
+     * <li>单表错误 → none（先修复连接/表再校验）</li>
+     * <li>行数不一致 → full（逐行全量定位差异行）</li>
+     * <li>行数一致 + 结构差异 → sample（抽样确认数据内容——结构差异不影响行级一致性）</li>
+     * <li>双维度全绿 → health（健康抽查即可）</li>
+     * <li>结构 0 列（表不存在语义）→ none（结构未就绪校验无意义）</li>
+     * </ul>
+     */
+    static Map<String, Object> buildValidateSuggestion(Map<String, Object> item) {
+        Map<String, Object> advice = new LinkedHashMap<>(4);
+        String error = item.get("error") == null ? "" : String.valueOf(item.get("error"));
+        if (!error.isEmpty()) {
+            advice.put("mode", "none");
+            advice.put("reason", "对比失败（" + error + "）——先修复连接或表后再发起校验");
+            return advice;
+        }
+        Map<String, Object> structure = (Map<String, Object>) item.get("structure");
+        boolean structureEmpty = structure != null
+                && (Boolean.TRUE.equals(structure.get("sourceEmpty")) || Boolean.TRUE.equals(structure.get("targetEmpty")));
+        if (structureEmpty) {
+            advice.put("mode", "none");
+            advice.put("reason", "源或目标表不存在或无列（0 列）——结构未就绪，行级校验无意义");
+            return advice;
+        }
+        Boolean rowsOk = (Boolean) item.get("rowsOk");
+        Boolean structureOk = (Boolean) item.get("structureOk");
+        if (rowsOk != null && !rowsOk) {
+            advice.put("mode", "full");
+            advice.put("reason", "行数不一致——建议全量逐行校验定位差异行");
+            return advice;
+        }
+        if (structureOk != null && !structureOk) {
+            advice.put("mode", "sample");
+            advice.put("reason", "行数一致但结构有差异——建议抽样校验确认数据内容一致性");
+            return advice;
+        }
+        advice.put("mode", "health");
+        advice.put("reason", "结构与行数双维度全绿——健康抽查（抽样）即可保持置信");
+        return advice;
+    }
+
+    /**
      * Wave122：联合检查结果 CSV 导出（只读）——双维度摘要逐表一行：
      * 源表/目标表/结构判定/行数判定（源/目标/差值）/双维度总判定/结构差异明细
      * （仅源有/仅目标有/类型差异/主键差异/一致列）/错误（单表降级行）；

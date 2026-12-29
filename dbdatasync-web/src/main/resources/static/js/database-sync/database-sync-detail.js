@@ -618,6 +618,8 @@
                 + '<button type="button" class="btn btn-primary btn-sm" onclick="window.runSchemaDiff()"><i class="fa fa-columns"></i> 开始对比</button>'
                 + ' <button type="button" class="btn btn-primary btn-sm" onclick="window.runUnifiedCompare()"'
                 + ' title="联合检查：一次调用同时做结构差异与行数一致性双维度检查（结构 + 行数联合摘要）"><i class="fa fa-check-double"></i> 联合检查</button>'
+                + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runValidateSuggest()"'
+                + ' title="校验模式建议：按联合检查结果推荐数据校验同步任务的对比模式（全量逐行/抽样/健康抽查/不建议）"><i class="fa fa-lightbulb-o"></i> 校验建议</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runRowCountCompare()"'
                 + ' title="两侧行数对比：批量表对逐表 COUNT 一致性（轻量数据校验——结构对比之后的自然验证层）"><i class="fa fa-balance-scale"></i> 行数对比</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportSchemaDiff()"'
@@ -629,6 +631,75 @@
                 + '</div>'
                 + '<div id="sdResult"></div>'
                 + '</div>';
+        }
+
+        /** Wave126：校验模式建议（联合检查结果驱动 validate-sync 模式推荐） */
+        window.runValidateSuggest = function () {
+            var srcApi = $('#sdSrcConn').data('dbSelect');
+            var tgtApi = $('#sdTgtConn').data('dbSelect');
+            var srcConn = srcApi && srcApi.getValues ? (srcApi.getValues()[0] || '') : ($('#sdSrcConn').val() || '');
+            var tgtConn = tgtApi && tgtApi.getValues ? (tgtApi.getValues()[0] || '') : ($('#sdTgtConn').val() || '');
+            var batchMode = document.getElementById('sdBatchMode');
+            var isBatch = batchMode && batchMode.checked;
+            var tablePairs = isBatch ? ($('#sdBatchArea').val() || '').trim() : '';
+            if (!isBatch) {
+                var srcTable = $('#sdSrcTable').val() || '';
+                var tgtTable = $('#sdTgtTable').val() || '';
+                if (srcTable && tgtTable) {
+                    tablePairs = srcTable + '|' + tgtTable;
+                } else if (srcTable) {
+                    tablePairs = srcTable;
+                }
+            }
+            if (!srcConn || !tgtConn || !tablePairs) {
+                bootGrowl('请选择两侧连接器并填写表对（批量模式填多表对）', 'warning');
+                return;
+            }
+            var result = document.getElementById('sdResult');
+            if (result) {
+                result.innerHTML = '<div class="text-center" style="padding:12px;"><i class="fa fa-refresh fa-spin"></i> 正在分析并生成校验模式建议…</div>';
+            }
+            doPoster('/database-sync/validateSuggest', {
+                sourceConnectorId: srcConn,
+                sourceDatabase: $('#sdSrcDb').val() || '',
+                sourceSchema: $('#sdSrcSchema').val() || '',
+                targetConnectorId: tgtConn,
+                targetDatabase: $('#sdTgtDb').val() || '',
+                targetSchema: $('#sdTgtSchema').val() || '',
+                tablePairs: tablePairs
+            }, function (response) {
+                if (!response || !response.success) {
+                    if (result) {
+                        result.innerHTML = '<div class="text-danger" style="padding:12px;">校验模式建议失败'
+                            + escapeHtml(response && response.message ? '：' + response.message : '') + '</div>';
+                    }
+                    return;
+                }
+                if (result) {
+                    result.innerHTML = renderValidateSuggestResult(response.data || []);
+                }
+            });
+        };
+
+        /** Wave126：校验模式建议结果渲染（每表：模式徽章 + 原因） */
+        function renderValidateSuggestResult(items) {
+            var list = Array.isArray(items) ? items : [];
+            var modeText = {full: '全量逐行', sample: '抽样校验', health: '健康抽查', none: '不建议'};
+            var modeColor = {full: '#dc2626', sample: '#d97706', health: '#16a34a', none: '#6b7280'};
+            var html = '<div class="text-tertiary" style="font-size:12px;margin-bottom:6px;">校验模式建议 ' + list.length + ' 张表'
+                + '——按联合检查结果推荐「数据校验同步」任务的对比模式（full 逐行 / sample 抽样 / health 健康抽查 / none 先修复）</div>'
+                + '<table class="table"><thead><tr><th>源表 → 目标表</th><th>建议模式</th><th>原因</th></tr></thead><tbody>';
+            list.forEach(function (item) {
+                var mode = String(item.mode || 'none');
+                html += '<tr>'
+                    + '<td>' + escapeHtml(String(item.sourceTable || '-')) + ' → ' + escapeHtml(String(item.targetTable || '-')) + '</td>'
+                    + '<td><span class="badge" style="background:' + (modeColor[mode] || modeColor.none) + ';color:#fff;">'
+                    + (modeText[mode] || mode) + '</span></td>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + escapeHtml(String(item.reason || '')) + '</td>'
+                    + '</tr>';
+            });
+            html += '</tbody></table>';
+            return html;
         }
 
         /** Wave122：导出联合检查结果为 CSV（隐藏表单 POST 文件下载，带当前弹窗参数） */

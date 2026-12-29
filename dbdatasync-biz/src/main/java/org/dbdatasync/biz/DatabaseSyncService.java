@@ -153,6 +153,11 @@ public interface DatabaseSyncService {
      */
     java.util.Map<String, Object> unifiedCompare(java.util.Map<String, String> params);
     /**
+     * Wave126：校验模式建议（只读）——联合检查结果驱动 validate-sync 模式推荐
+     * （full 逐行 / sample 抽样 / health 健康抽查 / 不建议）。
+     */
+    java.util.List<java.util.Map<String, Object>> validateSuggest(java.util.Map<String, String> params);
+    /**
      * Wave122：联合检查结果 CSV 导出（只读，双维度摘要逐表一行）。
      */
     String exportUnifiedCsv(java.util.Map<String, String> params);
