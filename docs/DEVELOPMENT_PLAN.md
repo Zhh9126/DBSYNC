@@ -1074,3 +1074,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave120RowCountExportTest` 3 例（计数 SQL 回归/转义回归/导出列表语义回归——导出组装复用既有转义与计数）；Wave119 回归 1 例；biz 全量回归 **565 例全绿**（562+3）。
 - **真机验证（SQLite 双侧三表对导出）**：`X-Export-Rows: 3` + `text/csv`；CSV 完整——一致表 10/10/0/是、不一致表 5/3/-2/否、缺失表空数 + **错误列含逗号被正确引号包裹**；js 资源 exportRowCountCsv 2 处；资产已清理。170 网段仍中断（连续第十二轮）。
 - 下一步（Wave121）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、结构差异驱动 validate-sync 抽样任务创建评估、行数对比 × 结构对比联合报告评估（一次调用双维度摘要）。
+
+
+## 102. Wave121 交付（2026-12-29 22:50，联合检查）：结构 × 行数双维度联合检查（一次调用）
+
+- **联合检查接口**（`POST /database-sync/unifiedCompare`，只读白名单）：批量表对**一次调用双维度**——每表 `structure`（结构差异摘要，复用 buildSchemaDiff）+ `rows`（行数一致性，复用 countRowsOf）+ `structureOk/rowsOk/overallOk`（双维度判定：结构 0 列/仅源有/仅目标有/类型差异/主键差异任一存在即不过；行数不等即不过）；汇总 `structureDiffCount/rowsMismatchCount/bothOkCount/errorCount`；单表失败降级。
+- **前端「联合检查」按钮**（结构对比弹窗，主按钮排）：汇总行（结构差异 N / 行数不一致 M / 双维度全绿 K / 错误 E）+ 每表双徽章表格（结构一致/差异 + 行数 一致=源=目标 / 不一致=源/目标（差 N）+ 差异明细列）。
+- 测试：`Wave121UnifiedCompareTest` 3 例（structureOk 组成语义——同构过/类型差异不过/双侧 0 列不过、rowsOk 差值口径、双维度聚合）；Wave119/120 回归 4 例；biz 全量回归 **568 例全绿**（565+3）。过程修复一处测试编译错误（Object && Boolean 需 cast）。
+- **真机验证（SQLite 双侧四表对——四态全覆盖）**：双绿表 overall=true（10/10）；结构差异表 structOk=false + rowsOk=true（仅源有列）；行数差异表 structOk=true + rowsOk=false（9/6）；目标缺失表错误降级；汇总 1/1/1/1 全对；资产已清理。170 网段仍中断（连续第十三轮）。
+- 下一步（Wave122）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、联合检查结果导出 CSV 评估（双维度摘要导出）、结构差异驱动 validate-sync 抽样任务创建评估。

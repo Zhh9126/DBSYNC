@@ -148,6 +148,10 @@ public interface DatabaseSyncService {
      * Wave120：行数对比结果 CSV 导出（只读，逐表行数一致性摘要）。
      */
     String exportRowCountCsv(java.util.Map<String, String> params);
+    /**
+     * Wave121：联合检查（只读）——批量表对结构差异 + 行数一致性双维度摘要（一次调用）。
+     */
+    java.util.Map<String, Object> unifiedCompare(java.util.Map<String, String> params);
 
     /**
      * Wave88：按表映射查询逐行失败明细（TASK_DETAIL IS_SUCCESS=FAIL 行，供详情页失败重推）。

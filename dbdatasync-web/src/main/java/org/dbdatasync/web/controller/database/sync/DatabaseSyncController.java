@@ -378,6 +378,20 @@ public class DatabaseSyncController extends BaseController {
     }
 
     /**
+     * Wave121：联合检查（只读）——批量表对「结构差异 + 行数一致性」双维度一次调用
+     * （结构对比与行数对比的联合摘要，前端「联合检查」入口）。
+     */
+    @PostMapping("/unifiedCompare")
+    @ResponseBody
+    public RestResult unifiedCompare(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(databaseSyncService.unifiedCompare(getParams(request)));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+    /**
      * Wave120：行数对比结果 CSV 导出（只读文件下载）——逐表行数一致性摘要；
      * UTF-8 BOM + 中文表头 + X-Export-Rows（与结构对比导出模式一致）。
      */

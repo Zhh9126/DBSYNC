@@ -954,6 +954,85 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave121：联合检查（只读）——批量表对「结构差异 + 行数一致性」双维度一次调用：
+     * 每表输出 structure（列差异摘要）+ rows（行数一致性）+ overallOk（双维度全绿）；
+     * 汇总 structureDiffCount/rowsMismatchCount/bothOkCount/errorCount；单表失败降级。
+     */
+    @Override
+    public Map<String, Object> unifiedCompare(Map<String, String> params) {
+        String sourceConnectorId = params.get("sourceConnectorId");
+        String targetConnectorId = params.get("targetConnectorId");
+        String tablePairs = params.get("tablePairs");
+        Assert.hasText(sourceConnectorId, "源连接器不能为空");
+        Assert.hasText(targetConnectorId, "目标连接器不能为空");
+        Assert.hasText(tablePairs, "表对列表不能为空");
+        List<String[]> pairs = parseTablePairs(tablePairs);
+        Assert.notEmpty(pairs, "表对列表解析后为空");
+        List<Map<String, Object>> items = new ArrayList<>(pairs.size());
+        int structureDiffCount = 0;
+        int rowsMismatchCount = 0;
+        int bothOkCount = 0;
+        int errorCount = 0;
+        for (String[] pair : pairs) {
+            String sourceTable = pair[0];
+            String targetTable = pair[1];
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("sourceTable", sourceTable);
+            item.put("targetTable", targetTable);
+            try {
+                List<Field> sourceColumns = loadColumns(sourceConnectorId, params.get("sourceDatabase"),
+                        params.get("sourceSchema"), sourceTable);
+                List<Field> targetColumns = loadColumns(targetConnectorId, params.get("targetDatabase"),
+                        params.get("targetSchema"), targetTable);
+                Map<String, Object> structure = buildSchemaDiff(sourceTable, targetTable, sourceColumns, targetColumns);
+                long sourceRows = countRowsOf(sourceConnectorId, params.get("sourceDatabase"),
+                        params.get("sourceSchema"), sourceTable);
+                long targetRows = countRowsOf(targetConnectorId, params.get("targetDatabase"),
+                        params.get("targetSchema"), targetTable);
+                Map<String, Object> rows = new LinkedHashMap<>(4);
+                rows.put("sourceRows", sourceRows);
+                rows.put("targetRows", targetRows);
+                rows.put("rowsDiff", targetRows - sourceRows);
+                rows.put("rowsEqual", sourceRows == targetRows);
+                item.put("structure", structure);
+                item.put("rows", rows);
+                item.put("error", "");
+                boolean structureOk = !Boolean.TRUE.equals(structure.get("sourceEmpty"))
+                        && !Boolean.TRUE.equals(structure.get("targetEmpty"))
+                        && sizeOf(structure.get("onlyInSource")) == 0
+                        && sizeOf(structure.get("onlyInTarget")) == 0
+                        && sizeOf(structure.get("typeMismatch")) == 0
+                        && sizeOf(structure.get("pkMismatch")) == 0;
+                boolean rowsOk = sourceRows == targetRows;
+                item.put("structureOk", structureOk);
+                item.put("rowsOk", rowsOk);
+                item.put("overallOk", structureOk && rowsOk);
+                if (!structureOk) {
+                    structureDiffCount++;
+                }
+                if (!rowsOk) {
+                    rowsMismatchCount++;
+                }
+                if (structureOk && rowsOk) {
+                    bothOkCount++;
+                }
+            } catch (Exception e) {
+                item.put("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                errorCount++;
+            }
+            items.add(item);
+        }
+        Map<String, Object> view = new LinkedHashMap<>(6);
+        view.put("items", items);
+        view.put("totalTables", items.size());
+        view.put("structureDiffCount", structureDiffCount);
+        view.put("rowsMismatchCount", rowsMismatchCount);
+        view.put("bothOkCount", bothOkCount);
+        view.put("errorCount", errorCount);
+        return view;
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
      */
     @Override
