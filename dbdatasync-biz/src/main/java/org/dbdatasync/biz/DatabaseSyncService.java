@@ -132,6 +132,10 @@ public interface DatabaseSyncService {
      * Wave115：多表批量表结构对比（只读）——同侧连接器/库下一组表对（源表|目标表）的差异列表。
      */
     java.util.List<java.util.Map<String, Object>> schemaDiffBatch(java.util.Map<String, String> params);
+    /**
+     * Wave117：结构对比结果 CSV 导出（只读，批量对比逐表一行差异摘要）。
+     */
+    String exportSchemaDiffCsv(java.util.Map<String, String> params);
 
     /**
      * Wave88：按表映射查询逐行失败明细（TASK_DETAIL IS_SUCCESS=FAIL 行，供详情页失败重推）。

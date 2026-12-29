@@ -1038,3 +1038,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave116SchemaDiffEmptyTest` 4 例（两侧有列/仅源 0/仅目标 0/双侧 0 且 sameCount=0 防误报）；Wave113/115 回归 9 例；biz 全量回归 **555 例全绿**（551+4）。
 - **真机验证**（SQLite 同连接器自比批量两表对）：存在表 srcEmpty=false、same=2（自比一致）；缺失表 **srcEmpty=true/tgtEmpty=true、same=0**（0 列语义显式化）；资产已清理。170 网段仍中断（连续第八轮）。
 - 下一步（Wave117）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、结构对比结果导出 CSV 评估。
+
+
+## 98. Wave117 交付（2026-12-29 20:55，比对归档）：结构对比结果 CSV 导出
+
+- **结构对比导出接口**（`POST /database-sync/schemaDiffExport`，只读白名单，文件下载）：批量对比逐表一行差异摘要——源表/目标表/源列数/目标列数/一致列/仅源有/仅目标有/类型不一致/主键不一致/长度不一致/**源 0 列/目标 0 列（表不存在语义）**/错误（单表失败降级行）；UTF-8 BOM + 中文表头 + CRLF + 引号转义（表名/类型含逗号场景）+ `X-Export-Rows` 行数头（与重推历史导出/审计导出模式一致）。`csvCellOf`（换行合并单空格正则——Wave109 同语义）与 `sizeOf`（列表计数）静态可测。
+- **前端**：结构对比弹窗「开始对比」旁新增「导出 CSV」按钮——隐藏表单 POST（带当前弹窗两侧连接器/库/Schema/表对参数；单表模式自动拼「源表|目标表」为单表对，批量模式取 textarea 全量）。
+- 测试：`Wave117SchemaDiffExportTest` 2 例（csvCellOf 转义矩阵 + sizeOf 计数）；Wave116 回归 4 例；biz 全量回归 **557 例全绿**（555+2）。过程修复两处 patch 生成代码编译错误（Controller 缺 ResponseEntity import / countCsvDataRows 未定义——补 import 与同款静态方法后通过）。
+- **真机验证**（SQLite 本地连接器三表对导出）：`X-Export-Rows: 3` + `text/csv;charset=UTF-8`；CSV 完整——w117_a 自比 3/3/3、w117_b 自比 2/2/2、缺失表 0/0/0 + **源 0 列=是/目标 0 列=是**（0 列标记导出正确）；js 资源 exportSchemaDiff 2 处；资产已清理。170 网段仍中断（连续第九轮）。
+- 下一步（Wave118）：170 恢复后补 taskProgress 运行级真机验证、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、对比抽样与结构对比联动评估（结构差异表驱动抽样对比）。

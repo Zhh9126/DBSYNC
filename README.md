@@ -1726,3 +1726,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - `sourceEmpty`/`targetEmpty` 布尔标记（0 列=表不存在或无列语义——避免 0/0 差异被误读为完全一致）+ 前端黄色警示行（单表/批量共用）。
 - 测试 4 例（含双侧 0 时 sameCount=0 防误报）；biz 全量回归 **555 例全绿**；真机验证（存在表自比 same=2 / 缺失表 srcEmpty=true）。
+
+
+---
+
+## 133. Wave117：结构对比结果 CSV 导出（2026-12-29）
+
+- **`POST /database-sync/schemaDiffExport`**（只读白名单，文件下载）：批量对比逐表差异摘要（列数/一致列/各差异计数/**源/目标 0 列标记**/错误降级）；BOM + 中文表头 + `X-Export-Rows`。
+- 前端弹窗「导出 CSV」按钮（隐藏表单带当前参数；单表模式自动拼单表对）。
+- 测试 2 例；biz 全量回归 **557 例全绿**；真机验证（X-Export-Rows: 3 + 三行摘要——缺失表 0 列=是正确导出）。

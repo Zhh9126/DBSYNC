@@ -739,6 +739,75 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
     }
 
     /**
+     * Wave117：结构对比结果 CSV 导出（只读）——批量对比逐表一行差异摘要：
+     * 源表/目标表/列数/一致列/各差异计数/0 列标记/错误信息（单表失败降级行）；
+     * UTF-8 BOM + CRLF + 引号转义（表名/类型含逗号场景）。
+     */
+    @Override
+    public String exportSchemaDiffCsv(Map<String, String> params) {
+        String sourceConnectorId = params.get("sourceConnectorId");
+        String targetConnectorId = params.get("targetConnectorId");
+        String tablePairs = params.get("tablePairs");
+        Assert.hasText(sourceConnectorId, "源连接器不能为空");
+        Assert.hasText(targetConnectorId, "目标连接器不能为空");
+        Assert.hasText(tablePairs, "表对列表不能为空");
+        List<String[]> pairs = parseTablePairs(tablePairs);
+        Assert.notEmpty(pairs, "表对列表解析后为空");
+        StringBuilder sb = new StringBuilder();
+        sb.append('\ufeff');
+        sb.append("源表,目标表,源列数,目标列数,一致列,仅源有,仅目标有,类型不一致,主键不一致,长度不一致,源0列,目标0列,错误\r\n");
+        for (String[] pair : pairs) {
+            String sourceTable = pair[0];
+            String targetTable = pair[1];
+            sb.append(buildSchemaDiffCsvRow(sourceConnectorId, targetConnectorId, params, sourceTable, targetTable)).append("\r\n");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Wave117：单表差异摘要 CSV 行（静态可测：差异计数/0 列标记/错误降级）。
+     */
+    private String buildSchemaDiffCsvRow(String sourceConnectorId, String targetConnectorId,
+                                         Map<String, String> params, String sourceTable, String targetTable) {
+        try {
+            List<Field> sourceColumns = loadColumns(sourceConnectorId, params.get("sourceDatabase"),
+                    params.get("sourceSchema"), sourceTable);
+            List<Field> targetColumns = loadColumns(targetConnectorId, params.get("targetDatabase"),
+                    params.get("targetSchema"), targetTable);
+            Map<String, Object> view = buildSchemaDiff(sourceTable, targetTable, sourceColumns, targetColumns);
+            return csvCellOf(sourceTable) + ',' + csvCellOf(targetTable) + ','
+                    + view.get("sourceCount") + ',' + view.get("targetCount") + ',' + view.get("sameCount") + ','
+                    + sizeOf(view.get("onlyInSource")) + ',' + sizeOf(view.get("onlyInTarget")) + ','
+                    + sizeOf(view.get("typeMismatch")) + ',' + sizeOf(view.get("pkMismatch")) + ','
+                    + sizeOf(view.get("sizeMismatch")) + ','
+                    + (Boolean.TRUE.equals(view.get("sourceEmpty")) ? "是" : "否") + ','
+                    + (Boolean.TRUE.equals(view.get("targetEmpty")) ? "是" : "否") + ','
+                    + "";
+        } catch (Exception e) {
+            // 单表失败降级行（错误信息列）
+            return csvCellOf(sourceTable) + ',' + csvCellOf(targetTable) + ','
+                    + ",,,,,,,,," + csvCellOf(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+        }
+    }
+
+    /** Wave117：列表尺寸（null 安全） */
+    static int sizeOf(Object list) {
+        return list instanceof List ? ((List<?>) list).size() : 0;
+    }
+
+    /** Wave117：CSV 单元格转义（含逗号/引号时引号包裹并翻倍） */
+    static String csvCellOf(String value) {
+        if (value == null) {
+            return "";
+        }
+        String v = value.replaceAll("[\\r\\n]+", " ");
+        if (v.indexOf(',') >= 0 || v.indexOf('"') >= 0) {
+            return '"' + v.replace("\"", "\"\"") + '"';
+        }
+        return v;
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（透传明细服务；供详情页失败重推弹窗）。
      */
     @Override

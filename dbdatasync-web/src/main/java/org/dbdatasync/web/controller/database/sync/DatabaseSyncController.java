@@ -17,6 +17,7 @@ import org.springframework.ui.ModelMap;
 import org.springframework.util.Assert;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -343,6 +344,33 @@ public class DatabaseSyncController extends BaseController {
     }
 
     /**
+     * Wave117：结构对比结果 CSV 导出（只读文件下载）——批量对比逐表差异摘要；
+     * UTF-8 BOM + 中文表头；错误返回 JSON（与重推历史导出模式一致）。
+     */
+    @PostMapping("/schemaDiffExport")
+    @ResponseBody
+    public ResponseEntity<byte[]> schemaDiffExport(HttpServletRequest request) {
+        try {
+            String csv = databaseSyncService.exportSchemaDiffCsv(getParams(request));
+            String stamp = new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date());
+            String encoded = java.net.URLEncoder.encode("结构对比-" + stamp + ".csv", "UTF-8").replace("+", "%20");
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"));
+            headers.set(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"schema-diff-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+            headers.set("X-Export-Rows", String.valueOf(countCsvDataRows(csv)));
+            return ResponseEntity.ok().headers(headers).body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.error("结构对比 CSV 导出失败", e);
+            org.springframework.http.HttpHeaders errorHeaders = new org.springframework.http.HttpHeaders();
+            errorHeaders.setContentType(org.springframework.http.MediaType.parseMediaType("application/json;charset=UTF-8"));
+            byte[] body = com.alibaba.fastjson2.JSON.toJSONString(RestResult.restFail("结构对比 CSV 导出失败：" + e.getMessage()))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return ResponseEntity.status(500).headers(errorHeaders).body(body);
+        }
+    }
+
+    /**
      * Wave88：按表映射查询逐行失败明细（只读，加入 RBAC 白名单）：TASK_DETAIL 中 IS_SUCCESS=FAIL
      * 的行（可重试级与死信级统一来源）；行 id 用于 POST /monitor/sync（metaId=tableGroupId）重推。
      */
@@ -371,4 +399,15 @@ public class DatabaseSyncController extends BaseController {
             return RestResult.restFail(e.getMessage());
         }
     }
+
+    /** Wave117：统计 CSV 数据行数（不含表头；BOM 前缀剥离 + CRLF 分行） */
+    static int countCsvDataRows(String csv) {
+        if (csv == null || csv.isEmpty()) {
+            return 0;
+        }
+        String body = csv.startsWith("\ufeff") ? csv.substring(1) : csv;
+        String[] lines = body.split("\r\n");
+        return Math.max(0, lines.length - 1);
+    }
+
 }
