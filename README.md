@@ -1591,3 +1591,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`POST /monitor/syncBatchHistory`**（只读白名单）：分页查历史批次，JSON 快照解析为统计视图——**服务重启后仍可查**（真机验证），补齐 Wave100 内存态限制；清空系统日志连带清除历史。
 - 前端失败明细弹窗新增「历史批次」入口（分页表格：批次/成败/耗时/完成时间/失败摘要）。
 - 测试：`Wave101ReplayBatchHistoryTest` 4 例；biz 全量回归 **521 例全绿**。
+
+
+---
+
+## 118. Wave102：GaussDB→MySQL 整库迁移真机闭环（真异构，2026-12-29）
+
+- **PG 协议 → MySQL 协议真异构全量迁移**：GaussDB 连接器（连 Kingbase 54321）→ MySQL-170；5 分片并发 → **10 行、SUM=577.50 精确一致、中文无损**。
+- **产品限制实证**：PG 系连接器（PostgreSQL/OpenGauss/GaussDB/Kingbase）结构迁移（自动建表）不支持（getSourceTableDDL 未实现）；H2 嵌入式目标建表受文件锁限制（需删连接器→外部建表→重建三步绕行）。
+- 无代码改动（纯真机验证）；biz 全量回归 **521 例全绿**；测试资产已清理。

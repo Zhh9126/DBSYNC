@@ -902,3 +902,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave101ReplayBatchHistoryTest` 4 例（LOG 落库与快照解析/分页与非 replay_batch 类型隔离与坏 JSON 兜底/写入失败不阻断批次/未注入存储仍完整执行）；Wave100 5 例回归通过；biz 全量回归 **521 例全绿**（517+4）。
 - 端点真机验证：真实批次提交（1798517183156-1，2 项 costMs=15）→ 历史查询返回完整统计；**二次重启后历史仍在**（total=1，ok=2）、内存进度会话按设计失效。
 - 下一步（Wave102）：GaussDB 连接器同场景回归（同 PG 协议预期一致）、Oracle-170 凭据修正后真机回归、批量重推历史保留期治理（与日志清理联动）、DB2/GBase 连接器评估。
+
+
+## 83. Wave102 交付（2026-12-29 12:50，真异构打通）：GaussDB→MySQL 整库迁移真机闭环
+
+- **GaussDB 连接器整库迁移（database-sync）通道真机闭环**（连 Kingbase 54321 PG 协议）：建 GaussDB 类型连接器（type=GaussDB，SPI 注册与 openGauss 并列）→ Kingbase TEST 库 w102_gauss（10 行含中文，BIGINT 主键 + DECIMAL + VARCHAR）→ MySQL-170 w102db.w102_gauss_t；**PG 协议 → MySQL 协议真异构**（比 openGauss→H2 更进一步：跨协议全量读写 + 分片并发）；5 分片值域均分并发（区间 [1~3)…[9~11)）→ 目标 **10 行、SUM(AMT)=577.50 与源精确一致、中文无损**（华为高斯/精准一致等）。
+- **产品限制实证（如实记录）**：① PG 系连接器（PostgreSQL/OpenGauss/GaussDB/Kingbase）`getSourceTableDDL` 返回 EMPTY——**结构迁移（自动建表）不支持**（报「自动建表失败：无法读取源表结构 DDL」），目标表需先建（Wave98 openGauss→H2 同一限制，此前未显式记录）；② H2 嵌入式文件锁：连接器持有 w102dst.mv.db 时外部 JVM 与平台 SQL 控制台（只读白名单仅 SELECT/WITH/SHOW/DESC/EXPLAIN）均无法建表——H2 目标建表需先删连接器释放锁再外部建表再重建连接器（三步绕行，记录为操作手册注意事项）；③ 本轮由此改用 MySQL 目标（server 模式无锁问题）完成真异构验证。
+- 无代码改动（纯真机验证轮）；biz 全量回归 **521 例全绿**；测试资产已清理（任务/两个连接器/MySQL w102db/Kingbase w102_gauss/临时文件，连接器残留二次清理完成）。
+- 下一步（Wave103）：**实现 PG 系 getSourceTableDDL（information_schema 列元数据生成列定义 DDL，覆盖 PostgreSQL/OpenGauss/GaussDB/Kingbase 四连接器 + 测试）**——补齐结构迁移自动建表短板；GaussDB 链路同步（mapping）通道全量验证；批量重推历史保留期治理。
