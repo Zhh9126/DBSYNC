@@ -292,6 +292,25 @@ public class MonitorController extends BaseController {
         }
     }
 
+    /**
+     * Wave101：批量重推历史批次分页查询（只读）——批次完成时统计快照已落 LOG 存储
+     * （type=replay_batch），服务重启后仍可查；返回 batchId/total/ok/failed/costMs/
+     * startTime/endTime/errors（前 10 条失败摘要）。清空日志会连带清除历史。
+     */
+    @PostMapping("/syncBatchHistory")
+    @ResponseBody
+    public RestResult syncBatchHistory(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            int pageNum = org.dbdatasync.common.util.NumberUtil.toInt(params.get("pageNum"), 1);
+            int pageSize = org.dbdatasync.common.util.NumberUtil.toInt(params.get("pageSize"), 10);
+            return RestResult.restSuccess(replayBatchService.history(pageNum, pageSize));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     @PostMapping("/clearData")
     @ResponseBody
     public RestResult clearData(HttpServletRequest request) {

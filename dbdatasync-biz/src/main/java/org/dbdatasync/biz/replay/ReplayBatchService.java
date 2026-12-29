@@ -3,8 +3,14 @@
  */
 package org.dbdatasync.biz.replay;
 
+import com.alibaba.fastjson2.JSON;
 import org.dbdatasync.biz.DataSyncService;
+import org.dbdatasync.common.model.Paging;
 import org.dbdatasync.common.util.StringUtil;
+import org.dbdatasync.sdk.constant.ConfigConstant;
+import org.dbdatasync.sdk.enums.StorageEnum;
+import org.dbdatasync.sdk.filter.Query;
+import org.dbdatasync.sdk.storage.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -14,6 +20,7 @@ import javax.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -34,6 +41,10 @@ import java.util.concurrent.atomic.AtomicLong;
  * <p>进度状态存内存（不落库）：批量重推是短时会话，批次按 FIFO 保留最近
  * {@link #MAX_BATCHES} 个（服务重启后进度会话失效属预期，重推本身幂等可重提）。</p>
  *
+ * <p>Wave101：批次完成时把统计快照持久化到系统 LOG 存储（type=replay_batch），
+ * 服务重启后仍可查历史批次（进度会话丢失但历史结果保留），对标 NineData 任务
+ * 历史可审计。</p>
+ *
  * @author DBDataSync
  * @version 2.1.6
  * @date 2026-12-29
@@ -52,8 +63,15 @@ public class ReplayBatchService {
     /** 单条错误摘要截断长度（失败堆栈消息可能很长） */
     private static final int ERROR_MAX_LEN = 200;
 
+    /** 批次历史在 LOG 存储中的类型标识（与连接器/驱动等系统日志区分） */
+    private static final String LOG_TYPE_REPLAY_BATCH = "replay_batch";
+
     @Resource
     private DataSyncService dataSyncService;
+
+    /** Wave101：批次历史持久化（LOG 存储，复用现有建表与清理机制） */
+    @Resource
+    private StorageService storageService;
 
     /** 批次表：batchId -&gt; 批次状态 */
     private final ConcurrentHashMap<String, ReplayBatch> batches = new ConcurrentHashMap<>();
@@ -157,6 +175,82 @@ public class ReplayBatchService {
             batch.current = "";
             logger.info("批量重推批次完成: batchId={}, total={}, ok={}, failed={}",
                     batch.batchId, batch.items.size(), batch.ok, batch.failed);
+            // Wave101：完成快照落 LOG 存储（失败不影响批次结果，只告警）
+            persistBatch(batch);
+        }
+    }
+
+    /**
+     * Wave101：查询历史批次（分页，含重启前完成的批次）——从 LOG 存储按
+     * type=replay_batch 过滤，JSON 快照反序列化为统计视图（batchId/total/ok/
+     * failed/costMs/startTime/endTime/errors）。清空日志（clearLog）会连带清除。
+     *
+     * @param pageNum 页码（从 1 开始）
+     * @param pageSize 每页条数
+     * @return 历史批次分页
+     */
+    public Paging history(int pageNum, int pageSize) {
+        Query query = new Query(pageNum < 1 ? 1 : pageNum, pageSize < 1 ? 20 : pageSize);
+        query.addFilter(ConfigConstant.CONFIG_MODEL_TYPE, LOG_TYPE_REPLAY_BATCH);
+        query.setType(StorageEnum.LOG);
+        Paging paging = storageService.query(query);
+        List<Map> rows = (List<Map>) paging.getData();
+        List<Map<String, Object>> history = new ArrayList<>(rows == null ? 0 : rows.size());
+        if (rows != null) {
+            for (Map row : rows) {
+                Object json = row.get(ConfigConstant.CONFIG_MODEL_JSON);
+                Map<String, Object> snapshot = null;
+                if (json != null && StringUtil.isNotBlank(String.valueOf(json))) {
+                    try {
+                        snapshot = JSON.parseObject(String.valueOf(json));
+                    } catch (Exception e) {
+                        logger.warn("历史批次快照解析失败: {}", e.getMessage());
+                    }
+                }
+                if (snapshot == null) {
+                    snapshot = new LinkedHashMap<>(4);
+                }
+                // 行主键与时间兜底（快照字段优先）
+                snapshot.putIfAbsent("batchId", String.valueOf(row.get(ConfigConstant.CONFIG_MODEL_ID)));
+                snapshot.putIfAbsent("createTime", row.get(ConfigConstant.CONFIG_MODEL_CREATE_TIME));
+                history.add(snapshot);
+            }
+        }
+        paging.setData(history);
+        return paging;
+    }
+
+    /** 批次完成快照写入 LOG 存储（一行：ID=batchId / TYPE=replay_batch / JSON=统计+错误摘要） */
+    private void persistBatch(ReplayBatch batch) {
+        if (storageService == null) {
+            return;
+        }
+        try {
+            Map<String, Object> snapshot = new LinkedHashMap<>(12);
+            snapshot.put("batchId", batch.batchId);
+            snapshot.put("total", batch.items.size());
+            snapshot.put("ok", batch.ok);
+            snapshot.put("failed", batch.failed);
+            snapshot.put("startTime", batch.startTime);
+            snapshot.put("endTime", batch.endTime);
+            snapshot.put("costMs", batch.endTime - batch.startTime);
+            List<Map<String, String>> errors = new ArrayList<>(Math.min(MAX_ERRORS, batch.errors.size()));
+            synchronized (batch.errors) {
+                for (int i = 0; i < batch.errors.size() && i < MAX_ERRORS; i++) {
+                    errors.add(batch.errors.get(i));
+                }
+            }
+            snapshot.put("errors", errors);
+
+            Map<String, Object> params = new HashMap<>(8);
+            params.put(ConfigConstant.CONFIG_MODEL_ID, batch.batchId);
+            params.put(ConfigConstant.CONFIG_MODEL_TYPE, LOG_TYPE_REPLAY_BATCH);
+            params.put(ConfigConstant.CONFIG_MODEL_JSON, JSON.toJSONString(snapshot));
+            params.put(ConfigConstant.CONFIG_MODEL_CREATE_TIME, batch.endTime);
+            storageService.add(StorageEnum.LOG, params);
+        } catch (Exception e) {
+            logger.warn("批量重推批次历史写入失败（不影响批次执行结果）: batchId={}, error={}",
+                    batch.batchId, e.getMessage());
         }
     }
 

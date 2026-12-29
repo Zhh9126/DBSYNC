@@ -892,3 +892,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave100ReplayBatchTest` 5 例（参数校验/混合成败统计+错误摘要/执行中 running+current 可见（Latch 阻塞验证）/FIFO 淘汰/单线程串行顺序）；biz 全量回归 **517 例全绿**。
 - 端点真机验证：空参/缺参/不存在批次均返回明确业务错误；真实批次提交（batchId 1798515835492-1）→ 2 项执行完成（costMs=9）→ 进度查询返回完整状态机。
 - 下一步（Wave101）：GaussDB 连接器同场景回归（同 PG 协议预期一致）、Oracle-170 凭据修正后真机回归、批量重推批次历史持久化评估、DB2/GBase 连接器评估。
+
+
+## 82. Wave101 交付（2026-12-29 12:40，重推历史可审计）：批量重推批次历史持久化
+
+- **批次历史持久化**（`ReplayBatchService` 扩展）：批次完成时把统计快照（batchId/total/ok/failed/startTime/endTime/costMs/前 10 条失败摘要）以 JSON 落系统 LOG 存储（复用现有建表与清理机制，type=replay_batch，一行 = ID/TYPE/CREATE_TIME/JSON）；写入失败只告警不阻断批次执行。补齐 Wave100 内存态限制——**服务重启后历史批次仍可查**（进度会话丢失但历史结果保留，真机已验证），对标 NineData 任务历史可审计。
+- **历史查询**（`POST /monitor/syncBatchHistory`，只读白名单，pageNum/pageSize 分页）：LOG 按 type=replay_batch EQUAL 过滤，JSON 快照反序列化为统计视图（解析失败行用主键/时间兜底）；清空系统日志会连带清除历史（与日志语义一致）。
+- **前端**（database-sync-detail.js）：失败明细弹窗新增「历史批次」按钮（btn-default + fa-history）→ 弹窗分页表格（批次 ID/总数/成功/失败（>0 标红）/耗时/完成时间/失败摘要）+ 上一页/下一页。
+- 测试：`Wave101ReplayBatchHistoryTest` 4 例（LOG 落库与快照解析/分页与非 replay_batch 类型隔离与坏 JSON 兜底/写入失败不阻断批次/未注入存储仍完整执行）；Wave100 5 例回归通过；biz 全量回归 **521 例全绿**（517+4）。
+- 端点真机验证：真实批次提交（1798517183156-1，2 项 costMs=15）→ 历史查询返回完整统计；**二次重启后历史仍在**（total=1，ok=2）、内存进度会话按设计失效。
+- 下一步（Wave102）：GaussDB 连接器同场景回归（同 PG 协议预期一致）、Oracle-170 凭据修正后真机回归、批量重推历史保留期治理（与日志清理联动）、DB2/GBase 连接器评估。

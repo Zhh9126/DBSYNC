@@ -1581,3 +1581,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **`POST /monitor/syncBatchProgress`**（只读白名单）：total/done/ok/failed/current/costMs/errors（前 10 条失败摘要）；批次 FIFO 保留最近 50 个。
 - 前端弹窗改批次进度轮询（2 秒），完成后重拉失败明细 + 刷新明细 failTotal；替代 Wave89 前端逐行串行 HTTP。对标 NineData 任务进度实时反馈。
 - 测试：`Wave100ReplayBatchTest` 5 例；biz 全量回归 **517 例全绿**；真实批次端到端验证通过。
+
+
+---
+
+## 117. Wave101：批量重推批次历史持久化（重推历史可审计，2026-12-29）
+
+- 批次完成时统计快照（total/ok/failed/costMs/失败摘要）落系统 LOG 存储（type=replay_batch）；写入失败不阻断批次执行。
+- **`POST /monitor/syncBatchHistory`**（只读白名单）：分页查历史批次，JSON 快照解析为统计视图——**服务重启后仍可查**（真机验证），补齐 Wave100 内存态限制；清空系统日志连带清除历史。
+- 前端失败明细弹窗新增「历史批次」入口（分页表格：批次/成败/耗时/完成时间/失败摘要）。
+- 测试：`Wave101ReplayBatchHistoryTest` 4 例；biz 全量回归 **521 例全绿**。

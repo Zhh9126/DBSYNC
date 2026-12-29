@@ -160,10 +160,13 @@
         // Wave100：一键批量重推改走服务端批量（POST /monitor/syncBatch 一次提交全部
         // 失败行，服务端单线程串行重推，进度轮询 /monitor/syncBatchProgress——替代
         // Wave89 前端逐行串行 HTTP：每行一个往返、浏览器侧阻塞、关页即失进度）
+        // Wave101：新增「历史批次」入口（完成批次快照落 LOG 存储，重启后仍可查）
         var html = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px;">'
             + '<span class="text-tertiary" style="font-size:12px;">共 ' + failReplayRows.length + ' 行失败（服务端批量重推，可实时查看进度）</span>'
             + '<button type="button" class="btn btn-primary btn-sm" id="frReplayAllBtn" onclick="window.frReplayAll()"'
             + ' title="服务端串行重推全部失败行（提交后实时显示进度，关闭页面不影响执行；完成后自动刷新明细失败数）"><i class="fa fa-repeat"></i> 一键重推全部</button>'
+            + '<button type="button" class="btn btn-default btn-sm" onclick="window.frShowHistory()"'
+            + ' title="查看批量重推历史批次（完成时快照落库，服务重启后仍可查询）"><i class="fa fa-history"></i> 历史批次</button>'
             + '<span class="text-tertiary" id="frReplayAllProgress" style="font-size:12px;"></span></div>'
             + '<table class="table"><thead><tr>'
             + '<th style="width:90px;">事件</th>'
@@ -668,6 +671,77 @@
                 if (body) {
                     body.innerHTML = frRenderBody();
                 }
+            });
+        };
+
+        // Wave101：历史批次弹窗（分页 10 条）——批次完成时统计快照落 LOG 存储
+        // （type=replay_batch），服务重启后仍可查询；清空日志会连带清除
+        window.frShowHistory = function (pageNum) {
+            var page = pageNum || 1;
+            var modal = showConfirm({
+                title: '批量重推历史批次',
+                icon: 'info',
+                size: 'max',
+                position: 'center',
+                body: '<div id="frHistoryBody" class="text-center" style="padding:18px;">'
+                    + '<i class="fa fa-refresh fa-spin"></i> 正在查询历史批次…</div>',
+                confirmText: '关闭',
+                showCancel: false,
+                onConfirm: function () {
+                }
+            });
+            doPoster('/monitor/syncBatchHistory', {pageNum: String(page), pageSize: '10'}, function (response) {
+                var body = document.getElementById('frHistoryBody');
+                if (!body) {
+                    return;
+                }
+                if (!response || !response.success) {
+                    body.innerHTML = '<div class="text-center text-gray-400" style="padding:18px;">历史批次查询失败'
+                        + frEsc(response && response.message ? '：' + response.message : '') + '</div>';
+                    return;
+                }
+                var paging = response.data || {};
+                var rows = Array.isArray(paging.data) ? paging.data : [];
+                var total = paging.total || 0;
+                if (!rows.length) {
+                    body.innerHTML = '<div class="text-center text-gray-400" style="padding:18px;">暂无历史批次'
+                        + '<p style="font-size:12px;">（完成批量重推后自动记录；清空系统日志会连带清除历史）</p></div>';
+                    return;
+                }
+                var totalPages = Math.max(1, Math.ceil(total / 10));
+                var html = '<div class="text-tertiary" style="font-size:12px;margin-bottom:6px;">'
+                    + '共 ' + total + ' 个批次（服务重启后仍可查询）</div>'
+                    + '<table class="table"><thead><tr>'
+                    + '<th style="width:180px;">批次 ID</th>'
+                    + '<th style="width:70px;">总数</th><th style="width:70px;">成功</th><th style="width:70px;">失败</th>'
+                    + '<th style="width:90px;">耗时</th><th>完成时间</th><th class="width30p">失败摘要（前 10 条）</th>'
+                    + '</tr></thead><tbody>';
+                rows.forEach(function (item) {
+                    var errors = Array.isArray(item.errors) ? item.errors : [];
+                    var errText = errors.length
+                        ? errors.map(function (e) { return (e.messageId || '-') + '：' + (e.message || '-'); }).join('；')
+                        : '-';
+                    html += '<tr>'
+                        + '<td>' + frEsc(item.batchId || '-') + '</td>'
+                        + '<td>' + (item.total != null ? item.total : '-') + '</td>'
+                        + '<td>' + (item.ok != null ? item.ok : '-') + '</td>'
+                        + '<td' + ((Number(item.failed) || 0) > 0 ? ' class="text-danger"' : '') + '>'
+                        + (item.failed != null ? item.failed : '-') + '</td>'
+                        + '<td>' + (item.costMs != null ? item.costMs + 'ms' : '-') + '</td>'
+                        + '<td>' + frEsc(formatDate(item.endTime || item.createTime || '')) + '</td>'
+                        + '<td><div class="table-cell-scroll text-sm">' + frEsc(errText) + '</div></td>'
+                        + '</tr>';
+                });
+                html += '</tbody></table><div class="text-center" style="margin-top:8px;">';
+                if (page > 1) {
+                    html += '<button type="button" class="btn btn-default btn-sm" onclick="window.frShowHistory(' + (page - 1) + ')">上一页</button> ';
+                }
+                html += '<span class="text-tertiary" style="font-size:12px;">第 ' + page + ' / ' + totalPages + ' 页</span>';
+                if (page < totalPages) {
+                    html += ' <button type="button" class="btn btn-default btn-sm" onclick="window.frShowHistory(' + (page + 1) + ')">下一页</button>';
+                }
+                html += '</div>';
+                body.innerHTML = html;
             });
         };
 
