@@ -955,3 +955,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 测试：`Wave107ReplayRetentionConfigTest` 2 例（resolveRetentionDays 全场景：默认/配置 7/非法 0 与负/超上限钳 365/组件异常回落；配置化后惰性清理按 7 天配置执行——8 天前删、6 天前保留）；重推系列回归 15 例；biz 全量回归 **527 例全绿**（525+2）。
 - **真机验证**：`POST /system/edit` 保存 7 天（库 JSON 确认 `replayBatchHistoryRetentionDays=7`）→ 插 8/6/40 天前三条 replay_batch 行 → 提交批次 → **40 天与 8 天前历史被删、6 天前保留（配置真实生效）**；验证后配置恢复 30、测试行清理。验证中发现会话过期会导致批次提交失败（清理未触发的假象）——重新登录复验通过，无人值守验证脚本需注意登录会话时效。
 - 下一步（Wave108）：Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、Doris/ClickHouse 真机实例接入评估、批量重推前端「历史批次」入口的配置项联动提示（保留天数变更即时展示）。
+
+
+## 89. Wave108 交付（2026-12-29 16:10，联动提示）：历史批次保留天数前端联动展示
+
+- **保留天数信息端点**（`POST /monitor/syncBatchRetentionDays`，只读白名单，Wave107 配置化的前端联动数据源）：`ReplayBatchService.retentionInfo()` 返回当前生效保留天数 / 默认天数 / 是否使用默认值（未配置或非法回落）——配置修改即时反映（读取走每次查库）。
+- **前端联动**（database-sync-detail.js 历史批次弹窗）：打开弹窗时并行请求保留天数，头部提示行追加「超 N 天的历史在提交批量重推时自动清理」（自定义配置时附注「当前为自定义配置，默认 30 天」）；请求失败不阻塞列表渲染（提示降级为原文案）；空态提示同步联动。
+- 测试：`Wave108ReplayRetentionInfoTest` 2 例（默认配置 usingDefault=true/自定义 7 天 usingDefault=false + defaultDays=30）；biz 全量回归 **529 例全绿**（527+2）。
+- **真机验证**：端点默认返回 `{usingDefault:true, retentionDays:30, defaultDays:30}` → 系统配置改 15 天 → 端点即时返回 `{usingDefault:false, retentionDays:15, defaultDays:30}` → 配置恢复 30 后返回默认态。
+- 下一步（Wave109）：Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）、Doris/ClickHouse 真机实例接入评估、重推历史「导出 CSV」评估（对标 NineData 历史导出）。

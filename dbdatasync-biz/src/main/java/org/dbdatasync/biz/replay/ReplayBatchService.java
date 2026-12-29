@@ -279,6 +279,19 @@ public class ReplayBatchService {
     }
 
     /**
+     * Wave108：保留天数信息（前端历史批次弹窗联动提示用）——
+     * 当前生效保留天数 + 是否使用默认值（未配置/非法回落）。
+     */
+    public Map<String, Object> retentionInfo() {
+        long days = resolveRetentionDays();
+        Map<String, Object> info = new HashMap<>(4);
+        info.put("retentionDays", days);
+        info.put("defaultDays", HISTORY_RETENTION_DAYS);
+        info.put("usingDefault", days == HISTORY_RETENTION_DAYS);
+        return info;
+    }
+
+    /**
      * Wave107：解析重推历史保留天数——系统配置 replayBatchHistoryRetentionDays
      * （默认 30），非法值（<=0）或未配置组件时回落默认；上限 365 防误配。
      */

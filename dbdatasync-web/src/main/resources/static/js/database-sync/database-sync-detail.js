@@ -690,6 +690,19 @@
                 onConfirm: function () {
                 }
             });
+            // Wave108：并行取保留天数配置，头部提示联动展示（取不到不阻塞列表渲染）
+            var retentionText = '';
+            doPoster('/monitor/syncBatchRetentionDays', {}, function (ret) {
+                var info = (ret && ret.success && ret.data) || null;
+                if (info && info.retentionDays != null) {
+                    retentionText = '；超 ' + info.retentionDays + ' 天的历史在提交批量重推时自动清理'
+                        + (info.usingDefault ? '' : '（当前为自定义配置，默认 ' + (info.defaultDays || 30) + ' 天）');
+                    var bodyEl = document.getElementById('frHistoryTip');
+                    if (bodyEl) {
+                        bodyEl.textContent = bodyEl.textContent + retentionText;
+                    }
+                }
+            });
             doPoster('/monitor/syncBatchHistory', {pageNum: String(page), pageSize: '10'}, function (response) {
                 var body = document.getElementById('frHistoryBody');
                 if (!body) {
@@ -705,12 +718,13 @@
                 var total = paging.total || 0;
                 if (!rows.length) {
                     body.innerHTML = '<div class="text-center text-gray-400" style="padding:18px;">暂无历史批次'
-                        + '<p style="font-size:12px;">（完成批量重推后自动记录；清空系统日志会连带清除历史）</p></div>';
+                        + '<p style="font-size:12px;">（完成批量重推后自动记录' + retentionText
+                        + '；清空系统日志会连带清除历史）</p></div>';
                     return;
                 }
                 var totalPages = Math.max(1, Math.ceil(total / 10));
-                var html = '<div class="text-tertiary" style="font-size:12px;margin-bottom:6px;">'
-                    + '共 ' + total + ' 个批次（服务重启后仍可查询）</div>'
+                var html = '<div class="text-tertiary" id="frHistoryTip" style="font-size:12px;margin-bottom:6px;">'
+                    + '共 ' + total + ' 个批次（服务重启后仍可查询）' + retentionText + '</div>'
                     + '<table class="table"><thead><tr>'
                     + '<th style="width:180px;">批次 ID</th>'
                     + '<th style="width:70px;">总数</th><th style="width:70px;">成功</th><th style="width:70px;">失败</th>'

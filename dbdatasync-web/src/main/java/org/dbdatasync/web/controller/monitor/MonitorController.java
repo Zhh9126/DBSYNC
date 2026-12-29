@@ -311,6 +311,21 @@ public class MonitorController extends BaseController {
         }
     }
 
+    /**
+     * Wave108：重推历史保留天数信息（只读）——历史批次弹窗联动提示用：
+     * 返回当前生效保留天数 / 默认天数 / 是否使用默认值（未配置或非法回落）。
+     */
+    @PostMapping("/syncBatchRetentionDays")
+    @ResponseBody
+    public RestResult syncBatchRetentionDays() {
+        try {
+            return RestResult.restSuccess(replayBatchService.retentionInfo());
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     @PostMapping("/clearData")
     @ResponseBody
     public RestResult clearData(HttpServletRequest request) {
