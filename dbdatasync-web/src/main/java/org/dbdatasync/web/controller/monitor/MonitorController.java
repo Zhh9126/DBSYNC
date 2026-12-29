@@ -349,6 +349,8 @@ public class MonitorController extends BaseController {
             headers.setContentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"));
             headers.set(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
                     "attachment; filename=\"replay-history-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+            // Wave112：导出行数元信息（数据行数，不含表头）——便于自动化消费免解析 CSV
+            headers.set("X-Export-Rows", String.valueOf(countCsvDataRows(csv)));
             return ResponseEntity.ok().headers(headers).body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception e) {
             logger.error("重推历史 CSV 导出失败", e);
@@ -580,6 +582,18 @@ public class MonitorController extends BaseController {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+
+    /** Wave112：统计 CSV 数据行数（不含表头；与审计导出 X-Export 元信息模式一致） */
+    static int countCsvDataRows(String csv) {
+        if (csv == null || csv.isEmpty()) {
+            return 0;
+        }
+        // BOM 后按 CRLF 分行；末行不带回车时也计入
+        String body = csv.startsWith("\ufeff") ? csv.substring(1) : csv;
+        String[] lines = body.split("\r\n");
+        return Math.max(0, lines.length - 1);
     }
 
 }

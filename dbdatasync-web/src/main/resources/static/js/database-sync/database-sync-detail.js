@@ -706,7 +706,8 @@
 
         // Wave109：导出全部历史批次为 CSV（隐藏表单 POST 文件下载，与审计日志导出同模式）
         // Wave111：筛选联动——onlyFailed（只导含失败批次）
-        window.frExportHistory = function (onlyFailed) {
+        // Wave112：时间范围选择器（全部/最近 1 天/7 天/30 天——接口 startTime 参数联动）
+        window.frExportHistory = function (onlyFailed, rangeDays) {
             var f = document.createElement('form');
             f.method = 'post';
             f.style.display = 'none';
@@ -722,6 +723,14 @@
                 flag.name = 'onlyFailed';
                 flag.value = '1';
                 f.appendChild(flag);
+            }
+            var days = Number(rangeDays) || 0;
+            if (days > 0) {
+                var start = document.createElement('input');
+                start.type = 'hidden';
+                start.name = 'startTime';
+                start.value = String(Date.now() - days * 86400000);
+                f.appendChild(start);
             }
             document.body.appendChild(f);
             f.submit();
@@ -781,14 +790,21 @@
                     return;
                 }
                 var totalPages = Math.max(1, Math.ceil(total / 10));
-                var html = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">'
+                var html = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:6px;">'
                     + '<div class="text-tertiary" id="frHistoryTip" style="font-size:12px;">'
                     + '共 ' + total + ' 个批次（服务重启后仍可查询）' + retentionText + '</div>'
-                    + '<div style="display:flex;gap:6px;">'
-                    + '<button type="button" class="btn btn-default btn-sm" onclick="window.frExportHistory(false)"'
-                    + ' title="导出全部历史批次为 CSV 文件（含批次统计与失败摘要）"><i class="fa fa-download"></i> 导出全部</button>'
-                    + '<button type="button" class="btn btn-default btn-sm" onclick="window.frExportHistory(true)"'
-                    + ' title="只导出含失败行的批次（便于排查与归档失败记录）"><i class="fa fa-download"></i> 仅失败批次</button>'
+                    + '<div style="display:flex;gap:6px;align-items:center;">'
+                    + '<select id="frExportRange" class="form-control" style="width:auto;height:28px;padding:2px 6px;font-size:12px;"'
+                    + ' title="导出时间范围（按批次完成时间过滤）">'
+                    + '<option value="0">全部时间</option>'
+                    + '<option value="1">最近 1 天</option>'
+                    + '<option value="7">最近 7 天</option>'
+                    + '<option value="30">最近 30 天</option>'
+                    + '</select>'
+                    + '<button type="button" class="btn btn-default btn-sm" onclick="window.frExportHistory(false, document.getElementById(\'frExportRange\').value)"'
+                    + ' title="导出当前时间范围内的历史批次为 CSV 文件（含批次统计与失败摘要）"><i class="fa fa-download"></i> 导出全部</button>'
+                    + '<button type="button" class="btn btn-default btn-sm" onclick="window.frExportHistory(true, document.getElementById(\'frExportRange\').value)"'
+                    + ' title="只导出当前时间范围内含失败行的批次（便于排查与归档失败记录）"><i class="fa fa-download"></i> 仅失败批次</button>'
                     + '</div></div>'
                     + '<table class="table"><thead><tr>'
                     + '<th style="width:180px;">批次 ID</th>'
