@@ -873,3 +873,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 已知限制：Kingbase TEST 既有表均无主键（整库迁移命令构建依赖主键，数据源侧表设计限制）；新建连接器需等 10-60 秒健康刷新周期才显示正确状态。
 - biz 512 例回归全绿；测试资产已清理（含 Kingbase 测试表 DROP）。
 - 下一步（Wave99）：openGauss/GaussDB 增量（Timing 轮询）链路验证、Oracle-170 凭据修正后真机回归、DB2/GBase 连接器评估、批量重推进度反馈优化。
+
+
+## 80. Wave99 交付（2026-12-29 11:15，链路通道真机闭环）：openGauss 链路同步全量 + Timing 增量
+
+- 链路同步（mapping）通道 openGauss→H2 全量：tableGroups 表映射按两侧实际大小写（源 w99_og / 目标 W99_OG）；FullPuller 全量同步 10 行精确一致。
+- Timing 增量：incrementStrategy=timing + cron（*/10）+ timingEventFieldName=op（状态列，值命中 timingInsert 集合发 INSERT 事件——语义实证，非时间戳列）；插 5 行增量后轮询每 10 秒执行、5 行实时写入 H2（10→15）。
+- 产品行为记录：mapping add 表匹配/计数异步（start 前需等完成）；mapping/get 的表列表置空是设计（走 searchTables 分页）。
+- 无代码改动（纯真机验证轮）——openGauss 连接器两条数据通道（整库迁移 + 链路同步）均真机闭环。biz 512 例回归全绿；测试资产已清理。
+- 下一步（Wave100）：GaussDB 连接器同场景回归（同 PG 协议预期一致）、Oracle-170 凭据修正后真机回归、DB2/GBase 连接器评估、批量重推进度反馈优化。

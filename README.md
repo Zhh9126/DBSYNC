@@ -1562,3 +1562,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **环境修正**：170:5432 实为 MySQL 8.0.42（此前误记为 PG）；PG-170 凭据错误；Kingbase-170（54321）可用。
 - **修复**：PG 驱动 `getColumns(catalog=库名,...)` 在 Kingbase/openGauss 系返回 0 列——openGauss/GaussDB 覆写 `getCatalog` 返回 null（JDBC 直测实证）。
 - **openGauss→H2 端到端**（连 Kingbase 54321）：4 分片并发（151ms）→ **50 行、SUM=3837.50 精确一致、中文无损**。已知限制：Kingbase TEST 既有表无主键（数据源侧设计）。biz 512 例回归全绿。
+
+
+---
+
+## 115. Wave99：openGauss 链路同步全量 + Timing 增量真机闭环（2026-12-29）
+
+- **链路（mapping）通道全量**：FullPuller 10 行初始数据 → H2 精确一致（tableGroups 按两侧实际大小写）。
+- **Timing 增量**：eventFieldName=**状态列**（值命中 timingInsert 集合才发事件）+ cron 10s → 插 5 行增量实时写入 H2（10→15）。
+- 无代码改动（纯真机验证）——openGauss 连接器两条数据通道（整库迁移 + 链路同步）均真机闭环。biz 512 例回归全绿。
