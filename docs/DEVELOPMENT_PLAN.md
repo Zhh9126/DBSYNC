@@ -920,3 +920,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机端到端验证**（GaussDB→MySQL，PG 协议→MySQL 协议）：Kingbase w103_ddl（8 行：BIGINT PK/VARCHAR(40) NN/NUMERIC(10,2)/BOOLEAN DEFAULT false/TIMESTAMP/VARCHAR(16) DEFAULT 'INSERT'）→ MySQL w103db 空库 + enableCopySchema=1 → **平台自动建表**（`id bigint NOT NULL, name varchar(40) NOT NULL, amt decimal(10,2), flag tinyint(1) DEFAULT '0', ts timestamp NULL, op varchar(16) DEFAULT 'INSERT', PRIMARY KEY (id)`——列类型/长度/精度/NOT NULL/PK/DEFAULT 全保真，MySQL 方言 BOOLEAN→tinyint(1) 转换正常）→ 5 分片并发迁移 **8 行、SUM=441.00 精确一致、中文无损**。
 - 测试：`Wave103PgSourceDDLTest` 6 例（类型归一 15 断言/简单 DEFAULT 判定含 cast 后缀与序列跳过/extract 字面量提取/列定义串组装/边界（空列表/无精度 DECIMAL/'no' 大小写）/空参守卫）；PG 模块全量 **18 例全绿**；biz 全量回归 **521 例全绿**；测试资产已清理（任务/连接器/MySQL w103db/Kingbase w103_ddl）。
 - 下一步（Wave104）：GaussDB 链路同步（mapping）通道全量验证、Kingbase/openGauss 连接器同场景自动建表回归（预期一致）、批量重推历史保留期治理、Doris/ClickHouse getSourceTableDDL 覆盖度盘点。
+
+
+## 85. Wave104 交付（2026-12-29 13:40，PG 系矩阵闭环）：Kingbase/openGauss 自动建表回归 + GaussDB 链路同步全量
+
+- **Kingbase + openGauss 自动建表同场景回归**（Wave103 `getSourceTableDDL` 继承生效验证，均连 Kingbase 54321、目标 MySQL-170 空库 + enableCopySchema）：两任务并行——Kingbase（type=Kingbase，复用既有连接器）→ `w104_kb_t`、openGauss（type=openGauss，新建连接器）→ `w104_og_t`；源表 `w104_ddl`（6 行：BIGINT PK/VARCHAR(50) NN/NUMERIC(10,2)/BOOLEAN DEFAULT false/VARCHAR(16) DEFAULT 'INSERT'）。**两表 DDL 完全一致且全保真**（`id bigint NOT NULL, name varchar(50) NOT NULL, amt decimal(10,2), flag tinyint(1) DEFAULT '0', op varchar(16) DEFAULT 'INSERT', PRIMARY KEY (id)`）；数据 **6 行、SUM=162.75 精确一致、flagSum=3、中文无损**。至此 **PG 系三连接器（Kingbase/openGauss/GaussDB）结构迁移自动建表真机全闭环**（PostgreSQL 无真机实例，代码同路径继承）。
+- **GaussDB 链路同步（mapping）通道全量验证**（连 MySQL-170，PG 协议→MySQL 协议异构链路）：mapping/add（tableGroups=`w104_ddl|w104_map_t` 按两侧实际大小写）→ mapping/start（表匹配/计数异步完成后一次启动成功，日志「完成统计: 1张表, 总数:6」）→ FullPuller 全量同步（`w104_ddl >> w104_map_t` 完成）→ MySQL 目标 **6 行、SUM=162.75 精确一致、中文无损**。补齐 GaussDB 两条通道（Wave103 整库迁移 + 本轮链路同步）。
+- 无代码改动（纯真机验证轮）；biz 全量回归 **521 例全绿**；测试资产已清理（mapping/两迁移任务/两连接器/MySQL w104db/Kingbase w104_ddl/临时文件）。
+- 下一步（Wave105）：批量重推历史保留期治理（与日志定期清理联动）、Doris/ClickHouse/Oracle 等 getSourceTableDDL 覆盖度盘点与补齐、Oracle-170 凭据修正后真机回归、链路同步 Timing 增量跨连接器矩阵（Kingbase/openGauss）。

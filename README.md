@@ -1610,3 +1610,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **类型归一**：SQL 标准名 → 跨库通用名（VARCHAR/DECIMAL/TIMESTAMP/INT…，目标方言可识别）；**DEFAULT 保真**：`'x'`/`'x'::type` 字面量提取（cast 后缀剥离），序列/函数表达式跳过。
 - **真机端到端**（GaussDB→MySQL）：空目标库 + enableCopySchema → 平台自动建表（类型/长度/精度/NOT NULL/PK/DEFAULT 全保真，BOOLEAN→tinyint(1)）→ 5 分片 8 行 SUM=441.00 精确一致、中文无损。
 - 测试：`Wave103PgSourceDDLTest` 6 例；PG 模块 **18 例全绿**；biz 回归 **521 例全绿**。
+
+
+---
+
+## 120. Wave104：PG 系连接器能力矩阵真机闭环（2026-12-29）
+
+- **Kingbase/openGauss 自动建表回归**（Wave103 实现继承生效）：→ MySQL 空库 + 结构迁移，两表 DDL 全保真（类型/NN/PK/DEFAULT）、6 行 SUM=162.75 精确一致——**PG 系三连接器（Kingbase/openGauss/GaussDB）自动建表全闭环**。
+- **GaussDB 链路同步（mapping）通道全量**：tableGroups 按两侧实际大小写 → FullPuller → MySQL **6 行 SUM=162.75 精确一致、中文无损**（GaussDB 整库迁移 + 链路同步两通道均闭环）。
+- 无代码改动（纯真机验证）；biz 全量回归 **521 例全绿**；测试资产已清理。
