@@ -1480,3 +1480,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - biz 全量回归 **594 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 17 次）。
 - 纯前端轮（Java 零改动——API Wave155 已交付）。
 - 下一步（Wave161）：LLM 实测（需外部服务凭据）；巡检即收尾持续运转；可选：特征列对比批量列清单从结构对比结果一键导入。
+
+
+## 142. Wave161 交付（2026-12-30 21:10）：特征列清单从结构对比结果一键导入（弹窗内联动闭环）
+
+- **交付**：结构对比弹窗内联动闭环——「导入列清单」按钮（sdImportColumns）：
+  - **结果缓存**：runSchemaDiff 成功回调保存 `window.__sdLastDiff`（单表对象/批量数组两分支）；
+  - **共有列提取**：sameColumns（一致列）+ typeMismatch/pkMismatch/sizeMismatch 的 name（结构有差异但两侧共有）——仅单侧有列（onlyInSource/onlyInTarget）排除；
+  - **填入 sdColumns**：逗号分隔 + bootGrowl 提示（N 个共有列，含 M 个一致列）；批量结果取第一个无 error 表（info 提示按第 N 张表导入）；
+  - 未执行对比时 warning 提示先行对比；无可导入列 warning 提示核对表名/连接器。
+- **联动闭环**：结构对比 → 导入列清单 → 特征列对比（三步一条链——数据校验工具链弹窗内完整闭环）。
+- **验证**：新函数/引用 5 处落位；静态资源同步 target/classes；js 基线平衡检查通过（PASS=60）；biz 回归 **594 例全绿**；巡检 all_check --log 全绿收尾（累计 18 次）。
+- 纯前端轮（Java 零改动）。
+- 下一步（Wave162）：LLM 实测（需外部服务凭据）；巡检即收尾持续运转。

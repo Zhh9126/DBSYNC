@@ -636,6 +636,8 @@
                 + ' title="导出联合检查结果为 CSV 文件（逐表双维度摘要——结构/行数判定 + 差异明细计数）"><i class="fa fa-download"></i> 导出联合 CSV</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runColumnProfile()"'
                 + ' title="特征列对比：按列聚合特征核对源/目标（COUNT(*)/COUNT(col)/COUNT(DISTINCT col)/MIN/MAX 五特征——大数据量快速核对无需逐行比；数值语义判等防跨库型格式误报）"><i class="fa fa-bar-chart"></i> 特征列对比</button>'
+                + ' <button type="button" class="btn btn-default btn-sm" onclick="window.sdImportColumns()"'
+                + ' title="从最近一次结构对比结果导入两侧共有列清单（一致列 + 类型/主键/长度不一致列——仅单侧有的列排除），填入特征列清单输入框"><i class="fa fa-list-ol"></i> 导入列清单</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportColumnProfileCsv()"'
                 + ' title="导出特征列对比结果为 CSV 文件（每列一行五特征摘要 + 不一致项中文名）"><i class="fa fa-download"></i> 导出特征列 CSV</button>'
                 + '</div>'
@@ -1196,6 +1198,46 @@
             return html;
         }
 
+        /** Wave161：从最近一次结构对比结果导入两侧共有列清单（免手敲列名） */
+        window.sdImportColumns = function () {
+            var cached = window.__sdLastDiff;
+            if (!cached || (Array.isArray(cached) && !cached.length)) {
+                bootGrowl('请先执行结构对比（或联合检查），再导入列清单', 'warning');
+                return;
+            }
+            var data = cached;
+            if (Array.isArray(cached)) {
+                // 批量结果：取第一个无 error 的表（提示用户批量场景列清单按单表导入）
+                for (var i = 0; i < cached.length; i++) {
+                    if (cached[i] && !cached[i].error && (cached[i].sourceCount != null || cached[i].targetCount != null)) {
+                        data = cached[i];
+                        if (i > 0) {
+                            bootGrowl('批量结果按第 ' + (i + 1) + ' 张表导入列清单（' + (cached[i].sourceTable || '-') + '）', 'info');
+                        }
+                        break;
+                    }
+                }
+            }
+            if (!data || Array.isArray(data)) {
+                bootGrowl('对比结果中无可导入的表数据', 'warning');
+                return;
+            }
+            var names = [];
+            (data.sameColumns || []).forEach(function (n) { names.push(String(n)); });
+            ['typeMismatch', 'pkMismatch', 'sizeMismatch'].forEach(function (g) {
+                (data[g] || []).forEach(function (it) { names.push(String(it && it.name)); });
+            });
+            if (!names.length) {
+                bootGrowl('对比结果中没有两侧共有列（仅单侧有列——请核对表名或连接器）', 'warning');
+                return;
+            }
+            var input = document.getElementById('sdColumns');
+            if (input) {
+                input.value = names.join(', ');
+            }
+            bootGrowl('已导入 ' + names.length + ' 个共有列（含 ' + (data.sameCount != null ? data.sameCount : '-') + ' 个一致列）', 'success');
+        };
+
         /** Wave160：导出特征列对比结果为 CSV（隐藏表单 POST 文件下载，带当前弹窗参数） */
         window.exportColumnProfileCsv = function () {
             var srcApi = $('#sdSrcConn').data('dbSelect');
@@ -1374,6 +1416,7 @@
                         }
                         return;
                     }
+                    window.__sdLastDiff = response.data || [];
                     if (result) {
                         result.innerHTML = renderSchemaDiffBatchResult(response.data || []);
                     }
@@ -1397,6 +1440,7 @@
                     }
                     return;
                 }
+                window.__sdLastDiff = response.data || {};
                 if (result) {
                     result.innerHTML = renderSchemaDiffResult(response.data || {});
                 }
