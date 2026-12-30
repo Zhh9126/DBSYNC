@@ -83,6 +83,9 @@ public class MappingChecker extends AbstractChecker {
         // 修改基本配置
         this.modifyConfigModel(mapping, params);
 
+        // Wave157：同步方式与增量配置（修复 /mapping/add 不落 Timing 参数缺陷——未传保持默认兼容旧调用）
+        this.applyModelAndIncrement(mapping, params, false);
+
         // 修改连接配置
         updateConnector(params, mapping);
 
@@ -103,24 +106,8 @@ public class MappingChecker extends AbstractChecker {
         // 修改基本配置
         this.modifyConfigModel(mapping, params);
 
-        // 同步方式(仅支持全量或增量同步方式)
-        String model = params.get("model");
-        mapping.setModel(ModelEnum.getModelEnum(model).getCode());
-
-        // 全量配置
-        mapping.setReadNum(NumberUtil.toInt(params.get("readNum"), mapping.getReadNum()));
-        mapping.setBatchNum(NumberUtil.toInt(params.get("batchNum"), mapping.getBatchNum()));
-        mapping.setThreadNum(NumberUtil.toInt(params.get("threadNum"), mapping.getThreadNum()));
-        mapping.setForceUpdate(StringUtil.isNotBlank(params.get("forceUpdate")));
-        applyChannelSize(mapping, params);
-
-        // 增量配置(日志/定时)
-        String incrementStrategy = params.get("incrementStrategy");
-        Assert.hasText(incrementStrategy, "MappingChecker check params incrementStrategy is empty");
-        String type = StringUtil.toLowerCaseFirstOne(incrementStrategy).concat("ConfigChecker");
-        MappingConfigChecker checker = map.get(type);
-        Assert.notNull(checker, "Checker can not be null.");
-        checker.modify(mapping, params);
+        // Wave157：同步方式与增量配置（add/edit 共用落库路径——强断言保持原语义）
+        this.applyModelAndIncrement(mapping, params, true);
 
         // 自定义监听事件配置
         updateListenerConfig(mapping.getListener(), params);
@@ -134,6 +121,45 @@ public class MappingChecker extends AbstractChecker {
         batchMergeConfig(mapping, params);
 
         return mapping;
+    }
+
+    /**
+     * Wave157：同步方式与增量配置落库（add/edit 共用）。
+     *
+     * <p>修复缺陷：/mapping/add 从不消费 model/incrementStrategy/Timing 参数——持久化恒为默认值
+     * （model=full、listenerType=log、eventFieldName 空），Timing 链路任务必须 edit 后才可用
+     * （Wave156 定位：add 只走 modifyConfigModel 基本字段，model 与增量段是 edit 专属逻辑）。
+     * add 路径未传增量参数时保持默认（兼容旧调用）；edit 路径强断言（原语义不变）。</p>
+     *
+     * @param mapping 驱动
+     * @param params  请求参数
+     * @param strict  true=edit 路径（model 与 incrementStrategy 强断言）；false=add 路径（未传保持默认）
+     */
+    private void applyModelAndIncrement(Mapping mapping, Map<String, String> params, boolean strict) {
+        // 同步方式(仅支持全量或增量同步方式)
+        String model = params.get("model");
+        if (strict || StringUtil.isNotBlank(model)) {
+            mapping.setModel(ModelEnum.getModelEnum(model).getCode());
+        }
+
+        // 全量配置
+        mapping.setReadNum(NumberUtil.toInt(params.get("readNum"), mapping.getReadNum()));
+        mapping.setBatchNum(NumberUtil.toInt(params.get("batchNum"), mapping.getBatchNum()));
+        mapping.setThreadNum(NumberUtil.toInt(params.get("threadNum"), mapping.getThreadNum()));
+        mapping.setForceUpdate(StringUtil.isNotBlank(params.get("forceUpdate")));
+        applyChannelSize(mapping, params);
+
+        // 增量配置(日志/定时)
+        String incrementStrategy = params.get("incrementStrategy");
+        if (strict) {
+            Assert.hasText(incrementStrategy, "MappingChecker check params incrementStrategy is empty");
+        }
+        if (StringUtil.isNotBlank(incrementStrategy)) {
+            String type = StringUtil.toLowerCaseFirstOne(incrementStrategy).concat("ConfigChecker");
+            MappingConfigChecker checker = map.get(type);
+            Assert.notNull(checker, "Checker can not be null.");
+            checker.modify(mapping, params);
+        }
     }
 
     /**

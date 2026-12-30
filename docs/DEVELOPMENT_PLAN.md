@@ -1424,3 +1424,17 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
   - 过程证据：add 后 start 走 FullPuller 纯全量通道（full-worker 线程名实证）；DB 直改 JSON+重启后 full-increment-worker 通道出现但报「ConnectorInstance can not null」（连接实例注册缺失——edit 的 updateConnector 会注册、add 后直改 DB 不会）；**edit 全参后 start 引擎全链路跑通**。
 - biz 全量回归 **594 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（170 恢复 ext=OK）。
 - 下一步（Wave157）：**修复 /mapping/add 参数落库缺陷**（add 对齐 edit 的 checker 路径——model/incrementStrategy/timing 参数持久化）；Oracle 实例恢复后真机回归；LLM 实测；columnProfile 前端弹窗接入。
+
+
+## 138. Wave157 交付（2026-12-30 19:15）：修复 /mapping/add 参数落库缺陷（add 直达 Timing 增量闭环）
+
+- **缺陷修复**（Wave156 定位的根因实证修复）：`/mapping/add` 只走 `AbstractChecker.modifyConfigModel`（仅 name/id/time）——**model/incrementStrategy/Timing 参数从未被消费**，持久化恒为默认（model=full、listenerType=log、eventFieldName 空、cron=*/30），Timing 任务必须 edit 后才可用。
+- **修复实现**：MappingChecker 抽公共方法 `applyModelAndIncrement(mapping, params, strict)`——同步方式/全量配置/增量配置（TimingConfigChecker.modify）三段共用；**edit 路径 strict=true**（强断言原语义不变）、**add 路径 strict=false**（未传参数保持默认兼容旧调用，传了即落库）。
+- **修复后端到端真机闭环**（Kingbase→MySQL，一步直达）：
+  - add 全参 → **DB JSON 一次性落库正确**：model=fullIncrement、listenerType=timing、cron=*/5、eventFieldName=status、insert=I、update=U（对照修复前 full/log/空//30）；
+  - **add 后直接 start（无需 edit）**：驱动启动成功，全量 20 行 SUM=2100 精确；
+  - DatabaseQuartzListener 引擎直接跑通（每 5 秒「执行定时任务」扫描）；
+  - 注入增量（5 行 UPDATE 'U' + 2 行 INSERT 'I'）→ **目标 22 行 SUM=6900 精确、id=1/5 val=110/150 status=U、id=21/22 status=I**——状态列触发语义与 Wave156 复验一致；
+  - 场景清理干净（mapping/连接器/两侧库表全删）。
+- biz 全量回归 **594 例全绿**（无回归）；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
+- 下一步（Wave158）：Oracle 实例恢复后真机回归；LLM 实测；columnProfile 前端弹窗接入（database-sync-detail 结构对比弹窗扩展）；巡检即收尾持续运转。

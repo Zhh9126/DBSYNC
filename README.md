@@ -2057,3 +2057,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **真实缺陷定位**：POST /mapping/add 的 Timing 参数（model/incrementStrategy/timingEventFieldName/cron）**不落库**（params 日志完整但 JSON 存默认 full/log/空//30）；/mapping/edit 同参数**全部正确落库**——add/edit checker 路径差异（Wave157 修复项）。
 - Oracle 实例 ORA-01033（环境问题非凭据）；biz 回归 594 例全绿；场景清理干净。
 
+## 173. Wave157：修复 /mapping/add 参数落库缺陷（add 直达 Timing 闭环）（2026-12-30）
+
+- **根因**：add 只走 `modifyConfigModel`（仅 name/id/time）——model/incrementStrategy/Timing 参数从未消费，持久化恒为默认（full/log/空//30）。
+- **修复**：抽公共方法 `applyModelAndIncrement(mapping, params, strict)`——add（false=未传保持默认兼容旧调用）与 edit（true=强断言原语义）共用落库路径。
+- **修复后一步直达**：add 全参 → DB JSON 一次性落库正确 → **直接 start** → 全量 20 行 → 增量注入 → **22 行 SUM=6900 精确、U/I 语义正确**（无需 edit）。
+- biz 回归 594 例全绿（无回归）；场景清理干净。
+
