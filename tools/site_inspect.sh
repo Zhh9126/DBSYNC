@@ -55,6 +55,11 @@ check_page_content "/mapping/list" "驱动列表"
 check_page_content "/validate-sync/list" "对比任务列表"
 check_page_content "/audit-log/list" "操作审计"
 check_page_content "/manual" "文档基线"
+# Wave149 扩展：4 个功能域核心页（数据追踪/单点登录/AI 配置/数据归档）
+check_page_content "/data-tracking/index" "数据追踪"
+check_page_content "/sso-config/index" "单点登录"
+check_page_content "/llm-config/index" "AI 配置"
+check_page_content "/data-archive/index" "数据归档"
 echo "  内容断言: $KEYCHECKS 个核心页关键字（失败 $KEYFAIL）"
 
 # 2) 全部 js 语法平衡（基线快照对比模式——简化检查器不识别正则字面量/模板字符串，
