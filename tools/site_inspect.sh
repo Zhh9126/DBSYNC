@@ -76,6 +76,29 @@ HPING=$(echo "$HJSON" | python3 -c "import sys,json; print(((json.load(sys.stdin
 [ "$HPING" = "UP" ] && ok || bad "ping 组件非 UP"
 echo "  运行时健康: status=$HSTATUS diskSpace=$HDISK(p free=$((HFREE/1024/1024))MB) ping=$HPING"
 
+# 1.8) JVM 指标（Wave167——actuator /actuator/metrics 定量断言：
+#      heap 使用率与系统 CPU——运行时健康从「状态」升级「指标」，防 OOM/饱和前兆）
+metric_value() {
+  curl -s -b "$CK" --max-time 5 "$BASE_URL/actuator/metrics/$1" 2>/dev/null \
+    | python3 -c "import sys,json; m=json.load(sys.stdin).get('measurements') or []; print(m[0].get('value') if m else '')" 2>/dev/null
+}
+JVMHUSED=$(metric_value "jvm.memory.used?tag=area:heap")
+JVMHMAX=$(metric_value "jvm.memory.max?tag=area:heap")
+JVMCPU=$(metric_value "system.cpu.usage")
+if [ -n "$JVMHUSED" ] && [ -n "$JVMHMAX" ] && [ -n "$JVMCPU" ]; then
+  JVMHPCT=$(python3 -c "print(int(round(100.0 * $JVMHUSED / $JVMHMAX)) if $JVMHMAX > 0 else 0)" 2>/dev/null)
+  JVMCPUPCT=$(python3 -c "print(int(round(100.0 * $JVMCPU)) if $JVMCPU >= 0 else -1)" 2>/dev/null)
+  [ "${JVMHPCT:-0}" -lt 95 ] && ok || bad "JVM 堆使用率 ${JVMHPCT}% 越过 95%（OOM 前兆）"
+  [ "${JVMCPUPCT:-0}" -lt 95 ] && ok || bad "系统 CPU 使用率 ${JVMCPUPCT}% 越过 95%（饱和）"
+  [ -n "$JVMHPCT" ] && ok || bad "JVM 指标解析异常"
+  JVMHUMB=$(python3 -c "print(int($JVMHUSED/1024/1024))" 2>/dev/null)
+  JVMHMAMB=$(python3 -c "print(int($JVMHMAX/1024/1024))" 2>/dev/null)
+  echo "  JVM 指标: heap=${JVMHUMB}MB/${JVMHMAMB}MB（${JVMHPCT}%） cpu=${JVMCPUPCT}%"
+else
+  bad "JVM 指标端点不可达（/actuator/metrics）"
+  echo "  JVM 指标: 采集失败"
+fi
+
 # 2) 全部 js 语法平衡（基线快照对比模式——简化检查器不识别正则字面量/模板字符串，
 #    历史文件普遍存在固有差值；巡检语义为「检出增量语法风险」：与基线快照 diff，
 #    任何差值漂移（新改动引入）都会被检出。--init-baseline 重建快照。）

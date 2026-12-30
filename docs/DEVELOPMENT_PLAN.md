@@ -1554,3 +1554,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 日志轻清理（run-wave32/logs 20M→截断）；biz 全量回归 **600 例全绿**；巡检 all_check --log 全绿收尾（累计 23 次，ext 五端口全 OK）。
 - 纯运维诊断轮（无业务代码改动、零构建）。
 - 下一步（Wave167）：巡检即收尾持续运转；LLM/LDAP 真实服务接入后生产实测（mock 与代码均已备好）。
+
+
+## 148. Wave167 交付（2026-12-31 00:25）：巡检 JVM 指标段（运行时健康从「状态」升级「指标」）
+
+- **交付**：site_inspect 新增 1.8 段——**/actuator/metrics 定量断言**（heap 使用率 < 95% 防 OOM 前兆、系统 CPU < 95% 防饱和、解析成功性）：
+  - 指标源：jvm.memory.used/max?tag=area:heap（实证 heap 152MB/1170MB）+ system.cpu.usage；
+  - 信息行「JVM 指标: heap=NNNMB/MMM（xx%） cpu=xx%」进巡检输出（趋势可见）；
+  - 指标采集失败（metrics 不可达）降级为 FAIL 断言。
+- **过程修复**：heap 值为浮点字符串（"159757568.0"）——bash `$(( ))` 算术失败致信息行丢失（断言因走 python 不受影响）——改 python 换算 MB。
+- 全量断言 60 → **63**（--quick 62）；终跑 **ALL_CHECK_PASS 全绿**（JVM heap 103MB/1172MB 9%、cpu 59%）；biz 回归 **600 例全绿**；门禁 48/48 通过；巡检历史累计 25 次。
+- 纯脚本轮（无业务代码改动、零构建）。
+- **巡检体系运行时层终态**：状态（health UP/diskSpace/ping）+ 指标（heap/cpu 定量）双层防护。
+- 下一步（Wave168）：巡检即收尾持续运转；LLM/LDAP 真实服务接入后生产实测。

@@ -2119,3 +2119,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **LDAP 对标核验**：SsoLdapService 已覆盖 authenticate/bind/test——差距清单该项实际已完成（389 不可达同 LLM 常态）。
 - biz 回归 600 例全绿；巡检 ALL_CHECK_PASS（累计 23 次）。纯运维诊断轮。
 
+## 183. Wave167：巡检 JVM 指标段（状态→指标双层防护）（2026-12-30）
+
+- site_inspect 1.8 段：**/actuator/metrics 定量断言**——heap 使用率 <95%（防 OOM 前兆）+ cpu <95%（防饱和）+ 信息行进巡检输出。
+- 全量断言 60 → **63**；终跑全绿（heap 9%、cpu 59%）；biz 回归 600 例全绿。纯脚本轮。
+- 运行时层终态：**状态 + 指标双层防护**。
+
