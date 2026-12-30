@@ -135,9 +135,41 @@ else
 fi
 echo "$VERDICT"
 # Wave141：巡检历史落盘（--log 时追加时间戳判定行——基线固化，供趋势回看）
+# Wave178：历史行追加 JVM 摘要（heap/cpu——长期趋势回看，内存缓慢泄漏检测）
 if [ -n "$LOGFLAG" ]; then
   mkdir -p "$LOGDIR"
-  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}% ext=kb:$EXTKB,my:$EXTMY,rd:$EXTRD,ora170:$EXTO170,ora171:$EXTO171" >> "$HISTORY"
+  JVMHP=0; JVMCP=0
+  JVMH_TMP=$(curl -s -b /dev/null --max-time 3 -o /dev/null -w "" 2>/dev/null; curl -s -c /tmp/.allck.$$ -o /dev/null -d "username=admin&password=admin" http://127.0.0.1:18686/login 2>/dev/null && \
+    { curl -s -b /tmp/.allck.$$ --max-time 3 "http://127.0.0.1:18686/actuator/metrics/jvm.memory.used?tag=area:heap" 2>/dev/null; echo; curl -s -b /tmp/.allck.$$ --max-time 3 "http://127.0.0.1:18686/actuator/metrics/jvm.memory.max?tag=area:heap" 2>/dev/null; echo; curl -s -b /tmp/.allck.$$ --max-time 3 "http://127.0.0.1:18686/actuator/metrics/system.cpu.usage" 2>/dev/null; } 2>/dev/null)
+  rm -f /tmp/.allck.$$
+  JVMHP=$(echo "$JVMH_TMP" | python3 -c "
+import sys
+vals = []
+for line in sys.stdin:
+    line = line.strip()
+    if line.startswith('{'):
+        import json
+        try:
+            m = json.loads(line).get('measurements') or []
+            vals.append(m[0].get('value') or 0 if m else 0)
+        except Exception:
+            vals.append(0)
+if len(vals) >= 3 and vals[1] > 0:
+    print(int(round(100.0 * vals[0] / vals[1])))
+else:
+    print(0)" 2>/dev/null)
+  JVMCP=$(echo "$JVMH_TMP" | python3 -c "
+import sys, json
+last = ''
+for line in sys.stdin:
+    if line.strip().startswith('{'):
+        last = line
+try:
+    m = json.loads(last).get('measurements') or []
+    print(int(round(100.0 * (m[0].get('value') or 0))) if m else 0)
+except Exception:
+    print(0)" 2>/dev/null)
+  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}% ext=kb:$EXTKB,my:$EXTMY,rd:$EXTRD,ora170:$EXTO170,ora171:$EXTO171 jvm=heap:${JVMHP:-0}%,cpu:${JVMCP:-0}%" >> "$HISTORY"
   echo "  [LOG] 已记录 $HISTORY"
 fi
 # Wave143：巡检后自动输出趋势摘要（连续失败与磁盘水位趋势——check_history_trend 简版）
@@ -153,6 +185,6 @@ $(tac "$HISTORY" 2>/dev/null || tail -r "$HISTORY")
 EOF
   D2=$(grep -o 'disk=[0-9]*%' "$HISTORY" | tail -2 | grep -o '[0-9]*')
   DP=$(echo "$D2" | head -1); DC=$(echo "$D2" | tail -1)
-  echo "  趋势: 累计 $(grep -c . "$HISTORY") 次 / 连续失败 $STREAK / 磁盘 ${DP:-?}% -> ${DC:-?}% / 外部源 $(tail -1 "$HISTORY" | grep -o 'ext=[^ ]*')"
+  echo "  趋势: 累计 $(grep -c . "$HISTORY") 次 / 连续失败 $STREAK / 磁盘 ${DP:-?}% -> ${DC:-?}% / 外部源 $(tail -1 "$HISTORY" | grep -o 'ext=[^ ]*') / $(tail -1 "$HISTORY" | grep -o 'jvm=[^ ]*' || echo jvm=N/A)"
 fi
 exit $TOTAL_FAIL
