@@ -2088,3 +2088,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **三步一条链**：结构对比 → 导入列清单 → 特征列对比（数据校验工具链弹窗内闭环）。
 - js 基线平衡通过（PASS=60）；biz 回归 594 例全绿（纯前端轮）。
 
+## 178. Wave162：LLM 网关轻量可达性探测 ping（诊断分层）（2026-12-30）
+
+- **POST /llm-config/ping**（只读）：HTTP 层探测**不消耗 token**——与 test（真实 chat）互补诊断：可达+chat 失败→凭据问题；不可达→网络/服务问题。
+- 任何 HTTP 状态码判在线；探测不带 Authorization；3 秒超时；advice 四态文案。
+- **Wave162LlmPingTest 6 例**——biz 全量 **600 例**；真机不可达分支实证（ConnectException + 建议文案正确）。
+

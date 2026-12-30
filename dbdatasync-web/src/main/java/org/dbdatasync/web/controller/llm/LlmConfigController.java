@@ -47,6 +47,9 @@ public class LlmConfigController extends BaseController {
     @Resource
     private LlmGatewayService llmGatewayService;
 
+    @Resource
+    private org.dbdatasync.biz.llm.LlmPingService llmPingService;
+
     @GetMapping({ "", "/index" })
     public String index(ModelMap model) {
         return "llmconfig/index";
@@ -61,6 +64,16 @@ public class LlmConfigController extends BaseController {
     public RestResult save(HttpServletRequest request) {
         Map<String, String> params = getParams(request);
         return run(() -> llmConfigService.save(params, canOperate()));
+    }
+
+    /**
+     * Wave162：LLM 网关轻量可达性探测（HTTP 层 ping——不消耗 token 的诊断分层，只读白名单）。
+     * 返回 {apiUrl, reachable, latencyMillis, httpStatus, enabled, hasApiKey, advice}：
+     * 可达 + chat 失败 → 凭据/模型问题；不可达 → 网络或服务问题。
+     */
+    @PostMapping("/ping") @ResponseBody
+    public RestResult ping() {
+        return run(() -> llmPingService.ping());
     }
 
     /** 连接测试：按当前生效配置发起一次真实 chat 调用，返回 {ok, latencyMillis, error}。 */

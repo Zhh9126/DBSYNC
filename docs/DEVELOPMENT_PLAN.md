@@ -1493,3 +1493,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **验证**：新函数/引用 5 处落位；静态资源同步 target/classes；js 基线平衡检查通过（PASS=60）；biz 回归 **594 例全绿**；巡检 all_check --log 全绿收尾（累计 18 次）。
 - 纯前端轮（Java 零改动）。
 - 下一步（Wave162）：LLM 实测（需外部服务凭据）；巡检即收尾持续运转。
+
+
+## 143. Wave162 交付（2026-12-30 21:40）：LLM 网关轻量可达性探测（ping——不消耗 token 的诊断分层）
+
+- **交付**：**POST /llm-config/ping**（只读白名单）——与 `/llm-config/test`（真实 chat 调用，消耗 token）互补的**HTTP 层诊断分层**：
+  - 返回 {apiUrl, reachable, latencyMillis, httpStatus, enabled, hasApiKey, advice}；
+  - **诊断语义**：ping 可达 + chat 失败 → 凭据/模型名/权限问题；ping 不可达 → 网络不通或服务未启动（先修基础设施再查凭据）；
+  - 任何 HTTP 状态码（含 4xx/5xx）判服务在线（网关对 GET 常返 405/404——进程存活）；探测不带 Authorization（凭据无关纯网络层）；3 秒超时。
+- **实现**：纯新增类 biz/llm/LlmPingService（复用 LlmConfigService.merged 配置视图；静态纯函数 normalizePingUrl/buildPingAdvice 可单测）；LlmConfigController 薄委托。
+- **测试**：**Wave162LlmPingTest 6 例**全绿——URL 规范化（null/空/尾斜杠/多重尾斜杠）+ 诊断建议四态（不可达/在线无凭据/在线停用/在线就绪 + null 状态安全）——biz 全量回归 **600 例全绿**（594 + 6）。
+- **真机验证**：当前配置（127.0.0.1:18996 无监听）→ **不可达分支正确**（reachable=false、ConnectException、advice「先确认网关地址与端口再排查凭据」）；HTTP 层语义对照（平台自身 login 200 可达）。
+- 门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 19 次）。
+- 下一步（Wave163）：LLM 真实凭据接入后实测（chat/test 全链路）；前端 llm-config 页加「探测」按钮；巡检即收尾持续运转。
