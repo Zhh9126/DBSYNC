@@ -1,5 +1,5 @@
 #!/bin/bash
-# 一键三重巡检（Wave135 合流——站点巡检 + 五环链路回归 + 文档门禁）
+# 一键三重巡检（Wave135 合流；Wave136 服务自愈增强——服务不可达时按标准命令自动拉起）
 # 用法：bash tools/all_check.sh [--quick 站点巡检跳过 js / --keep 五环保留资产]
 # 判定：三段全过输出 ALL_CHECK_PASS，任一失败输出 ALL_CHECK_FAILURE（退出码=累计失败数）
 set -u
@@ -14,6 +14,33 @@ for a in "$@"; do
 done
 TOTAL_FAIL=0
 
+echo "######## 0/3 服务健康（自愈） ########"
+code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://127.0.0.1:18686/login.html)
+if [ "$code" != "200" ]; then
+  echo "  服务不可达（$code）——按标准命令自动拉起"
+  pkill -f "[s]pring-boot:run" 2>/dev/null; sleep 2; pkill -9 -f "[d]bdatasync-web/target" 2>/dev/null; sleep 2
+  setsid nohup mvn -B -s /tmp/mvn-settings.xml -f dbdatasync-web/pom.xml spring-boot:run -DskipTests -Dskip.spotless=true -Dspring-boot.run.workingDirectory=/datasync/run-wave32 -Dspring-boot.run.arguments=--spring.config.location=file:/datasync/run-wave32/conf/application.properties > /tmp/dbsync-boot.log 2>&1 < /dev/null &
+  # 等待就绪（最多 90 秒）
+  ok=0
+  for i in $(seq 1 18); do
+    sleep 5
+    c=$(curl -s -o /dev/null -w "%{http_code}" --max-time 3 http://127.0.0.1:18686/login.html)
+    [ "$c" = "200" ] && ok=1 && break
+  done
+  if [ $ok -eq 1 ]; then
+    echo "  [OK] 服务自愈成功（已拉起并就绪）"
+  else
+    echo "  [FAIL] 服务自愈失败（拉起后 90 秒仍未就绪——请人工检查 /tmp/dbsync-boot.log）"
+    TOTAL_FAIL=$((TOTAL_FAIL + 1))
+    echo "######## 巡检中止（服务不可用） ########"
+    echo "ALL_CHECK_FAILURE"
+    exit $TOTAL_FAIL
+  fi
+else
+  echo "  [OK] 服务健康（$code）"
+fi
+
+echo ""
 echo "######## 1/3 站点巡检 ########"
 bash tools/site_inspect.sh $QUICK
 RC=$?
