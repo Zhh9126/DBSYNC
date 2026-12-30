@@ -62,6 +62,20 @@ check_page_content "/llm-config/index" "AI 配置"
 check_page_content "/data-archive/index" "数据归档"
 echo "  内容断言: $KEYCHECKS 个核心页关键字（失败 $KEYFAIL）"
 
+# 1.7) 运行时健康（Wave153——actuator /actuator/health 组件级断言：
+#      整体状态 + diskSpace 磁盘满护栏 + ping——防「页面 200 但运行时已劣化」）
+HJSON=$(curl -s -b "$CK" --max-time 8 "$BASE_URL/actuator/health" 2>/dev/null)
+HC=$(curl -s -b "$CK" -o /dev/null -w "%{http_code}" --max-time 8 "$BASE_URL/actuator/health")
+HSTATUS=$(echo "$HJSON" | python3 -c "import sys,json; print(json.load(sys.stdin).get('status',''))" 2>/dev/null)
+HDISK=$(echo "$HJSON" | python3 -c "import sys,json; print(((json.load(sys.stdin).get('components') or {}).get('diskSpace') or {}).get('status',''))" 2>/dev/null)
+HFREE=$(echo "$HJSON" | python3 -c "import sys,json; d=(((json.load(sys.stdin).get('components') or {}).get('diskSpace') or {}).get('details') or {}); print(d.get('free',0))" 2>/dev/null)
+HPING=$(echo "$HJSON" | python3 -c "import sys,json; print(((json.load(sys.stdin).get('components') or {}).get('ping') or {}).get('status',''))" 2>/dev/null)
+[ "$HC" = "200" ] && ok || bad "运行时健康端点不可达 ($HC)"
+[ "$HSTATUS" = "UP" ] && ok || bad "运行时整体状态非 UP（$HSTATUS）"
+[ "$HDISK" = "UP" ] && ok || bad "diskSpace 组件非 UP（磁盘越过阈值）"
+[ "$HPING" = "UP" ] && ok || bad "ping 组件非 UP"
+echo "  运行时健康: status=$HSTATUS diskSpace=$HDISK(p free=$((HFREE/1024/1024))MB) ping=$HPING"
+
 # 2) 全部 js 语法平衡（基线快照对比模式——简化检查器不识别正则字面量/模板字符串，
 #    历史文件普遍存在固有差值；巡检语义为「检出增量语法风险」：与基线快照 diff，
 #    任何差值漂移（新改动引入）都会被检出。--init-baseline 重建快照。）

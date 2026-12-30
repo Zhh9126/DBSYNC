@@ -2032,3 +2032,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **修复**：`spring.thymeleaf.cache=false`（运行配置 + 源码 dev 配置双落地）；**即时生效实证**——不重启改 target/classes 手册，curl /manual 立即可见。
 - 工程收益：每轮手册更新免重启；消除巡检一个误报源。biz 回归 581 例全绿。
 
+## 169. Wave153：巡检新增运行时健康断言（actuator 组件级）（2026-12-30）
+
+- **防护面升级**：巡检从「页面层」下沉「**运行时层**」——/actuator/health 四断言：端点可达 + 整体 UP + **diskSpace UP（磁盘满护栏，附 free 读出）** + ping UP。
+- 防护语义：防「页面 200 但运行时已劣化」；全量断言 56 → **60**。
+- 纯脚本轮（零构建）；biz 回归 581 例全绿。
+
