@@ -1360,3 +1360,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **双索引第 4 次检出价值**：README 摘要章落后 4 章（Wave148-151）超容忍触发 FAIL——本轮补齐 **164-167 四章**（含本轮真机验证成果）。
 - **biz 全量回归**：**581 例全绿**。门禁 48/48 通过（纯验证轮 + 文档轮，无业务代码改动、零构建）。
 - 下一步（Wave152）：Oracle-170 凭据修正后真机回归、LLM 外部服务接入后实测、Timing 增量真机复验（170 恢复窗口）、巡检即收尾持续运转。
+
+
+## 133. Wave152 交付（2026-12-30 17:00）：修复手册渲染模板缓存（手册更新免重启即时生效）
+
+- **背景**：170 网段再次中断（上轮恢复窗口仅一轮）；转真实工程任务——修复 Wave150/151 两轮实证的「手册更新须重启才生效」问题。
+- **根因定位**：手册页由 ManualController 以 Thymeleaf 模板渲染（`spring.thymeleaf.prefix=classpath:/public/`，Application.java:48），**模板缓存默认开启**——运行中进程持有解析缓存，cp target/classes 后不重读文件；且巡检「手册渲染基线」段在待重启窗口误报（Wave151 出现连续失败 2 假警报）。
+- **修复**：`spring.thymeleaf.cache=false` 双落地——运行配置（/datasync/run-wave32/conf/application.properties）+ 源码 dev 配置（dbdatasync-web/src/main/resources/application.properties）。
+- **即时生效实证**：不重启直接在 target/classes 手册插入临时标记 → curl /manual **立即可见标记** → 还原。
+- **工程收益**：从此每轮手册更新免重启（本轮为最后一次基线重启）；巡检不再出现「待重启」假警报（消除一个误报源）。
+- biz 全量回归 **581 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
+- 下一步（Wave153）：170 恢复窗口内抓 Oracle-170 凭据修正后真机回归 / Timing 增量复验 / LLM 实测；巡检即收尾持续运转（手册即时生效新常态）。

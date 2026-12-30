@@ -2026,3 +2026,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - GaussDB→MySQL 整库迁移真机闭环（w151_t 2000 行 5 分片并发 952ms）：taskProgress **完成态实证**——slicedTables=1、totalSlices=5、doneSlices=5、**percentSlices=100**、running=false；MySQL 目标 **2000 行 SUM(ID)=2001000 精确、中文无损**。
 - 双索引第 4 次检出文档缺口（README 摘要落后 4 章）——本轮补齐 164-167。
 
+## 168. Wave152：修复手册渲染模板缓存（手册更新免重启）（2026-12-30）
+
+- **根因**：手册页是 Thymeleaf 模板（prefix=classpath:/public/）且**模板缓存默认开启**——手册更新须重启才生效（Wave150/151 实证），巡检「手册渲染基线」在待重启窗口误报。
+- **修复**：`spring.thymeleaf.cache=false`（运行配置 + 源码 dev 配置双落地）；**即时生效实证**——不重启改 target/classes 手册，curl /manual 立即可见。
+- 工程收益：每轮手册更新免重启；消除巡检一个误报源。biz 回归 581 例全绿。
+
