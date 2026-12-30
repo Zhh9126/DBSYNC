@@ -1596,3 +1596,17 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - biz 全量回归 **600 例全绿**（无回归）；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 27 次）。
 - 过程修正：DatabaseMappingVO 与 sdk DatabaseMapping 类型差异（task.getDatabaseMappings 返回 sdk 类型）；CollectionUtils 无泛型 List isNotEmpty（改标准判空）。
 - 下一步（Wave170）：巡检即收尾持续运转；LLM/LDAP 真实服务接入后生产实测；可选：连接释放对运行中任务的并发安全复查（disconnect 与运行任务的竞态——当前 remove 前有 isRunning 拦截）。
+
+
+## 151. Wave170 交付（2026-12-31 01:50）：连接释放并发安全复查（Wave169 修复的安全闭环验证）
+
+- **验证**（mapping 驱动链路，Kingbase→MySQL Timing 场景）：
+  - **运行中 remove 被拦**：「驱动正在运行, 请先停止.」——isRunning 拦截生效（remove 前置防护确认）；
+  - **stop 后 0 延迟 remove 成功**（最小竞态窗口——连接释放正常无异常、无残留报错）；
+  - **重复 remove 幂等**：「驱动不存在.」友好提示（不抛异常栈）；
+  - 场景清理干净（连接器/两侧库表全删）。
+- **过程发现（使用注意）**：mapping add 后**立即** start 会报「驱动表映射正在…」——表组统计异步完成中（add 与 start 间需短暂间隔，历史脚本均含 sleep——非缺陷，记录使用约定）。
+- **连接生命周期闭环总结**（Wave168 发现 → Wave169 修复 → 本轮安全验证）：发现（too many clients/丢行/超时）→ 修复（remove 静默 disconnect S/T 双侧）→ 决定性对照（3 轮全对）→ 并发安全（拦截/竞态/幂等）——**四级证据链完整**。
+- biz 全量回归 **600 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 28 次）。
+- 纯验证轮（无业务代码改动、零构建）。
+- 下一步（Wave171）：巡检即收尾持续运转；LLM/LDAP 真实服务接入后生产实测。
