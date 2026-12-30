@@ -98,6 +98,81 @@ print('%s %s %s' % (s.get('state'), s.get('total'), s.get('diff')))
 done
 check "$GOT" "$SUM" "执行摘要（state/total/diff）"
 
+echo "== 环6: 连接释放回归（Wave171——多任务创建/删除循环不泄漏，Kingbase 可达时执行） =="
+KBOK=$(timeout 4 bash -c "echo > /dev/tcp/192.168.220.170/54321" 2>/dev/null && echo OK || echo FAIL)
+if [ "$KBOK" = "OK" ]; then
+  KBPW=$(curl -s -b "$CK" "$BASE_URL/connector/get?id=1570390717317124096" | python3 -c "import sys,json; print(((json.load(sys.stdin).get('data') or {}).get('config') or {}).get('password',''))")
+  if [ -n "$KBPW" ]; then
+    # 小场景：Kingbase 源 50 行（快）；目标用本轮 SQLite 文件（聚焦源侧连接——泄漏根因在 S 侧）
+    cat > /tmp/FRRel.java <<EOF
+import java.sql.*;
+public class FRRel {
+    public static void main(String[] a) throws Exception {
+        Connection s = DriverManager.getConnection("jdbc:postgresql://192.168.220.170:54321/TEST", "system", a[0]);
+        Statement st = s.createStatement();
+        st.execute("DROP TABLE IF EXISTS public.w_rel_t");
+        st.execute("CREATE TABLE public.w_rel_t (id INTEGER PRIMARY KEY, val INTEGER)");
+        PreparedStatement ps = s.prepareStatement("INSERT INTO public.w_rel_t(id, val) VALUES (?,?)");
+        for (int i = 1; i <= 50; i++) { ps.setInt(1, i); ps.setInt(2, i); ps.executeUpdate(); }
+        s.close();
+        Connection t = DriverManager.getConnection("jdbc:sqlite:$TGT", "", "");
+        t.createStatement().execute("CREATE TABLE IF NOT EXISTS REL_T (id INTEGER PRIMARY KEY, val INTEGER)");
+        t.createStatement().execute("DELETE FROM REL_T");
+        t.close();
+        System.out.println("REL_READY");
+    }
+}
+EOF
+    PGJ=$(find /root/.m2/repository -name "postgresql-42.7.5.jar" | head -1)
+    javac -cp "$PGJ:$SJ" /tmp/FRRel.java && java -cp /tmp:$PGJ:$SJ FRRel "$KBPW" > /dev/null && ok "连接释放回归场景就绪（w_rel_t 50 行）"
+    RSRC=$(curl -s -b "$CK" -X POST --data-urlencode "name=FR-Rel-Src-$$" --data-urlencode "connectorType=GaussDB" \
+      --data-urlencode "host=192.168.220.170" --data-urlencode "port=54321" --data-urlencode "database=TEST" \
+      --data-urlencode "username=system" --data-urlencode "password=$KBPW" \
+      --data-urlencode "isSource=1" --data-urlencode "isTarget=1" $BASE_URL/connector/add | python3 -c "import sys,json; print(json.load(sys.stdin).get('data'))")
+    sleep 8
+    REL_OK=0
+    for r in 1 2 3; do
+      RDM='[{"index":0,"sourceConnectorId":"'$RSRC'","targetConnectorId":"$TID_C","sourceDatabase":"TEST","sourceSchema":"public","targetDatabase":"","targetSchema":"","tableMappings":[{"index":0,"sourceTable":"w_rel_t","targetTable":"REL_T"}]}]'
+      RTASK=$(curl -s -b "$CK" -X POST --data-urlencode "name=FR-Rel-$r-$$" --data-urlencode "databaseMappingsJson=$RDM" \
+        --data-urlencode "enableCopySchema=1" --data-urlencode "enableCopyData=1" $BASE_URL/database-sync/add | python3 -c "import sys,json; print(json.load(sys.stdin).get('data') or '')")
+      [ -z "$RTASK" ] && { bad "连接释放第 $r 轮任务创建失败"; continue; }
+      curl -s -b "$CK" -X POST -d "id=$RTASK" $BASE_URL/database-sync/start > /dev/null
+      for w in 1 2 3 4 5 6 7 8 9 10; do
+        RPCT=$(curl -s -b "$CK" -X POST -d "taskId=$RTASK" $BASE_URL/database-sync/taskProgress | python3 -c "import sys,json; print((json.load(sys.stdin).get('data') or {}).get('percentSlices', 0))" 2>/dev/null)
+        [ "${RPCT:-0}" = "100" ] && break
+        sleep 1
+      done
+      RRM=$(curl -s -b "$CK" -X POST -d "id=$RTASK" $BASE_URL/database-sync/remove | python3 -c "import sys,json; print(json.load(sys.stdin).get('success'))")
+      if [ "$RRM" = "True" ] || [ "$RRM" = "true" ]; then REL_OK=$((REL_OK+1)); fi
+    done
+    [ "$REL_OK" = "3" ] && ok "3 轮任务创建/删除全成功（remove 连接释放生效）" || bad "连接释放回归仅 $REL_OK/3 轮成功"
+    # 终态直连验证（不耗尽——Wave168 泄漏时此处 too many clients）
+    if java -cp /tmp:$PGJ:$SJ FRRel "$KBPW" > /dev/null 2>&1; then
+      ok "3 轮删除后 Kingbase 直连正常（连接未耗尽）"
+    else
+      bad "Kingbase 直连失败（疑似连接耗尽——泄漏回归）"
+    fi
+    curl -s -b "$CK" -X POST -d "id=$RSRC" $BASE_URL/connector/remove > /dev/null
+    cat > /tmp/FRRelC.java <<EOF
+import java.sql.*;
+public class FRRelC {
+    public static void main(String[] a) throws Exception {
+        Connection s = DriverManager.getConnection("jdbc:postgresql://192.168.220.170:54321/TEST", "system", a[0]);
+        s.createStatement().execute("DROP TABLE IF EXISTS public.w_rel_t");
+        s.close();
+        System.out.println("RELC_DONE");
+    }
+}
+EOF
+    javac -cp "$PGJ" /tmp/FRRelC.java && java -cp /tmp:$PGJ FRRelC "$KBPW" > /dev/null
+    rm -f /tmp/FRRel.java /tmp/FRRel.class /tmp/FRRelC.java /tmp/FRRelC.class
+  else
+    echo "  [SKIP] Kingbase 凭据获取失败——连接释放回归跳过"
+  fi
+else
+  echo "  [SKIP] Kingbase 不可达——连接释放回归跳过（外部依赖不计失败）"
+fi
+
 echo "== 清理 =="
 [ -z "$KEEP" ] && {
   [ -n "$TASK" ] && curl -s -b "$CK" -X POST -d "id=$TASK" $BASE_URL/validate-sync/remove > /dev/null

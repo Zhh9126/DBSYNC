@@ -2143,3 +2143,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **连接生命周期四级证据链闭环**：发现（Wave168）→ 修复（Wave169）→ 决定性对照（3 轮全对）→ 并发安全（本轮）。
 - 使用注意沉淀：mapping add 后立即 start 会被「表组统计异步中」拦（需短暂间隔）。biz 回归 600 例全绿。纯验证轮。
 
+## 187. Wave171：五环回归环 6 连接释放常驻防护（2026-12-31）
+
+- regression_five_ring.sh 新增**环 6**：Kingbase 源 3 轮任务 add/start/remove 循环 + **终态直连断言**（不耗尽）——Wave168-169 缺陷修复固化为常驻回归（每轮巡检自动跑）。
+- Kingbase 不可达 SKIP（不计失败）；五环终跑 **PASS=10/0**；biz 回归 600 例全绿。纯脚本轮。
+
