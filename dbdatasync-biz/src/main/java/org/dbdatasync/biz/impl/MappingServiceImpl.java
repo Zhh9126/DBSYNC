@@ -231,6 +231,12 @@ public class MappingServiceImpl extends BaseServiceImpl implements MappingServic
         Mapping mapping = assertMappingExist(id);
         String metaId = mapping.getMetaId();
         Meta meta = metaProfile.getMeta(metaId);
+        // Wave169：驱动删除同步释放运行期连接实例（S/T 两侧——与 DatabaseSyncServiceImpl.delete 同策略，
+        // 修复多任务创建/删除场景连接累积泄漏）。
+        releaseConnectorQuietly(ConnectorInstanceUtil.buildConnectorInstanceId(
+                id, mapping.getSourceConnectorId(), ConnectorInstanceUtil.SOURCE_SUFFIX));
+        releaseConnectorQuietly(ConnectorInstanceUtil.buildConnectorInstanceId(
+                id, mapping.getTargetConnectorId(), ConnectorInstanceUtil.TARGET_SUFFIX));
         synchronized (LOCK) {
             assertRunning(metaId);
             // 删除数据
@@ -710,6 +716,19 @@ public class MappingServiceImpl extends BaseServiceImpl implements MappingServic
      * @param mappingId
      * @return
      */
+    /**
+     * Wave169：按实例 ID 静默释放连接实例（实例不存在或断开失败不阻断删除流程）。
+     *
+     * @param instanceId 连接实例 ID（buildConnectorInstanceId 构造）
+     */
+    private void releaseConnectorQuietly(String instanceId) {
+        try {
+            connectorFactory.disconnect(instanceId);
+        } catch (Exception e) {
+            logger.warn("连接实例释放失败（删除驱动继续）: {} -> {}", instanceId, e.getMessage());
+        }
+    }
+
     private Mapping assertMappingExist(String mappingId) {
         Mapping mapping = profileComponent.getMapping(mappingId);
         Assert.notNull(mapping, "驱动不存在.");

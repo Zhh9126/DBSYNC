@@ -241,8 +241,33 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
         if (taskService.isRunning(id)) {
             throw new BizException("任务正在运行，请先停止");
         }
+        // Wave169：任务删除同步释放运行期连接实例（S/T 两侧按任务+连接器构造实例 ID）。
+        // 修复多任务创建/删除场景连接累积泄漏（Wave168 perf_baseline 三轮 remove 后
+        // Kingbase「FATAL: too many clients already」+ 丢行 + 超时实证——单轮场景从未暴露）。
+        DatabaseSyncTask task = taskService.get(id);
+        if (task != null && task.getDatabaseMappings() != null && !task.getDatabaseMappings().isEmpty()) {
+            for (org.dbdatasync.sdk.model.DatabaseMapping mapping : task.getDatabaseMappings()) {
+                releaseConnectorQuietly(ConnectorInstanceUtil.buildConnectorInstanceId(
+                        id, mapping.getSourceConnectorId(), ConnectorInstanceUtil.SOURCE_SUFFIX));
+                releaseConnectorQuietly(ConnectorInstanceUtil.buildConnectorInstanceId(
+                        id, mapping.getTargetConnectorId(), ConnectorInstanceUtil.TARGET_SUFFIX));
+            }
+        }
         taskService.delete(id);
         return "删除成功";
+    }
+
+    /**
+     * Wave169：按实例 ID 静默释放连接实例（实例不存在或断开失败不阻断删除流程）。
+     *
+     * @param instanceId 连接实例 ID（buildConnectorInstanceId 构造）
+     */
+    private void releaseConnectorQuietly(String instanceId) {
+        try {
+            connectorFactory.disconnect(instanceId);
+        } catch (Exception e) {
+            logger.warn("连接实例释放失败（删除任务继续）: {} -> {}", instanceId, e.getMessage());
+        }
     }
 
     @Override

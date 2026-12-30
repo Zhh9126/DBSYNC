@@ -2131,3 +2131,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **重大缺陷发现（Wave169 修复）**：任务 remove **不释放连接实例**——3 轮累积耗尽 Kingbase max_connections（too many clients + 丢行 + 超时）；单轮历史场景从未暴露。
 - 恢复实证（清连接器 + 重启清池 → kb=OK）；biz 回归 600 例全绿。
 
+## 185. Wave169：修复任务/驱动 remove 连接释放（2026-12-31）
+
+- **修复**：delete/remove 时按 `buildConnectorInstanceId(id, connId, S/T)` 静默 disconnect（database-sync 任务 + mapping 驱动双修——连接生命周期与任务绑定）。
+- **决定性对照验证**（perf_baseline 3 轮）：修复前丢行/超时/连接耗尽 → **修复后 3 轮全 10000 行全部完成**（median 1586 行/秒含 3 秒可见性等待）。
+- biz 回归 600 例全绿；巡检 ALL_CHECK_PASS（累计 27 次）。
+

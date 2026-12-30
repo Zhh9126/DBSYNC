@@ -1583,3 +1583,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - biz 全量回归 **600 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 26 次）。
 - 工具轮 + 缺陷发现轮（无业务代码改动）。
 - 下一步（Wave169）：**修复任务 remove 连接释放**（DatabaseSyncServiceImpl.remove/mapping remove 调 connectorFactory.disconnect——连接实例生命周期与任务绑定）；修复后重跑 perf_baseline 多轮验证（连接不耗尽 + 3 轮行数全对）；巡检即收尾持续运转。
+
+
+## 150. Wave169 交付（2026-12-31 01:20）：修复任务/驱动 remove 连接释放（连接生命周期与任务绑定）
+
+- **修复**（Wave168 缺陷闭环）：任务/驱动删除时同步释放运行期连接实例：
+  - **DatabaseSyncServiceImpl.delete**：删除前按 `buildConnectorInstanceId(id, source/targetConnectorId, S/T)` 构造实例 ID 逐个 `connectorFactory.disconnect`（releaseConnectorQuietly 静默释放——不存在/断开失败不阻断删除流程，WARN 日志）；
+  - **MappingServiceImpl.remove**：同策略（驱动链路 S/T 两侧释放）。
+- **修复验证（perf_baseline 3 轮重跑——决定性对照）**：
+  - 修复前（Wave168）：第 2 轮 8000/10000 行、第 3 轮超时、Kingbase「too many clients」；
+  - **修复后：3 轮全部 10000 行、无连接耗尽、全部完成**——median 6303ms / 10000 行 = 1586 行/秒（含 PCT=100 后 3 秒数据可见性等待——纯迁移约 3 秒与 Wave168 首轮一致）；基线入档（历史 2 条）。
+- biz 全量回归 **600 例全绿**（无回归）；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 27 次）。
+- 过程修正：DatabaseMappingVO 与 sdk DatabaseMapping 类型差异（task.getDatabaseMappings 返回 sdk 类型）；CollectionUtils 无泛型 List isNotEmpty（改标准判空）。
+- 下一步（Wave170）：巡检即收尾持续运转；LLM/LDAP 真实服务接入后生产实测；可选：连接释放对运行中任务的并发安全复查（disconnect 与运行任务的竞态——当前 remove 前有 isRunning 拦截）。
