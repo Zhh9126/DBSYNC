@@ -75,6 +75,28 @@ if [ "$EXTO171" = "OK" ] && [ "$EXTO170" != "OK" ]; then
 fi
 
 echo ""
+echo "######## 0.6/5 性能基线状态（Wave173——基线摘要 + 新鲜度护栏，不计入失败） ########"
+# perf_baseline.log（Wave168 工具）最后一条：吞吐摘要 + 距今超过 7 天提示重跑（STALE 不计 FAIL——信息护栏）
+PERF_LOG=/datasync/run-wave32/logs/perf_baseline.log
+if [ -f "$PERF_LOG" ] && [ -s "$PERF_LOG" ]; then
+  LAST_PERF=$(tail -1 "$PERF_LOG")
+  PERF_TS=$(echo "$LAST_PERF" | grep -o '^[0-9-]* [0-9:]*' | head -1)
+  PERF_TP=$(echo "$LAST_PERF" | grep -o 'throughput=[0-9]*rows/s' | head -1)
+  PERF_MED=$(echo "$LAST_PERF" | grep -o 'median=[0-9]*ms' | head -1)
+  if [ -n "$PERF_TS" ]; then
+    PERF_AGE=$(( ( $(date +%s) - $(date -d "$PERF_TS" +%s) ) / 86400 ))
+    echo "  性能基线: $PERF_MED / $PERF_TP（记录于 $PERF_TS，$PERF_AGE 天前，共 $(grep -c . "$PERF_LOG") 条历史）"
+    if [ "$PERF_AGE" -gt 7 ]; then
+      echo "  PERF_BASELINE_STALE——基线已 $PERF_AGE 天未更新：建议重跑 bash tools/perf_baseline.sh（性能回归检测）"
+    fi
+  else
+    echo "  性能基线: 最后一条格式异常（$LAST_PERF）"
+  fi
+else
+  echo "  性能基线: 尚无记录——首次运行 bash tools/perf_baseline.sh 建立基线"
+fi
+
+echo ""
 echo "######## 1/5 站点巡检 ########"
 bash tools/site_inspect.sh $QUICK
 RC=$?
