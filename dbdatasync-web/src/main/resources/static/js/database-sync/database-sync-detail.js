@@ -615,6 +615,8 @@
                 + '</div>'
                 + '<textarea id="sdBatchArea" class="form-control" rows="4" style="display:none;margin-top:6px;"'
                 + ' placeholder="t_order|T_ORDER&#10;t_user|T_USER&#10;w118_a（目标同名）"></textarea>'
+                + '<div class="form-item" style="margin-top:8px;"><label class="form-label" style="font-size:12px;">特征列清单（逗号分隔，供「特征列对比」用）</label>'
+                + '<div class="form-control-area"><input type="text" class="form-control" id="sdColumns" placeholder="id, val, status（列名与库中实际大小写一致——Oracle 族大写）"/></div></div>'
                 + '</div>'
                 +                 '<div style="text-align:center;margin-bottom:10px;">'
                 + '<button type="button" class="btn btn-primary btn-sm" onclick="window.runSchemaDiff()"><i class="fa fa-columns"></i> 开始对比</button>'
@@ -632,6 +634,10 @@
                 + ' title="导出行数对比结果为 CSV 文件（逐表源/目标行数/差值/一致性）"><i class="fa fa-download"></i> 导出行数 CSV</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportUnifiedCsv()"'
                 + ' title="导出联合检查结果为 CSV 文件（逐表双维度摘要——结构/行数判定 + 差异明细计数）"><i class="fa fa-download"></i> 导出联合 CSV</button>'
+                + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runColumnProfile()"'
+                + ' title="特征列对比：按列聚合特征核对源/目标（COUNT(*)/COUNT(col)/COUNT(DISTINCT col)/MIN/MAX 五特征——大数据量快速核对无需逐行比；数值语义判等防跨库型格式误报）"><i class="fa fa-bar-chart"></i> 特征列对比</button>'
+                + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportColumnProfileCsv()"'
+                + ' title="导出特征列对比结果为 CSV 文件（每列一行五特征摘要 + 不一致项中文名）"><i class="fa fa-download"></i> 导出特征列 CSV</button>'
                 + '</div>'
                 + '<div id="sdResult"></div>'
                 + '</div>';
@@ -1104,6 +1110,144 @@
             html += '</tbody></table>';
             return html;
         }
+
+        /** Wave160：特征列对比（按列聚合特征核对源/目标——大数据量快速核对无需逐行比） */
+        window.runColumnProfile = function () {
+            var srcApi = $('#sdSrcConn').data('dbSelect');
+            var tgtApi = $('#sdTgtConn').data('dbSelect');
+            var srcConn = srcApi && srcApi.getValues ? (srcApi.getValues()[0] || '') : ($('#sdSrcConn').val() || '');
+            var tgtConn = tgtApi && tgtApi.getValues ? (tgtApi.getValues()[0] || '') : ($('#sdTgtConn').val() || '');
+            var batchMode = document.getElementById('sdBatchMode');
+            var isBatch = batchMode && batchMode.checked;
+            var tablePairs = isBatch ? ($('#sdBatchArea').val() || '').trim() : '';
+            if (!isBatch) {
+                var srcTable = $('#sdSrcTable').val() || '';
+                var tgtTable = $('#sdTgtTable').val() || '';
+                if (srcTable && tgtTable) {
+                    tablePairs = srcTable + '|' + tgtTable;
+                } else if (srcTable) {
+                    tablePairs = srcTable;
+                }
+            }
+            var columns = ($('#sdColumns').val() || '').trim();
+            if (!srcConn || !tgtConn || !tablePairs) {
+                bootGrowl('请选择两侧连接器并填写表对（批量模式填多表对）', 'warning');
+                return;
+            }
+            if (!columns) {
+                bootGrowl('请填写特征列清单（逗号分隔，如 id,val,status）', 'warning');
+                return;
+            }
+            var result = document.getElementById('sdResult');
+            if (result) {
+                result.innerHTML = '<div class="text-center" style="padding:12px;"><i class="fa fa-refresh fa-spin"></i> 正在统计两侧列特征…</div>';
+            }
+            doPoster('/database-sync/columnProfile', {
+                sourceConnectorId: srcConn,
+                sourceDatabase: $('#sdSrcDb').val() || '',
+                sourceSchema: $('#sdSrcSchema').val() || '',
+                targetConnectorId: tgtConn,
+                targetDatabase: $('#sdTgtDb').val() || '',
+                targetSchema: $('#sdTgtSchema').val() || '',
+                tablePairs: tablePairs,
+                columns: columns
+            }, function (response) {
+                if (!response || !response.success) {
+                    if (result) {
+                        result.innerHTML = '<div class="text-danger" style="padding:12px;">特征列对比失败'
+                            + escapeHtml(response && response.message ? '：' + response.message : '') + '</div>';
+                    }
+                    return;
+                }
+                if (result) {
+                    result.innerHTML = renderColumnProfileResult(response.data || []);
+                }
+            });
+        };
+
+        /** Wave160：特征列对比结果渲染（每列一行五特征并列 + 一致/不一致项中文名；单列错误降级） */
+        function renderColumnProfileResult(items) {
+            var list = Array.isArray(items) ? items : [];
+            var okCount = 0;
+            list.forEach(function (it) { if (it && it.equal) { okCount++; } });
+            function feat(v) { return (v == null || v === '') ? '-' : escapeHtml(String(v)); }
+            function trio(m) { return m ? (feat(m.cnt) + ' / ' + feat(m.nn) + ' / ' + feat(m.dis)) : '-'; }
+            function duo(m) { return m ? (feat(m.mn) + ' / ' + feat(m.mx)) : '-'; }
+            var html = '<div class="text-tertiary" style="font-size:12px;margin-bottom:6px;">特征列对比 ' + list.length + ' 列（一致 ' + okCount + ' / 差异 ' + (list.length - okCount) + '）</div>'
+                + '<table class="table"><thead><tr><th>源表</th><th>目标表</th><th>列</th><th>源 行数/非空/去重</th><th>目标 行数/非空/去重</th><th>源 最小/最大</th><th>目标 最小/最大</th><th>结果</th></tr></thead><tbody>';
+            list.forEach(function (item) {
+                if (!item) { return; }
+                var equalCell = item.error
+                    ? '<span class="text-danger">失败：' + escapeHtml(String(item.error)) + '</span>'
+                    : (item.equal ? '<span class="badge badge-success">一致</span>'
+                        : '<span class="badge badge-danger">' + escapeHtml(String(item.mismatchText || '差异')) + '</span>');
+                html += '<tr>'
+                    + '<td>' + escapeHtml(String(item.sourceTable || '-')) + '</td>'
+                    + '<td>' + escapeHtml(String(item.targetTable || '-')) + '</td>'
+                    + '<td>' + escapeHtml(String(item.column || '-')) + '</td>'
+                    + '<td>' + (item.error ? '-' : trio(item.source)) + '</td>'
+                    + '<td>' + (item.error ? '-' : trio(item.target)) + '</td>'
+                    + '<td>' + (item.error ? '-' : duo(item.source)) + '</td>'
+                    + '<td>' + (item.error ? '-' : duo(item.target)) + '</td>'
+                    + '<td>' + equalCell + '</td>'
+                    + '</tr>';
+            });
+            html += '</tbody></table>';
+            return html;
+        }
+
+        /** Wave160：导出特征列对比结果为 CSV（隐藏表单 POST 文件下载，带当前弹窗参数） */
+        window.exportColumnProfileCsv = function () {
+            var srcApi = $('#sdSrcConn').data('dbSelect');
+            var tgtApi = $('#sdTgtConn').data('dbSelect');
+            var srcConn = srcApi && srcApi.getValues ? (srcApi.getValues()[0] || '') : ($('#sdSrcConn').val() || '');
+            var tgtConn = tgtApi && tgtApi.getValues ? (tgtApi.getValues()[0] || '') : ($('#sdTgtConn').val() || '');
+            var batchMode = document.getElementById('sdBatchMode');
+            var isBatch = batchMode && batchMode.checked;
+            var tablePairs = isBatch ? ($('#sdBatchArea').val() || '').trim() : '';
+            if (!isBatch) {
+                var srcTable = $('#sdSrcTable').val() || '';
+                var tgtTable = $('#sdTgtTable').val() || '';
+                if (srcTable && tgtTable) {
+                    tablePairs = srcTable + '|' + tgtTable;
+                } else if (srcTable) {
+                    tablePairs = srcTable;
+                }
+            }
+            var columns = ($('#sdColumns').val() || '').trim();
+            if (!srcConn || !tgtConn || !tablePairs || !columns) {
+                bootGrowl('请选择两侧连接器并填写表对与特征列清单', 'warning');
+                return;
+            }
+            var f = document.createElement('form');
+            f.method = 'post';
+            f.style.display = 'none';
+            f.action = (typeof $basePath !== 'undefined' ? $basePath : '') + '/database-sync/columnProfileExport';
+            var fields = {
+                sourceConnectorId: srcConn,
+                sourceDatabase: $('#sdSrcDb').val() || '',
+                sourceSchema: $('#sdSrcSchema').val() || '',
+                targetConnectorId: tgtConn,
+                targetDatabase: $('#sdTgtDb').val() || '',
+                targetSchema: $('#sdTgtSchema').val() || '',
+                tablePairs: tablePairs,
+                columns: columns
+            };
+            Object.keys(fields).forEach(function (k) {
+                var input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = k;
+                input.value = fields[k] == null ? '' : fields[k];
+                f.appendChild(input);
+            });
+            document.body.appendChild(f);
+            f.submit();
+            setTimeout(function () {
+                if (f.parentNode) {
+                    f.parentNode.removeChild(f);
+                }
+            }, 500);
+        };
 
         /** Wave118：从当前迁移任务导入表组为批量表对（任务 → 结构检查联动） */
         window.sdImportTaskPairs = function () {

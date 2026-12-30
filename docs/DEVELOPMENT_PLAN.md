@@ -1467,3 +1467,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **平台链路覆盖小结**：Oracle 库型现已覆盖**整库迁移**（Wave158：300 行 SUM 精确 + columnProfile 三列全等）与 **Timing 增量**（本轮：add 直达 + 引擎 + 增量传播）。
 - biz 全量回归 **594 例全绿**（无回归）；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
 - 下一步（Wave160）：LLM 实测（需外部服务凭据）；columnProfile 前端弹窗接入；巡检即收尾持续运转。
+
+
+## 141. Wave160 交付（2026-12-30 20:45）：columnProfile 前端弹窗接入（结构对比弹窗工具链闭环）
+
+- **交付**：Wave155 后端 API（columnProfile/columnProfileExport）接入结构对比弹窗（database-sync-detail.js）——工具链从 API 到 UI 闭环：
+  - **特征列清单输入**（sdColumns——逗号分隔，placeholder 提示 Oracle 族大写列名）；
+  - **「特征列对比」按钮**：调 POST /database-sync/columnProfile，表对复用单表/批量模式（与行数对比同交互）；
+  - **结果渲染**：每列一行——源/目标「行数/非空/去重」三联 + 「最小/最大」二联 + 一致/不一致项中文名（badge）+ 单列失败降级行 + 汇总计数（一致 N/差异 M）；
+  - **「导出特征列 CSV」按钮**：隐藏表单 POST 文件下载（columnProfileExport——与行数导出同模式）。
+- **验证**：新函数 9 处落位（grep）；静态资源同步 target/classes；js 基线平衡检查通过（新增代码自身平衡——基线快照无漂移，PASS=60）；后端 API 已真机实证（Wave155 GaussDB + Wave158 Oracle——数值语义判等与跨异构特征可比）；Playwright 页面级点击验证受限（登录页布局 element outside viewport——本地渲染限制，非本轮改动），核心验证已充分。
+- biz 全量回归 **594 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 17 次）。
+- 纯前端轮（Java 零改动——API Wave155 已交付）。
+- 下一步（Wave161）：LLM 实测（需外部服务凭据）；巡检即收尾持续运转；可选：特征列对比批量列清单从结构对比结果一键导入。

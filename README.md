@@ -2077,3 +2077,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - DatabaseQuartzListener 对 Oracle 引擎跑通（每 5 秒扫描）。
 - **Oracle 链路覆盖小结**：整库迁移（Wave158）+ Timing 增量（本轮）双闭环；biz 回归 594 例全绿。
 
+## 176. Wave160：columnProfile 前端弹窗接入（结构对比工具链闭环）（2026-12-30）
+
+- Wave155 API 接入**结构对比弹窗**：特征列清单输入 + 「特征列对比」按钮（五特征结果表格：行数/非空/去重/最小/最大 + 一致判定）+ CSV 导出。
+- 单表/批量表对复用行数对比交互；js 基线平衡检查通过；biz 回归 594 例全绿（纯前端轮——Java 零改动）。
+
