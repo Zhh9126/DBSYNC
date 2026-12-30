@@ -1567,3 +1567,19 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 纯脚本轮（无业务代码改动、零构建）。
 - **巡检体系运行时层终态**：状态（health UP/diskSpace/ping）+ 指标（heap/cpu 定量）双层防护。
 - 下一步（Wave168）：巡检即收尾持续运转；LLM/LDAP 真实服务接入后生产实测。
+
+
+## 149. Wave168 交付（2026-12-31 00:45）：迁移性能基线工具 + 重大缺陷发现（任务 remove 连接不释放）
+
+- **交付**：**tools/perf_baseline.sh**——迁移性能基线（对标性能回归检测意识）：
+  - 标准场景（Kingbase→MySQL 1 万行）跑 N 轮：每轮目标表重建 + 全新任务迁移 + taskProgress 轮询 + columnProfile 行数核对；
+  - 汇总中位/最好/最差耗时 + 吞吐，**追加式写入 run-wave32/logs/perf_baseline.log**（历史可对比）；
+  - **首轮基线**：median **3230ms / 10000 行 = 3095 行/秒**（best 3202 / worst 3259）；
+  - 工具增强：PCT=100 后 3 秒数据可见性等待（连接压力下分片写入有延迟）。
+- **重大缺陷发现（Wave169 修复项——证据链完整）**：**database-sync 任务 remove 不释放连接实例**：
+  - 现象：3 轮任务 remove 后 Kingbase 报「FATAL: sorry, too many clients already」（连接健康探测持续失败）；第 2 轮仅同步 8000/10000 行、第 3 轮超时未完成；
+  - 根因方向：任务运行建立的源/目标连接实例（ConnectorFactory 按 instanceId 持池）在 remove 时未 disconnect——多任务创建/删除场景累积耗尽数据库 max_connections（单轮场景从未暴露——历史 Wave151/155/158 均单轮验证）；
+  - 恢复：清残留连接器 + 重启平台（连接池清空）→ Kingbase 即恢复（kb=OK 实证）+ 两侧场景残留清理干净。
+- biz 全量回归 **600 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 26 次）。
+- 工具轮 + 缺陷发现轮（无业务代码改动）。
+- 下一步（Wave169）：**修复任务 remove 连接释放**（DatabaseSyncServiceImpl.remove/mapping remove 调 connectorFactory.disconnect——连接实例生命周期与任务绑定）；修复后重跑 perf_baseline 多轮验证（连接不耗尽 + 3 轮行数全对）；巡检即收尾持续运转。

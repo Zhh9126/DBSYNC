@@ -2125,3 +2125,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 全量断言 60 → **63**；终跑全绿（heap 9%、cpu 59%）；biz 回归 600 例全绿。纯脚本轮。
 - 运行时层终态：**状态 + 指标双层防护**。
 
+## 184. Wave168：迁移性能基线工具 + 连接泄漏缺陷发现（2026-12-31）
+
+- **tools/perf_baseline.sh**：Kingbase→MySQL 1 万行 N 轮基准（中位/最好/最差 + 吞吐 + 追加式历史日志）——**首轮基线 3230ms = 3095 行/秒**。
+- **重大缺陷发现（Wave169 修复）**：任务 remove **不释放连接实例**——3 轮累积耗尽 Kingbase max_connections（too many clients + 丢行 + 超时）；单轮历史场景从未暴露。
+- 恢复实证（清连接器 + 重启清池 → kb=OK）；biz 回归 600 例全绿。
+
