@@ -2051,3 +2051,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 纯新增包 biz/compare（六组静态纯函数）；**Wave155ColumnProfileTest 13 例**——biz 全量 **594 例**；H2 真机差异注入检出语义实证；五环回归 PASS=7/0。
 - **追加真机核对**（170 恢复窗口）：Kingbase→MySQL 真异构 300 行（删行+改值注入）——id 列检出 cnt/nn/dis/mx、v 列检出 dis/mx、s 列仅行数差（值域不变——语义精确）。
 
+## 172. Wave156：Timing 增量真机复验（Wave99 语义闭环）+ add 参数落库缺陷定位（2026-12-30）
+
+- **Timing 增量闭环**（Kingbase→MySQL fullIncrement + 状态列）：全量 20 行 SUM=2100 → 注入 5 UPDATE('U')+2 INSERT('I') → **目标 22 行 SUM=6900 精确、status U/I 语义正确**——DatabaseQuartzListener 引擎跑通（cron */5 扫描 data=[22]）。
+- **真实缺陷定位**：POST /mapping/add 的 Timing 参数（model/incrementStrategy/timingEventFieldName/cron）**不落库**（params 日志完整但 JSON 存默认 full/log/空//30）；/mapping/edit 同参数**全部正确落库**——add/edit checker 路径差异（Wave157 修复项）。
+- Oracle 实例 ORA-01033（环境问题非凭据）；biz 回归 594 例全绿；场景清理干净。
+

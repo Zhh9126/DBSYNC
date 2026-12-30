@@ -1410,3 +1410,17 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 过程修复：controller 补丁转义层错误两轮修正（filename= 引号）；内联 ssh 重启命令被 pkill 自匹配教训（重启须脚本文件方式——命令行含 spring-boot:run 字样会被自杀）。
 - 170 网段**已恢复**（巡检 0.9 段 ext 字段首次捕获恢复事件——columnProfile 真机核对同轮完成，无需顺延）；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
 - 下一步（Wave156）：Oracle-170 凭据修正后真机回归、Timing 增量真机复验、LLM 实测（170 恢复窗口任务清单）；columnProfile 前端弹窗接入（database-sync-detail 结构对比弹窗扩展）；巡检即收尾持续运转。
+
+
+## 137. Wave156 交付（2026-12-30 19:00）：Timing 增量真机复验（Wave99 语义闭环）+ /mapping/add 参数落库缺陷定位
+
+- **背景**：170 全面恢复（KB/MY/Oracle 1521 端口均可达）；Oracle 实例 ORA-01033（初始化/关闭中——环境问题非凭据，真机回归继续顺延）。
+- **Timing 增量真机复验**（Kingbase→MySQL fullIncrement + Timing 状态列，Wave99 语义完整闭环）：
+  - 场景：源 20 行（status='init'）全量同步（20 行 SUM=2100 精确）→ 注入增量（5 行 UPDATE status='U' + val+100、2 行 INSERT status='I'）；
+  - **增量传播实证**：目标 **22 行 SUM=6900 精确**（2100+5×100+2100+2200）；id=1 val=110/U、id=5 val=150/U、id=21/22 status=I——**状态列匹配 timingUpdate/timingInsert 集合触发事件语义正确**；
+  - DatabaseQuartzListener 引擎日志：「执行定时任务[*/5 * * * * ?]」+「[w156_t], data=[22]」+ snapshot fullIncrementPhase=increment；
+  - 场景清理干净（mapping/连接器/两侧库表全删）。
+- **真实缺陷定位（证据链完整，Wave157 修复项）**：**POST /mapping/add 不落 Timing 参数**——请求 params 完整（checkAddConfigModel 日志实证含 model=fullIncrement/incrementStrategy=Timing/timingEventFieldName=status/timingCronExpression=*/5），但持久化 JSON 全为默认（model=full、listenerType=log、eventFieldName 空、cron=*/30）；**/mapping/edit 同参数全部正确落库**（复验 JSON：model=fullIncrement/listenerType=timing/cron=*/5/eventFieldName=status）——add 与 edit 的 checker 落库路径差异是根因方向；
+  - 过程证据：add 后 start 走 FullPuller 纯全量通道（full-worker 线程名实证）；DB 直改 JSON+重启后 full-increment-worker 通道出现但报「ConnectorInstance can not null」（连接实例注册缺失——edit 的 updateConnector 会注册、add 后直改 DB 不会）；**edit 全参后 start 引擎全链路跑通**。
+- biz 全量回归 **594 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（170 恢复 ext=OK）。
+- 下一步（Wave157）：**修复 /mapping/add 参数落库缺陷**（add 对齐 edit 的 checker 路径——model/incrementStrategy/timing 参数持久化）；Oracle 实例恢复后真机回归；LLM 实测；columnProfile 前端弹窗接入。
