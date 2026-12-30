@@ -34,6 +34,29 @@ for u in /login.html /manual; do
 done
 echo "  页面巡检: $COUNT 个（含菜单 $((COUNT-2)) + 核心 2）"
 
+# 1.5) 关键页面内容断言（Wave147——页面 200 之上验证内容正确性：
+#      核心页含预期关键字——防「页面 200 但内容空白/错页」）
+KEYCHECKS=0; KEYFAIL=0
+check_page_content() {
+  local url="$1"; local keyword="$2"
+  KEYCHECKS=$((KEYCHECKS+1))
+  local body
+  body=$(curl -s -b "$CK" --max-time 8 "$BASE_URL$url")
+  if echo "$body" | grep -q "$keyword"; then
+    ok
+  else
+    KEYFAIL=$((KEYFAIL+1))
+    bad "内容断言 $url 不含关键字「$keyword」（页面 200 但内容异常）"
+  fi
+}
+check_page_content "/index" "运行总览"
+check_page_content "/connector/list" "连接管理"
+check_page_content "/mapping/list" "驱动列表"
+check_page_content "/validate-sync/list" "对比任务列表"
+check_page_content "/audit-log/list" "操作审计"
+check_page_content "/manual" "文档基线"
+echo "  内容断言: $KEYCHECKS 个核心页关键字（失败 $KEYFAIL）"
+
 # 2) 全部 js 语法平衡（基线快照对比模式——简化检查器不识别正则字面量/模板字符串，
 #    历史文件普遍存在固有差值；巡检语义为「检出增量语法风险」：与基线快照 diff，
 #    任何差值漂移（新改动引入）都会被检出。--init-baseline 重建快照。）
