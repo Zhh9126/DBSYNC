@@ -1,20 +1,23 @@
 #!/bin/bash
-# 一键三重巡检（Wave135 合流；Wave136 服务自愈增强——服务不可达时按标准命令自动拉起）
-# 用法：bash tools/all_check.sh [--quick 站点巡检跳过 js / --keep 五环保留资产]
-# 判定：三段全过输出 ALL_CHECK_PASS，任一失败输出 ALL_CHECK_FAILURE（退出码=累计失败数）
+# 一键四重巡检（Wave135 合流；Wave136 服务自愈；Wave139 四段；Wave141 磁盘水位 + 巡检历史落盘）
+# 用法：bash tools/all_check.sh [--quick 跳过 js / --keep 五环保留资产 / --log 结果落盘历史]
+# 判定：四段全过输出 ALL_CHECK_PASS，任一失败输出 ALL_CHECK_FAILURE（退出码=累计失败数）
 set -u
 ROOT="/datasync/DBSYNC"
+LOGDIR="/datasync/run-wave32/logs"
+HISTORY="$LOGDIR/all_check_history.log"
 cd "$ROOT"
-QUICK=""; KEEP=""
+QUICK=""; KEEP=""; LOGFLAG=""
 for a in "$@"; do
   case "$a" in
     --quick) QUICK="--quick" ;;
     --keep)  KEEP="--keep" ;;
+    --log)   LOGFLAG=1 ;;
   esac
 done
 TOTAL_FAIL=0
 
-echo "######## 0/3 服务健康（自愈） ########"
+echo "######## 0/5 服务健康（自愈） ########"
 code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 http://127.0.0.1:18686/login.html)
 if [ "$code" != "200" ]; then
   echo "  服务不可达（$code）——按标准命令自动拉起"
@@ -32,6 +35,10 @@ if [ "$code" != "200" ]; then
   else
     echo "  [FAIL] 服务自愈失败（拉起后 90 秒仍未就绪——请人工检查 /tmp/dbsync-boot.log）"
     TOTAL_FAIL=$((TOTAL_FAIL + 1))
+    if [ -n "$LOGFLAG" ]; then
+      mkdir -p "$LOGDIR"
+      echo "$(date '+%Y-%m-%d %H:%M:%S') ALL_CHECK_FAILURE service_unhealed" >> "$HISTORY"
+    fi
     echo "######## 巡检中止（服务不可用） ########"
     echo "ALL_CHECK_FAILURE"
     exit $TOTAL_FAIL
@@ -41,21 +48,31 @@ else
 fi
 
 echo ""
-echo "######## 1/3 站点巡检 ########"
+echo "######## 0.5/5 磁盘水位检查（Wave141） ########"
+USE=$(df / | tail -1 | awk '{print int($5)}')
+if [ "$USE" -ge 97 ]; then
+  echo "  [FAIL] 磁盘水位 ${USE}% >= 97%——请清理（find /datasync/DBSYNC -name '*.tmp' -delete / 旧日志）"
+  TOTAL_FAIL=$((TOTAL_FAIL + 1))
+else
+  echo "  [OK] 磁盘水位 ${USE}%（< 97%）"
+fi
+
+echo ""
+echo "######## 1/5 站点巡检 ########"
 bash tools/site_inspect.sh $QUICK
 RC=$?
 [ $RC -gt 0 ] && echo "  >> 站点巡检失败（$RC）"
 TOTAL_FAIL=$((TOTAL_FAIL + RC))
 
 echo ""
-echo "######## 2/3 五环链路回归 ########"
+echo "######## 2/5 五环链路回归 ########"
 bash tools/regression_five_ring.sh $KEEP
 RC=$?
 [ $RC -gt 0 ] && echo "  >> 五环回归失败（$RC）"
 TOTAL_FAIL=$((TOTAL_FAIL + RC))
 
 echo ""
-echo "######## 3/4 文档门禁 ########"
+echo "######## 3/5 文档门禁 ########"
 python3 tools/check_manual_sync.py > /tmp/all_check_gate.txt 2>&1
 RC=$?
 grep -E "通过|OK" /tmp/all_check_gate.txt | tail -2
@@ -64,7 +81,7 @@ rm -f /tmp/all_check_gate.txt
 TOTAL_FAIL=$((TOTAL_FAIL + RC))
 
 echo ""
-echo "######## 4/4 文档双索引交叉校验 ########"
+echo "######## 4/5 文档双索引交叉校验 ########"
 bash tools/check_doc_index.sh
 RC=$?
 [ $RC -gt 0 ] && echo "  >> 双索引校验失败（$RC）"
@@ -72,5 +89,16 @@ TOTAL_FAIL=$((TOTAL_FAIL + RC))
 
 echo ""
 echo "######## 汇总: 累计失败 $TOTAL_FAIL ########"
-[ $TOTAL_FAIL -eq 0 ] && echo "ALL_CHECK_PASS" || echo "ALL_CHECK_FAILURE"
+if [ $TOTAL_FAIL -eq 0 ]; then
+  VERDICT="ALL_CHECK_PASS"
+else
+  VERDICT="ALL_CHECK_FAILURE"
+fi
+echo "$VERDICT"
+# Wave141：巡检历史落盘（--log 时追加时间戳判定行——基线固化，供趋势回看）
+if [ -n "$LOGFLAG" ]; then
+  mkdir -p "$LOGDIR"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}%" >> "$HISTORY"
+  echo "  [LOG] 已记录 $HISTORY"
+fi
 exit $TOTAL_FAIL
