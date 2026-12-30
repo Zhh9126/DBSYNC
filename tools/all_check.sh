@@ -101,4 +101,19 @@ if [ -n "$LOGFLAG" ]; then
   echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}%" >> "$HISTORY"
   echo "  [LOG] 已记录 $HISTORY"
 fi
+# Wave143：巡检后自动输出趋势摘要（连续失败与磁盘水位趋势——check_history_trend 简版）
+if [ -f "$HISTORY" ]; then
+  STREAK=0
+  while read -r hline; do
+    case "$hline" in
+      *ALL_CHECK_FAILURE*) STREAK=$((STREAK+1)) ;;
+      *) break ;;
+    esac
+  done <<EOF
+$(tac "$HISTORY" 2>/dev/null || tail -r "$HISTORY")
+EOF
+  D2=$(grep -o 'disk=[0-9]*%' "$HISTORY" | tail -2 | grep -o '[0-9]*')
+  DP=$(echo "$D2" | head -1); DC=$(echo "$D2" | tail -1)
+  echo "  趋势: 累计 $(grep -c . "$HISTORY") 次 / 连续失败 $STREAK / 磁盘 ${DP:-?}% -> ${DC:-?}%"
+fi
 exit $TOTAL_FAIL
