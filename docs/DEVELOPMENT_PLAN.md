@@ -1396,3 +1396,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - biz 全量回归 **581 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（本轮 170 探测：三端口 FAIL 仍中断）。
 - 纯脚本轮（无业务代码改动、零构建）；手册 17.5 同步描述。
 - 下一步（Wave155）：170 恢复（巡检历史 ext 字段直接可见）后抓真机任务（Oracle 凭据修正 / Timing 增量复验 / LLM 实测）；巡检即收尾持续运转（60 断言）。
+
+
+## 136. Wave155 交付（2026-12-30 18:20）：特征列对比（ColumnProfile——对标 NineData 快速对比）
+
+- **能力**：大数据量场景按列聚合特征核对源/目标（替代逐行比）——新增 **POST /database-sync/columnProfile**（只读白名单）+ **POST /database-sync/columnProfileExport**（CSV 导出：UTF-8 BOM + 中文表头 + X-Export-Rows）。
+- **特征集五元组**（全类型通用标准 SQL，单次扫描）：COUNT(*) / COUNT(col) / COUNT(DISTINCT col) / MIN(col) / MAX(col)。
+- **数值语义判等**（BigDecimal——9 与 9.0 判等，防跨库型字面格式误报）；null 安全；mismatchFields + 中文名（行数/非空/去重/最小/最大）；单列失败降级行。
+- **实现**：纯新增包 biz/compare/ColumnProfileService（执行层薄封装 + 六组静态纯函数：SQL 构建/特征行组装/判等/CSV/表对解析/列清单解析）；controller 薄委托（DatabaseSyncController 两个端点）。
+- **测试**：**Wave155ColumnProfileTest 13 例**全绿——biz 全量 **594 例全绿**（581 + 13）。
+- **真机实证**：H2 双库差异注入（删 1 行/改 1 值）后五特征 SQL 检出 cnt/dis/mn/mx 差异语义正确；端点参数校验「目标连接器不能为空」（业务校验级通过）；五环回归 PASS=7/0。
+- 过程修复：controller 补丁转义层错误两轮修正（filename= 引号）；内联 ssh 重启命令被 pkill 自匹配教训（重启须脚本文件方式——命令行含 spring-boot:run 字样会被自杀）。
+- 170 网段仍中断（外部数据源真机核对该能力顺延——H2 已实证执行层正确）；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
+- 下一步（Wave156）：170 恢复后 columnProfile 真机核对（Kingbase→MySQL 现网场景）+ Oracle 凭据修正 / Timing 增量复验 / LLM 实测；巡检即收尾持续运转。

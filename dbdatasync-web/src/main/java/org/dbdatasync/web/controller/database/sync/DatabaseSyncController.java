@@ -5,6 +5,7 @@ package org.dbdatasync.web.controller.database.sync;
 
 import org.dbdatasync.biz.ValidateSyncService;
 import org.dbdatasync.biz.DatabaseSyncService;
+import org.dbdatasync.biz.compare.ColumnProfileService;
 import org.dbdatasync.biz.vo.DatabaseSyncTaskVO;
 import org.dbdatasync.biz.vo.RestResult;
 import org.dbdatasync.common.enums.CommonTaskStatusEnum;
@@ -46,6 +47,9 @@ public class DatabaseSyncController extends BaseController {
 
     @Resource
     private DatabaseSyncService databaseSyncService;
+
+    @Resource
+    private ColumnProfileService columnProfileService;
 
     @Resource
     private ValidateSyncService validateSyncService;
@@ -374,6 +378,48 @@ public class DatabaseSyncController extends BaseController {
         } catch (Exception e) {
             logger.error(e.getLocalizedMessage(), e);
             return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
+     * Wave155：特征列对比（只读）——批量表对 × 列清单按列聚合特征核对源/目标
+     * （COUNT(*)/COUNT(col)/COUNT(DISTINCT col)/MIN/MAX 五特征，数值语义判等）。
+     */
+    @PostMapping("/columnProfile")
+    @ResponseBody
+    public RestResult columnProfile(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(columnProfileService.columnProfileCompare(getParams(request)));
+        } catch (Exception e) {
+            logger.error(e.getLocalizedMessage(), e);
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /**
+     * Wave155：特征列对比 CSV 导出（只读文件下载）——每列一行特征一致性摘要；
+     * UTF-8 BOM + 中文表头 + X-Export-Rows（与其他导出模式一致）。
+     */
+    @PostMapping("/columnProfileExport")
+    @ResponseBody
+    public ResponseEntity<byte[]> columnProfileExport(HttpServletRequest request) {
+        try {
+            String csv = columnProfileService.exportColumnProfileCsv(getParams(request));
+            String stamp = new java.text.SimpleDateFormat("yyyyMMddHHmmss").format(new java.util.Date());
+            String encoded = java.net.URLEncoder.encode("特征列对比-" + stamp + ".csv", "UTF-8").replace("+", "%20");
+            org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
+            headers.setContentType(org.springframework.http.MediaType.parseMediaType("text/csv;charset=UTF-8"));
+            headers.set(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                    "attachment; filename=\"column-profile-" + stamp + ".csv\"; filename*=UTF-8''" + encoded);
+            headers.set("X-Export-Rows", String.valueOf(countCsvDataRows(csv)));
+            return ResponseEntity.ok().headers(headers).body(csv.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.error("特征列对比 CSV 导出失败", e);
+            org.springframework.http.HttpHeaders errorHeaders = new org.springframework.http.HttpHeaders();
+            errorHeaders.setContentType(org.springframework.http.MediaType.parseMediaType("application/json;charset=UTF-8"));
+            byte[] body = com.alibaba.fastjson2.JSON.toJSONString(RestResult.restFail("特征列对比 CSV 导出失败：" + e.getMessage()))
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            return ResponseEntity.status(500).headers(errorHeaders).body(body);
         }
     }
 

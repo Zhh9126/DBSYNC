@@ -2044,3 +2044,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - --log 历史行新增 `ext=` 字段、趋势行新增外部源显示——**43 轮手动探测自动化**，恢复事件直接可观察。
 - 单命令完整健康视图（服务+磁盘+外部源+站点+五环+门禁+双索引）。纯脚本轮；biz 回归 581 例全绿。
 
+## 171. Wave155：特征列对比 ColumnProfile（对标 NineData 快速对比）（2026-12-30）
+
+- **POST /database-sync/columnProfile**（只读）+ CSV 导出：批量表对 × 列清单**五特征核对**（COUNT(*)/COUNT(col)/COUNT(DISTINCT col)/MIN/MAX）——大数据量快速核对替代逐行比。
+- **数值语义判等**（9 与 9.0 判等，防跨库型格式误报）；null 安全；mismatchFields + 中文名；单列失败降级。
+- 纯新增包 biz/compare（六组静态纯函数）；**Wave155ColumnProfileTest 13 例**——biz 全量 **594 例**；H2 真机差异注入检出语义实证；五环回归 PASS=7/0。
+
