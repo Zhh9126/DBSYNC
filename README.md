@@ -2004,3 +2004,25 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - **1.5 段内容断言**（6 核心页关键字——防「页面 200 但内容异常」）：/index/connector/mapping/validate-sync/audit-log/manual——终跑 **PASS=52/0**。
 - 双层内容防护（泛词 + 精确基线）实证。
+
+## 164. Wave148：巡检即收尾第 2 轮运转 + README 摘要补齐（2026-12-30）
+
+- 巡检即收尾第 2 轮运转（all_check --log）：**ALL_CHECK_PASS 全绿**；巡检历史 3 次（2 PASS + 1 修复）；磁盘深度清理 96%（1.9G）。
+- 预防性补齐 README 摘要章 158-162（Wave142-146）——避免 Wave 覆盖超容忍触发双索引 FAIL。
+
+## 165. Wave149：内容断言扩展至 10 核心页（2026-12-30）
+
+- **1.5 段从 6 页扩展到 10 页**：新增 /data-tracking/index（数据追踪）/sso-config/index（单点登录）/llm-config/index（AI 配置）/data-archive/index（数据归档）——覆盖**十大功能域**（工作台/连接/链路/校验/审计/手册/追踪/SSO/AI/归档）。
+- 终跑 **PASS=56 FAIL=0** 全绿；探测确认 sidebar 40 菜单 URL 已全验证、内容断言只对确认可用功能域页扩展。
+
+## 166. Wave150：巡检即收尾第 3 轮运转——平台自检能力完整里程碑（2026-12-30）
+
+- **ALL_CHECK_PASS 全绿**；巡检历史第 5 次记录（4 PASS + 1 前轮修复）——趋势稳定；biz 全量回归 **581 例全绿**（基线稳定无回归）。
+- **里程碑小结**：巡检体系（Wave131-149 十九轮建设）+ 巡检即收尾机制（Wave145 建立/146 首验/148-150 运转）——**平台自检能力完整**：五段自愈巡检 56 断言 + 581 单测 + 48/40 门禁 + 7 双索引。
+
+## 167. Wave151：taskProgress 运行级真机验证（170 恢复）（2026-12-30）
+
+- **170 网段恢复**（连续 42 轮中断后）——立即补 **Wave110 顺延项：taskProgress 运行级真机验证**。
+- GaussDB→MySQL 整库迁移真机闭环（w151_t 2000 行 5 分片并发 952ms）：taskProgress **完成态实证**——slicedTables=1、totalSlices=5、doneSlices=5、**percentSlices=100**、running=false；MySQL 目标 **2000 行 SUM(ID)=2001000 精确、中文无损**。
+- 双索引第 4 次检出文档缺口（README 摘要落后 4 章）——本轮补齐 164-167。
+
