@@ -55,12 +55,19 @@ RC=$?
 TOTAL_FAIL=$((TOTAL_FAIL + RC))
 
 echo ""
-echo "######## 3/3 文档门禁 ########"
+echo "######## 3/4 文档门禁 ########"
 python3 tools/check_manual_sync.py > /tmp/all_check_gate.txt 2>&1
 RC=$?
 grep -E "通过|OK" /tmp/all_check_gate.txt | tail -2
 [ $RC -gt 0 ] && echo "  >> 文档门禁失败（$RC）"
 rm -f /tmp/all_check_gate.txt
+TOTAL_FAIL=$((TOTAL_FAIL + RC))
+
+echo ""
+echo "######## 4/4 文档双索引交叉校验 ########"
+bash tools/check_doc_index.sh
+RC=$?
+[ $RC -gt 0 ] && echo "  >> 双索引校验失败（$RC）"
 TOTAL_FAIL=$((TOTAL_FAIL + RC))
 
 echo ""
