@@ -2174,3 +2174,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - check_history_trend.sh 加 4.5 段：ext 逐端口对比最近两条——FAIL→OK「外部源恢复」/ OK→FAIL「外部源中断」（**历史回看视角**，与巡检时 RECOVERED 输出互补）。
 - 双向变迁模拟验证正确；无变迁静默。Kingbase 中断持续（降级语义实战中）。biz 回归 600 例全绿。纯脚本轮。
 
+## 193. Wave177：巡检 GC 暂停指标段（2026-12-31）
+
+- site_inspect 1.8 段扩展 **jvm.gc.pause**：单次暂停 <1s（STW 异常）+ 平均 <100ms（GC 压力）双断言 + 次数/累计信息行。
+- 本轮实证：2575 次 / 累计 14.9s（平均 6ms/最大 6ms——健康）；全量断言 63→**65**。
+- **运行时可观测性三层终态**：heap + cpu + GC。biz 回归 600 例全绿。纯脚本轮。
+

@@ -94,6 +94,20 @@ if [ -n "$JVMHUSED" ] && [ -n "$JVMHMAX" ] && [ -n "$JVMCPU" ]; then
   JVMHUMB=$(python3 -c "print(int($JVMHUSED/1024/1024))" 2>/dev/null)
   JVMHMAMB=$(python3 -c "print(int($JVMHMAX/1024/1024))" 2>/dev/null)
   echo "  JVM 指标: heap=${JVMHUMB}MB/${JVMHMAMB}MB（${JVMHPCT}%） cpu=${JVMCPUPCT}%"
+  # Wave177：GC 暂停指标（jvm.gc.pause——单次 STW 与平均暂停，性能劣化前兆与 heap 互补）
+  GCJSON=$(curl -s -b "$CK" --max-time 5 "$BASE_URL/actuator/metrics/jvm.gc.pause" 2>/dev/null)
+  GCCOUNT=$(echo "$GCJSON" | python3 -c "import sys,json; m={x.get('statistic'):x.get('value') for x in (json.load(sys.stdin).get('measurements') or [])}; print(int(m.get('COUNT') or 0))" 2>/dev/null)
+  GCTOTAL=$(echo "$GCJSON" | python3 -c "import sys,json; m={x.get('statistic'):x.get('value') for x in (json.load(sys.stdin).get('measurements') or [])}; print(m.get('TOTAL_TIME') or 0)" 2>/dev/null)
+  GCMAX=$(echo "$GCJSON" | python3 -c "import sys,json; m={x.get('statistic'):x.get('value') for x in (json.load(sys.stdin).get('measurements') or [])}; print(m.get('MAX') or 0)" 2>/dev/null)
+  if [ -n "$GCCOUNT" ] && [ "$GCCOUNT" -gt 0 ]; then
+    GCAVGMS=$(python3 -c "print(int(round(1000.0 * $GCTOTAL / $GCCOUNT)))" 2>/dev/null)
+    GCMAXMS=$(python3 -c "print(int(round(1000.0 * $GCMAX)) if $GCMAX > 0 else 0)" 2>/dev/null)
+    [ "${GCMAXMS:-0}" -lt 1000 ] && ok || bad "GC 单次暂停 ${GCMAXMS}ms 超过 1 秒（STW 异常）"
+    [ "${GCAVGMS:-0}" -lt 100 ] && ok || bad "GC 平均暂停 ${GCAVGMS}ms 超过 100ms（GC 压力大）"
+    echo "  GC 指标: ${GCCOUNT} 次 / 累计 ${GCTOTAL}s（平均 ${GCAVGMS}ms / 最大 ${GCMAXMS}ms）"
+  else
+    echo "  GC 指标: 采集失败或尚无 GC 发生"
+  fi
 else
   bad "JVM 指标端点不可达（/actuator/metrics）"
   echo "  JVM 指标: 采集失败"
