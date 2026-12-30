@@ -1542,3 +1542,15 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - biz 全量回归 **600 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 22 次，ext 五端口全 OK）。
 - 纯验证轮（无业务代码改动、零构建——mock 与执行脚本为一次性临时资产）。
 - 下一步（Wave166）：巡检即收尾持续运转；LLM 真实凭据接入后生产实测（mock 已备好对照基线）。
+
+
+## 147. Wave166 交付（2026-12-30 23:40）：磁盘增长归因诊断（96% 稳态确认）+ 运转收尾
+
+- **磁盘归因结论**（du 全景扫描，数据留档）：
+  - /root/.m2 **501M**（org 406M——Maven 依赖必需，不动）；/datasync/run-wave32 **309M**（lib 198M 运行库 + data 92M SQLite 元库——必需）；/var/log 190M（系统日志——非本平台资产不动）；/datasync/DBSYNC 117M（代码+target）；
+  - **/tmp 150M 主体为其他系统测试残留**（synology_manage_*、neo4j_reg_test_*、license_servers_* 等约 1M×数十个——非本平台资产，**不越界清理**）；本平台残留（ck*.txt 会话 cookie 数十个）已清（微量）；
+  - **结论：磁盘 96%（1.7G 可用）为环境稳态**——无安全可回收的大空间（必需资产 ~1G + 系统占用），后续轮不再期待释放，巡检 0.5 段持续监控水位即可（≥97% FAIL 阈值不变）。
+- **LDAP 项对标核验**：SsoLdapService（211 行）已覆盖 authenticate/bindAsUser/匿名与 simple 绑定 + SsoConfigController /test 端点——**对标差距清单 LDAP 项实际已完成**（389 端口 170/171 均不可达同 LLM 环境常态，真机认证顺延）。
+- 日志轻清理（run-wave32/logs 20M→截断）；biz 全量回归 **600 例全绿**；巡检 all_check --log 全绿收尾（累计 23 次，ext 五端口全 OK）。
+- 纯运维诊断轮（无业务代码改动、零构建）。
+- 下一步（Wave167）：巡检即收尾持续运转；LLM/LDAP 真实服务接入后生产实测（mock 与代码均已备好）。
