@@ -1453,3 +1453,17 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 过程教训：PowerShell 内联 ssh 引号剥离陷阱（bash 单引号在 here-string 传输中丢失——复杂命令必须脚本文件方式）；Oracle JDBC catalog 容忍非 null（V2 实证 ORCL 传参也返回列——非 catalog 问题）。
 - biz 全量回归 **594 例全绿**（无回归）；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
 - 下一步（Wave159）：LLM 实测（需外部服务凭据）；columnProfile 前端弹窗接入；Oracle Timing 增量真机复验（171 可用）；巡检即收尾持续运转。
+
+
+## 140. Wave159 交付（2026-12-30 20:10）：Oracle Timing 增量真机复验（Wave157 修复路径 Oracle 库型完整实证）
+
+- **背景**：171-primary Oracle 可用（19c）；验证 Wave157 修复的「add 直达 Timing」路径在 Oracle 库型同样完整工作（历史 Timing 实证仅在 GaussDB 系）。
+- **Oracle Timing 增量闭环**（Oracle 171→MySQL 170，fullIncrement + Timing 状态列）：
+  - **add 全参一次落库正确**：model=fullIncrement、listenerType=timing、cron=*/5、eventFieldName=STATUS、insert=I、update=U（大写列名 STATUS）；
+  - **直接 start 无需 edit**：驱动启动成功；全量 20 行 SUM=2100 精确；
+  - DatabaseQuartzListener 对 Oracle 引擎跑通（每 5 秒「执行定时任务」扫描）；
+  - 注入增量（5 行 UPDATE STATUS='U' + VAL+100、2 行 INSERT STATUS='I'）→ **目标 22 行 SUM=6900 精确、id=1/5 val=110/150/U、id=21/22/I**——**状态列匹配触发语义在 Oracle 库型同样正确**；
+  - 场景清理干净（mapping/连接器/两侧库表全删）。
+- **平台链路覆盖小结**：Oracle 库型现已覆盖**整库迁移**（Wave158：300 行 SUM 精确 + columnProfile 三列全等）与 **Timing 增量**（本轮：add 直达 + 引擎 + 增量传播）。
+- biz 全量回归 **594 例全绿**（无回归）；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
+- 下一步（Wave160）：LLM 实测（需外部服务凭据）；columnProfile 前端弹窗接入；巡检即收尾持续运转。

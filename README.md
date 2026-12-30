@@ -2071,3 +2071,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **Oracle 171→MySQL 真机迁移首闭环**：300 行 **SUM=135450 精确**、5/5 分片 pct=100、中文无损；**columnProfile 跨 Oracle 三列全等**（Oracle/MySQL JDBC 特征可比）。
 - 171-primary 连通性实证（19c、凭据正确）；biz 回归 594 例全绿。
 
+## 175. Wave159：Oracle Timing 增量真机复验（Wave157 修复路径 Oracle 实证）（2026-12-30）
+
+- **Oracle 171→MySQL Timing 增量闭环**：add 全参一次落库（fullIncrement/timing/STATUS/I/U）→ **直接 start** → 全量 20 行 → 注入增量 → **22 行 SUM=6900 精确、U/I 语义正确**——状态列触发语义在 Oracle 库型同样正确。
+- DatabaseQuartzListener 对 Oracle 引擎跑通（每 5 秒扫描）。
+- **Oracle 链路覆盖小结**：整库迁移（Wave158）+ Timing 增量（本轮）双闭环；biz 回归 594 例全绿。
+
