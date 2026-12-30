@@ -49,6 +49,31 @@ if [ -n "$PREV" ] && [ -n "$CUR" ]; then
   fi
 fi
 
+# 4.5) 外部源状态变迁（Wave176——历史回看视角：中断 → 恢复事件提醒）
+# ext 字段逐端口对比最近两条：FAIL → OK 输出恢复提醒（与 all_check 巡检时的 RECOVERED 输出互补）
+LAST_EXT2=$(grep -o 'ext=[^ ]*' "$HISTORY" | tail -2)
+PREV_EXT=$(echo "$LAST_EXT2" | head -1 | sed 's/^ext=//')
+CUR_EXT=$(echo "$LAST_EXT2" | tail -1 | sed 's/^ext=//')
+if [ -n "$PREV_EXT" ] && [ -n "$CUR_EXT" ] && [ "$PREV_EXT" != "$CUR_EXT" ]; then
+  CHANGED=$(python3 - "$PREV_EXT" "$CUR_EXT" <<'PYEOF'
+import sys
+prev = dict(kv.split(':', 1) for kv in sys.argv[1].split(',') if ':' in kv)
+cur = dict(kv.split(':', 1) for kv in sys.argv[2].split(',') if ':' in kv)
+recovered = [k for k in cur if cur.get(k) == 'OK' and prev.get(k) == 'FAIL']
+lost = [k for k in cur if cur.get(k) == 'FAIL' and prev.get(k) == 'OK']
+print('RECOVERED:' + ','.join(recovered) if recovered else '', 'LOST:' + ','.join(lost) if lost else '')
+PYEOF
+)
+  RECOVERED_PART=$(echo "$CHANGED" | grep -o 'RECOVERED:[^ ]*' | cut -d: -f2)
+  LOST_PART=$(echo "$CHANGED" | grep -o 'LOST:[^ ]*' | cut -d: -f2)
+  if [ -n "$RECOVERED_PART" ]; then
+    echo "  外部源恢复: $RECOVERED_PART（上次 FAIL → 本次 OK——可执行顺延真机任务）"
+  fi
+  if [ -n "$LOST_PART" ]; then
+    echo "  外部源中断: $LOST_PART（上次 OK → 本次 FAIL——外部依赖不可用，相关任务可能失败）"
+  fi
+fi
+
 # 5) 判定
 if [ "$STREAK" -ge 3 ]; then
   echo "HISTORY_TREND_FAIL（连续 $STREAK 次巡检失败——需要人工介入）"

@@ -2169,3 +2169,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **降级语义首次实战**：巡检环 6 SKIP、0.9 记录 kb=FAIL 不计失败——**ALL_CHECK_PASS**（外部中断不误报平台健康）。
 - Wave169 修复鲁棒性：Kingbase 不可达下任务 remove 正常（残留全清）。biz 回归 600 例全绿。纯运维轮。
 
+## 192. Wave176：趋势脚本外部源变迁事件提醒（2026-12-31）
+
+- check_history_trend.sh 加 4.5 段：ext 逐端口对比最近两条——FAIL→OK「外部源恢复」/ OK→FAIL「外部源中断」（**历史回看视角**，与巡检时 RECOVERED 输出互补）。
+- 双向变迁模拟验证正确；无变迁静默。Kingbase 中断持续（降级语义实战中）。biz 回归 600 例全绿。纯脚本轮。
+
