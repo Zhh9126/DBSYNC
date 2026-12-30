@@ -58,15 +58,20 @@ else
 fi
 
 echo ""
-echo "######## 0.9/5 外部数据源探测（Wave154——可达性记录，不计入失败） ########"
-# 170 网段三端口（Kingbase/MySQL/Redis）——连续多轮中断已证明外部依赖不应计入平台健康；
-# 巡检记录可达性供历史回看，恢复时输出醒目提示（下轮状态确认 tail 历史即可见）
+echo "######## 0.9/5 外部数据源探测（Wave154/164——可达性记录，不计入失败） ########"
+# 170 网段三端口（Kingbase/MySQL/Redis）+ Oracle 双实例（Wave164：170-standby/171-primary——Wave158/159 真机依赖）
+# 连续多轮中断已证明外部依赖不应计入平台健康；巡检记录可达性供历史回看，恢复时输出醒目提示
 EXTKB=$(timeout 4 bash -c "echo > /dev/tcp/192.168.220.170/54321" 2>/dev/null && echo "OK" || echo "FAIL")
 EXTMY=$(timeout 4 bash -c "echo > /dev/tcp/192.168.220.170/3306" 2>/dev/null && echo "OK" || echo "FAIL")
 EXTRD=$(timeout 4 bash -c "echo > /dev/tcp/192.168.220.170/6389" 2>/dev/null && echo "OK" || echo "FAIL")
-echo "  外部数据源(170): kb=$EXTKB my=$EXTMY rd=$EXTRD（可达性记录——外部依赖不计入平台健康失败）"
+EXTO170=$(timeout 4 bash -c "echo > /dev/tcp/192.168.220.170/1521" 2>/dev/null && echo "OK" || echo "FAIL")
+EXTO171=$(timeout 4 bash -c "echo > /dev/tcp/192.168.220.171/1521" 2>/dev/null && echo "OK" || echo "FAIL")
+echo "  外部数据源: 170(kb=$EXTKB my=$EXTMY rd=$EXTRD ora=$EXTO170) 171(ora=$EXTO171)（可达性记录——外部依赖不计入平台健康失败）"
 if [ "$EXTKB" = "OK" ] || [ "$EXTMY" = "OK" ]; then
-  echo "  EXTERNAL_SOURCE_RECOVERED——170 可达：可执行顺延真机任务（Oracle 凭据修正/Timing 增量复验/LLM 实测）"
+  echo "  EXTERNAL_SOURCE_RECOVERED——170 可达：可执行顺延真机任务（Oracle 真机回归/Timing 增量复验）"
+fi
+if [ "$EXTO171" = "OK" ] && [ "$EXTO170" != "OK" ]; then
+  echo "  ORACLE_171_ONLY——171-primary 可达（170-standby 不可达/ORA-01033 常态）：Oracle 真机任务走 171"
 fi
 
 echo ""
@@ -110,7 +115,7 @@ echo "$VERDICT"
 # Wave141：巡检历史落盘（--log 时追加时间戳判定行——基线固化，供趋势回看）
 if [ -n "$LOGFLAG" ]; then
   mkdir -p "$LOGDIR"
-  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}% ext=kb:$EXTKB,my:$EXTMY,rd:$EXTRD" >> "$HISTORY"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}% ext=kb:$EXTKB,my:$EXTMY,rd:$EXTRD,ora170:$EXTO170,ora171:$EXTO171" >> "$HISTORY"
   echo "  [LOG] 已记录 $HISTORY"
 fi
 # Wave143：巡检后自动输出趋势摘要（连续失败与磁盘水位趋势——check_history_trend 简版）

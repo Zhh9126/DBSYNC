@@ -2100,3 +2100,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 与「测试连接」「测试流式」并列——**三层诊断工具齐备**（网络层/chat 层/流式层）。
 - js 基线平衡通过（PASS=60）；biz 回归 600 例全绿（纯前端轮）。
 
+## 180. Wave164：巡检 0.9 段扩展 Oracle 双实例探测（2026-12-30）
+
+- 外部源探测从 170 三端口扩展为**五端口全景**：170（kb/my/rd/ora）+ **171（ora——Wave158/159 Oracle 真机依赖）**；历史行 ext 加 ora170/ora171（兼容旧格式）。
+- 新增 ORACLE_171_ONLY 提示（171-primary 可达而 170-standby 不可达时 Oracle 任务走 171）。
+- biz 回归 600 例全绿；巡检 ALL_CHECK_PASS（累计 21 次）。纯脚本轮。
+
