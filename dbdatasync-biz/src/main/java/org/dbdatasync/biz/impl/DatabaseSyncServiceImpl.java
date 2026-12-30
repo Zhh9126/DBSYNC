@@ -1663,7 +1663,11 @@ public class DatabaseSyncServiceImpl implements DatabaseSyncService {
             List<String> sourceNames = tableMappings.stream().map(TableMapping::getSourceTable).collect(Collectors.toList());
             Map<String, Table> sourceMetaMap = loadMetaTableMap(taskId, mapping, sourceNames);
             for (TableMapping tableMapping : tableMappings) {
-                Table sourceTable = sourceMetaMap.get(tableMapping.getSourceTable());
+                // Wave158：key 小写归一匹配（loadMetaTableMap 的 key 已 toLowerCase——
+                // Oracle-族大写表名场景 get 原样表名恒不命中，误报「源表不存在」）
+                String sourceKey = tableMapping.getSourceTable() == null ? null
+                        : tableMapping.getSourceTable().toLowerCase();
+                Table sourceTable = sourceMetaMap.get(sourceKey);
                 if (sourceTable == null) {
                     throw new BizException(String.format("源表 [%s] 不存在或无法读取元数据", tableMapping.getSourceTable()));
                 }

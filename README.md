@@ -2064,3 +2064,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **修复后一步直达**：add 全参 → DB JSON 一次性落库正确 → **直接 start** → 全量 20 行 → 增量注入 → **22 行 SUM=6900 精确、U/I 语义正确**（无需 edit）。
 - biz 回归 594 例全绿（无回归）；场景清理干净。
 
+## 174. Wave158：Oracle 真机迁移回归首闭环 + 修复源表匹配大小写缺陷（2026-12-30）
+
+- **缺陷**（GaussDB 小写表名掩盖两年）：loadMetaTableMap key 小写归一 vs 调用方 get 原样表名——Oracle 大写表名恒不命中（误报「源表不存在」）；JDBC 探针实证 metadata 层正常。
+- **修复**：调用方 get 改 toLowerCase() 归一（一行修复）。
+- **Oracle 171→MySQL 真机迁移首闭环**：300 行 **SUM=135450 精确**、5/5 分片 pct=100、中文无损；**columnProfile 跨 Oracle 三列全等**（Oracle/MySQL JDBC 特征可比）。
+- 171-primary 连通性实证（19c、凭据正确）；biz 回归 594 例全绿。
+

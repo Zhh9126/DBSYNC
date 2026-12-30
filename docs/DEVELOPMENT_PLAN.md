@@ -1438,3 +1438,18 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
   - 场景清理干净（mapping/连接器/两侧库表全删）。
 - biz 全量回归 **594 例全绿**（无回归）；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
 - 下一步（Wave158）：Oracle 实例恢复后真机回归；LLM 实测；columnProfile 前端弹窗接入（database-sync-detail 结构对比弹窗扩展）；巡检即收尾持续运转。
+
+
+## 139. Wave158 交付（2026-12-30 19:55）：Oracle 真机迁移回归首闭环 + 修复源表匹配大小写缺陷
+
+- **背景**：171-primary Oracle 连通性实证（19c Enterprise、凭据正确——170-standby 仍 ORA-01033 环境问题）；执行 Oracle 真机迁移回归（历史顺延项）。
+- **缺陷发现与修复（GaussDB 小写表名长期掩盖）**：`/database-sync/add` 校验报「源表 [W158_T] 不存在或无法读取元数据」——**根因**：loadMetaTableMap 的 Map key 已 `toLowerCase()` 归一（注释明确「Oracle-族回读为实际大写名」），但**调用方 get 用原样表名**——Oracle 大写表名（W158_T）恒不命中（GaussDB 小写表名 w151_t 场景 key=原样名恰好命中，掩盖两年）；JDBC 层探针实证 getColumns(null,"SYSTEM","W158_T")=3 列正常（排除 catalog/schema/JDBC 层嫌疑）。
+- **修复**：调用方 get 改 `toLowerCase()` 归一匹配（DatabaseSyncServiceImpl.buildTableGroups——一行修复 + 注释）。
+- **Oracle 真机迁移回归首闭环**（Oracle 171→MySQL 170，300 行）：
+  - add 成功（修复后）+ start 成功；taskProgress **1 表 5/5 分片 pct=100**；
+  - **MySQL 目标 300 行 SUM=135450 精确**（3×(1+…+300)）；中文字符串样本无损；
+  - **columnProfile 跨 Oracle 核对**：ID/VAL/NAME **三列全 equal=True**（cnt 300/300——Oracle 与 MySQL 两侧 JDBC 特征可比）；
+  - 场景清理干净（任务/连接器/两侧库表全删）。
+- 过程教训：PowerShell 内联 ssh 引号剥离陷阱（bash 单引号在 here-string 传输中丢失——复杂命令必须脚本文件方式）；Oracle JDBC catalog 容忍非 null（V2 实证 ORCL 传参也返回列——非 catalog 问题）。
+- biz 全量回归 **594 例全绿**（无回归）；门禁 48/48 通过；巡检 all_check --log 全绿收尾。
+- 下一步（Wave159）：LLM 实测（需外部服务凭据）；columnProfile 前端弹窗接入；Oracle Timing 增量真机复验（171 可用）；巡检即收尾持续运转。
