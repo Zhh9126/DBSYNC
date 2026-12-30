@@ -1271,3 +1271,11 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机终验**：`all_check.sh --log` 全绿 `ALL_CHECK_PASS`（磁盘 96% 通过 + 四段全过）+ 历史落盘生效（`2026-12-30 11:38:58 ALL_CHECK_PASS fail=0 disk=96%`）。
 - 纯工具轮（无业务代码改动、零构建）；门禁 48/48 通过。170 网段仍中断（连续第三十三轮）。
 - 下一步（Wave142）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、LLM 外部服务接入后实测、巡检历史趋势消费评估（all_check_history 读取脚本/告警）。
+
+
+## 123. Wave142 交付（2026-12-30 12:05，趋势消费）：巡检历史趋势脚本（check_history_trend）
+
+- **巡检历史趋势消费**（`tools/check_history_trend.sh`，可选行数参数默认 20）：读取 `all_check_history.log` 输出——最近 N 次记录、累计 PASS/FAIL、**当前连续失败计数**（连续 ≥3 告警 `HISTORY_TREND_FAIL` 退出码 1——需人工介入）、**磁盘水位趋势**（最近两次对比 + 高企上升 WARN）；历史不存在输出 `HISTORY_EMPTY`（提示先 `--log` 建立）。
+- **双路径验证**：健康路径（真实历史 1 次 PASS）→ `HISTORY_TREND_OK`；**告警路径演练**（注入 3 条模拟失败行）→ `HISTORY_TREND_FAIL`（连续 3 次正确检出）→ 还原后回归 OK。
+- 纯工具轮（无业务代码改动、零构建）；门禁 48/48 通过。170/171 全部不可达（连续第三十四轮）。
+- 下一步（Wave143）：170 恢复后补 taskProgress 运行级真机验证（Wave110 顺延项）、Oracle-170 凭据修正后真机回归、LLM 外部服务接入后实测、巡检趋势脚本接入 all_check 尾段评估（巡检后自动输出趋势摘要）。
