@@ -2049,4 +2049,5 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **POST /database-sync/columnProfile**（只读）+ CSV 导出：批量表对 × 列清单**五特征核对**（COUNT(*)/COUNT(col)/COUNT(DISTINCT col)/MIN/MAX）——大数据量快速核对替代逐行比。
 - **数值语义判等**（9 与 9.0 判等，防跨库型格式误报）；null 安全；mismatchFields + 中文名；单列失败降级。
 - 纯新增包 biz/compare（六组静态纯函数）；**Wave155ColumnProfileTest 13 例**——biz 全量 **594 例**；H2 真机差异注入检出语义实证；五环回归 PASS=7/0。
+- **追加真机核对**（170 恢复窗口）：Kingbase→MySQL 真异构 300 行（删行+改值注入）——id 列检出 cnt/nn/dis/mx、v 列检出 dis/mx、s 列仅行数差（值域不变——语义精确）。
 
