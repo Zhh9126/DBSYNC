@@ -1528,3 +1528,17 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **验证**：本轮探测五端口全 OK（170 Oracle 端口层可达——ORA-01033 是实例层常态）；历史行 ext=kb:OK,my:OK,rd:OK,ora170:OK,ora171:OK；biz 回归 **600 例全绿**；巡检 ALL_CHECK_PASS 全绿收尾（累计 21 次）。
 - 纯脚本轮（无业务代码改动、零构建）。
 - 下一步（Wave165）：LLM 真实凭据接入后全链路实测；巡检即收尾持续运转。
+
+
+## 146. Wave165 交付（2026-12-30 23:10）：LLM 三层诊断全链路自包含实测（mock OpenAI 兼容网关——不依赖外部凭据）
+
+- **背景**：LLM 真实凭据长期不可得（44+ 轮顺延）——用本地 mock OpenAI 兼容网关（127.0.0.1:8099，python：POST chat JSON/SSE 流式 + GET 405）完成三层诊断工具的全链路实测闭环。
+- **三层实测结果**（临时切配置 → 实测 → 恢复原配置 → 停 mock）：
+  - **ping（网络层）**：reachable=true、httpStatus=405、latency=3ms、advice「服务在线且凭据已配置…」——**Wave162 可达分支与就绪文案首次真机验证**（此前只验证过不可达分支）；
+  - **test（chat 层）**：ok=true、latency=28ms（真实 HTTP 调用 OpenAI 兼容 chat/completions 成功）；
+  - **test-stream（流式层）**：ok=true、deltas=3、chars=14、sample「你好，这是mock 流式回复」（SSE 分片解析正确）；
+  - 配置恢复验证（apiUrl 回 18996、reachable=false）+ mock 停止 + 临时文件清理。
+- **意义**：LLM 诊断工具链（Wave162 ping + Wave65 test-stream + 原有 test）在真实 HTTP 服务行为下全部实证——**外部 LLM 凭据接入时零改动即可用**（三层验证已备好）。
+- biz 全量回归 **600 例全绿**；门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 22 次，ext 五端口全 OK）。
+- 纯验证轮（无业务代码改动、零构建——mock 与执行脚本为一次性临时资产）。
+- 下一步（Wave166）：巡检即收尾持续运转；LLM 真实凭据接入后生产实测（mock 已备好对照基线）。

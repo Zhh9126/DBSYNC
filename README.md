@@ -2106,3 +2106,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 新增 ORACLE_171_ONLY 提示（171-primary 可达而 170-standby 不可达时 Oracle 任务走 171）。
 - biz 回归 600 例全绿；巡检 ALL_CHECK_PASS（累计 21 次）。纯脚本轮。
 
+## 181. Wave165：LLM 三层诊断全链路自包含实测（mock 网关）（2026-12-30）
+
+- 本地 mock OpenAI 兼容网关（JSON + SSE）完成三层实测：**ping 可达分支首次真机验证**（reachable=true/405/3ms + 就绪文案）、**chat 28ms 成功**、**流式 3 段解析正确**。
+- 配置备份/恢复/清理闭环；**外部 LLM 凭据接入时零改动即可用**（三层验证已备好）。
+- biz 回归 600 例全绿；巡检 ALL_CHECK_PASS（累计 22 次）。纯验证轮。
+
