@@ -1506,3 +1506,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机验证**：当前配置（127.0.0.1:18996 无监听）→ **不可达分支正确**（reachable=false、ConnectException、advice「先确认网关地址与端口再排查凭据」）；HTTP 层语义对照（平台自身 login 200 可达）。
 - 门禁 48/48 通过；巡检 all_check --log 全绿收尾（累计 19 次）。
 - 下一步（Wave163）：LLM 真实凭据接入后实测（chat/test 全链路）；前端 llm-config 页加「探测」按钮；巡检即收尾持续运转。
+
+
+## 144. Wave163 交付（2026-12-30 22:15）：llm-config 页「轻量探测」按钮（ping 前端闭环）
+
+- **交付**：AI 配置页（llmconfig）按钮区加「**轻量探测**」按钮（lcPing）——Wave162 ping 端点前端闭环：
+  - 按钮 title 说明诊断分层语义（可达 + chat 失败 = 凭据/模型问题；不可达 = 网络或服务未启动）；
+  - **badge 结果**：可达 → 绿 badge「服务在线（HTTP xxx）N ms」（title 悬浮 advice）；不可达 → 红 badge「不可达」+ bootGrowl 提醒（warning——不可达是预期初始态非错误）；
+  - 与「测试连接」（真实 chat）、「测试流式」（SSE 探针）并列——三层诊断工具齐备（网络层/chat 层/流式层）。
+- **验证**：HTML/JS 落位（2+4 处）；静态资源同步 target/classes；js 基线平衡检查通过（PASS=60）；端点复验（不可达分支 advice 正确）；biz 回归 **600 例全绿**；巡检 all_check --log 全绿收尾（累计 20 次）。
+- 纯前端轮（Java 零改动——ping 端点 Wave162 已交付）。
+- 下一步（Wave164）：LLM 真实凭据接入后全链路实测（ping/chat/流式三层）；巡检即收尾持续运转。

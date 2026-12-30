@@ -2094,3 +2094,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 任何 HTTP 状态码判在线；探测不带 Authorization；3 秒超时；advice 四态文案。
 - **Wave162LlmPingTest 6 例**——biz 全量 **600 例**；真机不可达分支实证（ConnectException + 建议文案正确）。
 
+## 179. Wave163：llm-config 页「轻量探测」按钮（ping 前端闭环）（2026-12-30）
+
+- AI 配置页加「轻量探测」按钮（lcPing）：可达 → 绿 badge「服务在线（HTTP xxx）N ms」；不可达 → 红 badge + warning 提醒。
+- 与「测试连接」「测试流式」并列——**三层诊断工具齐备**（网络层/chat 层/流式层）。
+- js 基线平衡通过（PASS=60）；biz 回归 600 例全绿（纯前端轮）。
+

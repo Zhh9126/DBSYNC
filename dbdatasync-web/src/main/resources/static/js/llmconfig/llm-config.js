@@ -330,6 +330,37 @@
         });
     };
 
+    /* Wave163：LLM 网关轻量可达性探测（HTTP 层 ping——不消耗 token 的诊断分层） */
+    window.lcPing = function () {
+        var badge = el('lcPingBadge');
+        badge.style.display = 'inline-block';
+        badge.className = 'badge badge-outline';
+        badge.textContent = '探测中…';
+        badge.title = '';
+        doPoster('/llm-config/ping', {}, function (res) {
+            if (res && res.success) {
+                var data = res.data || {};
+                if (data.reachable) {
+                    badge.className = 'badge badge-success';
+                    badge.textContent = '服务在线' + (data.httpStatus ? '（HTTP ' + String(data.httpStatus).substring(0, 8) + '）' : '')
+                        + (data.latencyMillis != null ? ' ' + data.latencyMillis + ' ms' : '');
+                    badge.title = String(data.advice || '');
+                } else {
+                    badge.className = 'badge badge-error';
+                    badge.textContent = '不可达';
+                    badge.title = String(data.httpStatus || '') + ' ' + String(data.advice || '');
+                    if (typeof bootGrowl === 'function') {
+                        bootGrowl('LLM 网关不可达——' + String(data.advice || '').substring(0, 120), 'warning');
+                    }
+                }
+            } else {
+                badge.className = 'badge badge-error';
+                badge.textContent = '探测失败';
+                badge.title = (res && res.message) || '';
+            }
+        });
+    };
+
     /* Wave65：流式能力探针（验证网关是否支持 stream=true SSE 流式返回） */
     window.lcTestStream = function () {
         var badge = el('lcStreamBadge');

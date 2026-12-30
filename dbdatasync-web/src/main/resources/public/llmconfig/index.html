@@ -88,6 +88,11 @@
                         <i class="fa fa-bolt" aria-hidden="true"></i> 测试流式
                     </button>
                     <span id="lcStreamBadge" class="badge badge-outline" style="display:none;"></span>
+                    <button type="button" class="btn btn-default" onclick="window.lcPing()"
+                            title="HTTP 层轻量探测（不消耗 token）：可达 + chat 失败 = 凭据/模型问题；不可达 = 网络或服务未启动">
+                        <i class="fa fa-signal" aria-hidden="true"></i> 轻量探测
+                    </button>
+                    <span id="lcPingBadge" class="badge badge-outline" style="display:none;"></span>
                 </div>
             </div>
         </section>
