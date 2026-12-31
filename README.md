@@ -2292,3 +2292,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - build 新增 keyColumns 参数（分析端 UNIQUE KEY 拉链建表链路完整）+ **Wave190 列名无类型 DDL 缺陷修复**（列名+类型元数据组装）。
 - **Wave197Scd2BuildKeyTest 4 例**——biz **646 例**全绿；磁盘 97%→96%（journal vacuum 176M）。
 
+## 214. Wave198：数仓方向 B——分层建模管理（2026-12-31）
+
+- **WarehouseLayerRegistry**（四层 ODS/DWD/DWS/ADS + 前缀命名规范 + 层推断）+ **模型目录**（JSON 落盘 upsert/层过滤/模糊查）。
+- 端点四条（layers/models list 只读白名单；save/remove 写）；命名校验拒绝对错层前缀。
+- **Wave198WarehouseLayerTest 8 例**——biz **654 例**全绿；巡检 58 次。
+

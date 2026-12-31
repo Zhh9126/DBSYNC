@@ -1943,3 +1943,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **磁盘紧急处理**：journal vacuum 释放 176M + /var/log/messages 截断 + .m2 元数据清理——**97% → 96%**（0.5 段恢复 OK）。
 - 端点验证：keyColumns 参数解析正常（外部断网连接失败路径）；巡检 ALL_CHECK_PASS（第 57 次）。
 - 下一步（Wave198）：数仓方向 B——分层建模管理（分层注册 + 模型目录 + 命名规范 + 分层血缘视图）。
+
+
+## 179. Wave198 交付（2026-12-31 16:45）：数仓方向 B——分层建模管理（层注册 + 模型目录 + 命名规范）
+
+- **交付**（数仓方向 B 第一步）：
+  - **WarehouseLayerRegistry**（biz/warehouse 纯函数）：ODS 贴源层 / DWD 明细层（SCD2 拉链标准形态）/ DWS 汇总层 / ADS 应用层——四层定义（码/名/表前缀/描述/顺序）+ 层码归一 + **表名命名规范校验**（前缀 ods_/dwd_/dws_/ads_）+ 按表名推断层 + 模型条目校验；
+  - **WarehouseModelService**（模型目录 JSON 落盘 data/warehouse-models.json——原子写）：save 登记（upsert by id + 命名规范校验）/ list（层过滤 + searchKey 模糊）/ remove；
+  - **WarehouseController**：POST /warehouse/layers + /warehouse/models/list（**只读白名单**）+ models/save + models/remove（写端点）。
+- **端点验证**：四层定义返回 ✓；模型登记成功（用户拉链/DWD/dwd_user_scd/用户域）；**命名规范校验拒绝**（ods_user 登记到 DWD 层被拒——错误信息含层前缀提示）；DWD 层过滤 total=1。
+- **测试**：**Wave198WarehouseLayerTest 8 例**——biz 全量回归 **654 例全绿**（646+8）；巡检 ALL_CHECK_PASS（第 58 次）。
+- 下一步（Wave199）：方向 B 第二步——模型目录前端页（warehouse/index 分层管理——层下拉+模型 CRUD+层视图）+ sidebar 菜单。

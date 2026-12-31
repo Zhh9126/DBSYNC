@@ -85,6 +85,8 @@ public class RbacPolicy {
             "/sso-config/session-policy",
             "/llm-config/ping",
             "/scd2/preview",
+            "/warehouse/layers",
+            "/warehouse/models/list",
             "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",
