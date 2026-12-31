@@ -2281,3 +2281,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **buildScd2Ddl 四参重载**：Doris/StarRocks/SelectDB——主键前置 + **UNIQUE KEY + DISTRIBUTED BY HASH**（upsert 语义适配拉链）；无键回退 DUPLICATE 明细模型。
 - **Wave195Scd2DorisTest 6 例**——biz **642 例**全绿（SCD2 套件 42 例）。
 
+## 212. Wave196：手册第 23 章拉链管理（2026-12-31）
+
+- **用户意见**：「这些内容要展示在操作手册」——SCD2 六阶段交付此前仅功能总表一行无操作章节。
+- 新增**第 23 章**四节：入口操作/拉链语义/分析端适配/API 一览（手册 22→23 章）。
+- 渲染 5 锚点 ✓ 门禁 48/48；biz 642 全绿。纯文档轮。
+
