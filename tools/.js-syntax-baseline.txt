@@ -27,6 +27,7 @@ mapping-detail.js:0 1 0
 mapping-events.js:0 0 0
 data-list.js:2 3 0
 monitor.js:0 3 0
+scd2.js:0 0 0
 schema-compare.js:0 1 0
 security-headers.js:0 0 0
 sql-convert.js:0 1 0

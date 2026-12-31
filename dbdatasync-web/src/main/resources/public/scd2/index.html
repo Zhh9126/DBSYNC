@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page scd2-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">拉链管理</h2>
+            <p class="ui-page-desc">SCD2 蜈蚣表（缓慢变化维 Type 2）——源表变更历史拉链保留（数仓分层：贴源层 ODS → DWD 清洗）。</p>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">连接与表 <span class="panel-sub">源表 → 目标拉链表（表名 + _scd 可覆盖）</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-3 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="scdSrcConn">源连接器 ID</label>
+                        <input id="scdSrcConn" class="form-input" type="text" placeholder="连接管理页查看"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="scdSrcDb">源库</label>
+                        <input id="scdSrcDb" class="form-input" type="text" placeholder="如 TEST"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="scdSrcSchema">源 Schema</label>
+                        <input id="scdSrcSchema" class="form-input" type="text" placeholder="如 public"/>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="scdTable">源表名</label>
+                        <input id="scdTable" class="form-input" type="text" placeholder="如 dim_user"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="scdTgtConn">目标连接器 ID</label>
+                        <input id="scdTgtConn" class="form-input" type="text" placeholder="构建/同步时必填"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="scdTgtDb">目标库</label>
+                        <input id="scdTgtDb" class="form-input" type="text" placeholder="如 dwd"/>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="scdTgtTable">目标拉链表（可选）</label>
+                        <input id="scdTgtTable" class="form-input" type="text" placeholder="默认 源表_scd"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="scdKeys">业务主键列（增量必填）</label>
+                        <input id="scdKeys" class="form-input" type="text" placeholder="如 id 或 id,code"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="scdLimit">预览行数（默认 10）</label>
+                        <input id="scdLimit" class="form-input" type="number" value="10" min="1" max="200"/>
+                    </div>
+                </div>
+                <div class="etl-head-actions">
+                    <button type="button" class="btn btn-default" onclick="window.scd2Preview()" title="源表样本行 + 模拟拉链三列（首批全开链形态）">
+                        <i class="fa fa-eye" aria-hidden="true"></i> 预览
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.scd2Ddl()" title="生成目标拉链表蜈蚣 DDL（valid_from/valid_to/is_current 三列追加）">
+                        <i class="fa fa-code" aria-hidden="true"></i> 生成 DDL
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.scd2Build()" title="源全量 → 目标拉链表首批全开链（建表 + rebuild 封全重开 + 批量开链）">
+                        <i class="fa fa-database" aria-hidden="true"></i> 全量构建
+                    </button>
+                    <button type="button" class="btn btn-primary" onclick="window.scd2Sync()" title="增量拉链：rowHash 变更识别 → 封旧链 + 开新链（源删除保留历史）">
+                        <i class="fa fa-link" aria-hidden="true"></i> 增量同步
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">结果 <span class="panel-sub" id="scdResultBadge" style="display:none;"></span></h3>
+            </div>
+            <div class="panel-body">
+                <pre id="scdResult" class="text-tertiary" style="font-size:12px; max-height:420px; overflow:auto;">等待操作——预览 / 生成 DDL / 全量构建 / 增量同步</pre>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/scd2/scd2.js}"></script>
+</html>
