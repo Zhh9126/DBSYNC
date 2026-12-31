@@ -48,6 +48,10 @@ public class DataCatalogService {
     @Resource
     private org.dbdatasync.biz.LineageService lineageService;
 
+    /** Wave202：数仓模型目录（资产总览整合——分层建模统计） */
+    @Resource
+    private org.dbdatasync.biz.warehouse.WarehouseModelService warehouseModelService;
+
     /** 资产总览：任务计数、运行中计数与最近同步时间。 */
     public JSONObject summary() {
         JSONObject out = new JSONObject();
@@ -72,6 +76,29 @@ public class DataCatalogService {
         out.put("compareCount", compares.size());
         out.put("etlCount", pipelines.size());
         out.put("lastSyncAt", lastSyncAt);
+        // Wave202：数仓分层模型统计（资产总览整合——分层建模纳入资产面）
+        try {
+            org.dbdatasync.biz.warehouse.WarehouseLayerRegistry.LAYERS.forEach(layer -> {
+                out.put("warehouse" + layer.get("code"), 0);
+            });
+            JSONObject wh = warehouseModelService.list(new java.util.HashMap<String, String>());
+            Object models = wh == null ? null : wh.get("models");
+            if (models instanceof List) {
+                for (Object mo : (List<?>) models) {
+                    if (mo instanceof JSONObject) {
+                        String code = ((JSONObject) mo).getString("layerCode");
+                        if (code != null) {
+                            String key = "warehouse" + code;
+                            out.put(key, ((Number) (out.get(key) == null ? 0 : out.get(key))).intValue() + 1);
+                        }
+                    }
+                }
+            }
+            out.put("warehouseTotal", wh == null ? 0 : (wh.get("total") == null ? 0 : ((Number) wh.get("total")).intValue()));
+        } catch (Exception ignore) {
+            // 数仓模型目录未初始化时容错（资产总览不因此失败）
+        }
+
         return out;
     }
 

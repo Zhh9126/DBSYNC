@@ -5,7 +5,7 @@
     <div class="ui-page-head">
         <div>
             <h2 class="ui-page-title">数仓分层</h2>
-            <p class="ui-page-desc">ODS 贴源层 → DWD 明细层（SCD2 拉链）→ DWS 汇总层 → ADS 应用层——模型目录与层命名规范管理（数仓分层建模）。</p>
+            <p class="ui-page-desc">ODS 贴源层 → DWD 明细层（SCD2 拉链）→ DWS 汇总层 → ADS 应用层——模型目录与层命名规范管理（数仓分层建模）。<a href="/scd2/index" style="color:inherit;text-decoration:underline;">拉链管理（SCD2 构建/同步）</a></p>
         </div>
         <div class="etl-head-actions">
             <button type="button" class="btn btn-default" onclick="window.whLoadLayers()">
@@ -97,8 +97,7 @@
                 <table class="table">
                     <thead>
                     <tr><th>层</th><th>模型名</th><th>表名</th><th>主题域</th><th>描述</th><th>操作</th></tr>
-                    </thead>
-                    <tbody id="whModelBody">
+                    </thead>                    <tbody id="whModelBody">
                     <tr><td colspan="6" class="text-tertiary">加载中…</td></tr>
                     </tbody>
                 </table>
