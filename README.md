@@ -2227,3 +2227,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 上轮瞬时 97% → 深度清理：error.log.1 gzip + info/warn/boot truncate + /tmp 五环 SQLite 残留清理。
 - 水位恢复 96%<97% OK；biz 600 全绿；巡检第 45 次 ALL_CHECK_PASS。纯运维轮。
 
+## 203. Wave187：新方向开发计划——SCD2 拉链表路线（2026-12-31）
+
+- **用户意见**：「元数据—贴源层—血缘转换—DWD 可以关注蜈蚣表（SCD2）」。
+- 调查：血缘已有（库/表/字段级）；**SCD2 空白**——新核心方向。
+- **六阶段路线**（Wave187+）：① Scd2Support 纯函数（拉链 DDL/封开链 SQL/行 hash）→ ② 只读端点（preview/ddl）→ ③ 全量构建执行 → ④ 增量拉链（hash 变更识别+封开链）→ ⑤ 分层血缘整合（ODS→DWD）→ ⑥ 前端管理页。每阶段测试+真机+文档。
+- 本轮计划入库（文档轮）。
+
