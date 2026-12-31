@@ -1815,3 +1815,17 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 每阶段：纯函数测试 + 相邻回归 + 真机验证（外部恢复窗口）+ 文档三件套 + 双分支推送。
 - 本轮为**计划制定轮**（无代码改动——用户意见与路线图入库）。
 - 下一步（Wave188）：执行阶段 1——biz/scd Scd2Support 纯函数包 + Wave187/188 测试（外部恢复窗口顺延项并行保留）。
+
+
+## 169. Wave188 交付（2026-12-31 12:10）：SCD2 阶段 1——biz/scd 纯函数包（拉链核心）
+
+- **交付**（用户意见路线阶段 1）：**biz/scd/Scd2Support**——SCD2 拉链表（蜈蚣表）核心纯函数支撑：
+  - **buildScd2Ddl**：拉链目标表 DDL（源列透传 + 追加 valid_from/valid_to/is_current 三列 VARCHAR(32)/INT——字符串日期跨库可移植；MySQL 反引号/ANSI 双引号）；
+  - **buildOpenChainInsertSql**：开链 INSERT 模板（拉链三列占位参数）；
+  - **buildCloseChainUpdateSql**：封链 UPDATE 模板（pk 匹配 + is_current=1 过滤——复合主键支持；无主键列抛 IllegalArgumentException）；
+  - **buildCloseAllSql**：全量重建封全链；
+  - **rowHash**：行 hash 变更识别（"|" 定界 + null 哨兵 \N 的 SHA-256 hex——源行 vs 目标当前链行对比触发封开链）；
+  - **hasScd2Columns**：DDL 幂等检查；**isValidChainWindow**：链数据质量校验（开链哨兵值/闭链区间有序）。
+- **测试**：**Wave188Scd2Test 15 例全绿**（一次通过）——biz 全量回归 **615 例全绿**（600 + 15）。
+- 本轮为纯函数轮（无端点/无部署——执行层后续阶段薄封装）。
+- 下一步（Wave189）：SCD2 阶段 2——只读端点 POST /scd2/preview + /scd2/ddl（RbacPolicy 白名单 + 真机参数验证）。

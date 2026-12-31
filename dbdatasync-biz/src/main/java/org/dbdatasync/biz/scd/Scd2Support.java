@@ -1,0 +1,228 @@
+/**
+ * DBDataSync Copyright 2020-2026 All Rights Reserved.
+ */
+package org.dbdatasync.biz.scd;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Wave188：SCD2 拉链表（蜈蚣表）核心纯函数支撑（数仓分层：贴源层 ODS → DWD 清洗）。
+ *
+ * <p>SCD2（Slowly Changing Dimension Type 2）语义：源表每次变更在目标拉链表
+ * 「封旧链 + 开新链」——历史版本完整保留（valid_from &lt; valid_to 区间），
+ * is_current=1 的唯一当前链代表最新值。</p>
+ *
+ * <p>本类只做静态纯函数（DDL/SQL 模板构建 + 行 hash 变更识别 + 链区间校验），
+ * 执行层（连接/事务/调度）由后续阶段的 Service 薄封装完成。</p>
+ *
+ * @author DBDataSync
+ * @version 2.1.7
+ * @date 2026-12-31
+ */
+public final class Scd2Support {
+
+    private Scd2Support() {
+    }
+
+    /** 拉链三列（目标表追加）——生效时间 */
+    public static final String VALID_FROM = "valid_from";
+
+    /** 拉链三列——失效时间 */
+    public static final String VALID_TO = "valid_to";
+
+    /** 拉链三列——当前链标记 */
+    public static final String IS_CURRENT = "is_current";
+
+    /** 开链哨兵值（永久生效——is_current=1 的链 valid_to 恒为此值） */
+    public static final String MAX_VALID_TO = "9999-12-31";
+
+    /** 行 hash 字段分隔符（拼接定界防跨字段歧义） */
+    static final String HASH_DELIMITER = "|";
+
+    /** 拉链三列清单（顺序固定：追加 DDL/INSERT 用） */
+    public static final List<String> SCD2_COLUMNS =
+            Arrays.asList(VALID_FROM, VALID_TO, IS_CURRENT);
+
+    /**
+     * 拉链目标表 DDL 构建：源表列原样透传 + 拉链三列追加（蜈蚣形态）。
+     *
+     * @param connectorType 连接器类型（MySQL 族反引号、其他 ANSI 双引号）
+     * @param targetTable   目标拉链表名
+     * @param columnDefs    源列定义（如 ["id INT PRIMARY KEY", "name VARCHAR(20)"]）
+     * @return CREATE TABLE DDL（valid_from VARCHAR(32)/valid_to VARCHAR(32)/is_current INT——
+     *         字符串日期兼容异构库型，跨库可移植性优先）
+     */
+    static String buildScd2Ddl(String connectorType, String targetTable, List<String> columnDefs) {
+        boolean mysql = connectorType != null && connectorType.toUpperCase().contains("MYSQL");
+        String q = mysql ? "`" : "\"";
+        List<String> allDefs = new ArrayList<>();
+        if (columnDefs != null) {
+            for (String def : columnDefs) {
+                if (def != null && !def.trim().isEmpty()) {
+                    allDefs.add(def.trim());
+                }
+            }
+        }
+        allDefs.add(q + VALID_FROM + q + " VARCHAR(32)");
+        allDefs.add(q + VALID_TO + q + " VARCHAR(32)");
+        allDefs.add(q + IS_CURRENT + q + " INT");
+        return "CREATE TABLE " + q + targetTable + q + " (" + String.join(", ", allDefs) + ")";
+    }
+
+    /**
+     * 开链 SQL 模板构建：INSERT 目标拉链表（源列 + 拉链三列）——首批构建/重建后重开用。
+     * valid_from/valid_to/is_current 由执行层以占位参数填充（NOW-格式化 / 9999-12-31 / 1）。
+     *
+     * @param connectorType 连接器类型（标识符包装）
+     * @param targetTable   目标拉链表
+     * @param sourceColumns 源列清单（不含拉链三列）
+     * @return INSERT SQL（占位符 ?, ?, ? 对应拉链三列）
+     */
+    static String buildOpenChainInsertSql(String connectorType, String targetTable, List<String> sourceColumns) {
+        boolean mysql = connectorType != null && connectorType.toUpperCase().contains("MYSQL");
+        String q = mysql ? "`" : "\"";
+        List<String> cols = new ArrayList<>();
+        if (sourceColumns != null) {
+            for (String c : sourceColumns) {
+                if (c != null && !c.trim().isEmpty()) {
+                    cols.add(q + c.trim() + q);
+                }
+            }
+        }
+        cols.add(q + VALID_FROM + q);
+        cols.add(q + VALID_TO + q);
+        cols.add(q + IS_CURRENT + q);
+        List<String> marks = new ArrayList<>();
+        for (int i = 0; i < cols.size() - 3; i++) {
+            marks.add("?");
+        }
+        marks.add("?");
+        marks.add("?");
+        marks.add("?");
+        return "INSERT INTO " + q + targetTable + q + " (" + String.join(", ", cols) + ") VALUES ("
+                + String.join(", ", marks) + ")";
+    }
+
+    /**
+     * 封链 SQL 模板构建：UPDATE 目标拉链表封旧链（is_current=1 → 0、valid_to=封链时刻）。
+     *
+     * @param connectorType 连接器类型（标识符包装）
+     * @param targetTable   目标拉链表
+     * @param keyColumns    业务主键列（匹配当前链）
+     * @return UPDATE SQL（WHERE pk=? AND is_current=1；SET valid_to=? 首位占位）
+     */
+    static String buildCloseChainUpdateSql(String connectorType, String targetTable, List<String> keyColumns) {
+        boolean mysql = connectorType != null && connectorType.toUpperCase().contains("MYSQL");
+        String q = mysql ? "`" : "\"";
+        List<String> where = new ArrayList<>();
+        if (keyColumns != null) {
+            for (String k : keyColumns) {
+                if (k != null && !k.trim().isEmpty()) {
+                    where.add(q + k.trim() + q + " = ?");
+                }
+            }
+        }
+        if (where.isEmpty()) {
+            throw new IllegalArgumentException("封链 SQL 至少需要一个业务主键列");
+        }
+        where.add(q + IS_CURRENT + q + " = 1");
+        return "UPDATE " + q + targetTable + q + " SET " + q + VALID_TO + q + " = ?, " + q + IS_CURRENT + q
+                + " = 0 WHERE " + String.join(" AND ", where);
+    }
+
+    /**
+     * 全量重建封链 SQL：封目标表全部当前链（重建模式第一步——封全后按最新快照重开）。
+     *
+     * @param connectorType 连接器类型
+     * @param targetTable   目标拉链表
+     * @return UPDATE SQL（WHERE is_current=1）
+     */
+    static String buildCloseAllSql(String connectorType, String targetTable) {
+        boolean mysql = connectorType != null && connectorType.toUpperCase().contains("MYSQL");
+        String q = mysql ? "`" : "\"";
+        return "UPDATE " + q + targetTable + q + " SET " + q + VALID_TO + q + " = ?, " + q + IS_CURRENT + q
+                + " = 0 WHERE " + q + IS_CURRENT + q + " = 1";
+    }
+
+    /**
+     * 行 hash（变更识别）：字段值按序拼接（"|" 定界 + null 转哨兵 "\\N" 防 null/空串歧义）
+     * 的 SHA-256 十六进制——源行 vs 目标当前链行 hash 不等即变更（触发封链+开链）。
+     *
+     * @param values 字段值（按列序——null 安全）
+     * @return 64 位十六进制小写；空清单返回常量 hash（空输入稳定）
+     */
+    static String rowHash(List<String> values) {
+        StringBuilder sb = new StringBuilder();
+        if (values != null) {
+            for (int i = 0; i < values.size(); i++) {
+                if (i > 0) {
+                    sb.append(HASH_DELIMITER);
+                }
+                sb.append(values.get(i) == null ? "\\N" : values.get(i));
+            }
+        }
+        return sha256Hex(sb.toString());
+    }
+
+    /**
+     * 目标列清单是否已含拉链三列（防重复追加——DDL 幂等检查）。
+     */
+    static boolean hasScd2Columns(List<String> columnNames) {
+        if (columnNames == null) {
+            return false;
+        }
+        for (String name : columnNames) {
+            if (name == null) {
+                continue;
+            }
+            String lower = name.trim().toLowerCase();
+            if (VALID_FROM.equals(lower) || VALID_TO.equals(lower) || IS_CURRENT.equals(lower)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 链区间校验（拉链数据质量）：开链（is_current=1）valid_to 必须为哨兵值；
+     * 闭链（is_current=0）valid_from &lt; valid_to；开链 valid_from 非空。
+     *
+     * @param validFrom 生效时间（字符串日期——兼容异构）
+     * @param validTo   失效时间
+     * @param isCurrent 当前链标记
+     * @return true=合法链
+     */
+    static boolean isValidChainWindow(String validFrom, String validTo, boolean isCurrent) {
+        if (validFrom == null || validFrom.trim().isEmpty()) {
+            return false;
+        }
+        if (isCurrent) {
+            return MAX_VALID_TO.equals(validTo == null ? "" : validTo.trim());
+        }
+        if (validTo == null || validTo.trim().isEmpty()) {
+            return false;
+        }
+        return validFrom.trim().compareTo(validTo.trim()) < 0;
+    }
+
+    /** SHA-256 十六进制（小写） */
+    private static String sha256Hex(String input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] bytes = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : bytes) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            // SHA-256 为 JVM 内置算法——不可达防御
+            throw new IllegalStateException("SHA-256 不可用", e);
+        }
+    }
+}

@@ -2234,3 +2234,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **六阶段路线**（Wave187+）：① Scd2Support 纯函数（拉链 DDL/封开链 SQL/行 hash）→ ② 只读端点（preview/ddl）→ ③ 全量构建执行 → ④ 增量拉链（hash 变更识别+封开链）→ ⑤ 分层血缘整合（ODS→DWD）→ ⑥ 前端管理页。每阶段测试+真机+文档。
 - 本轮计划入库（文档轮）。
 
+## 204. Wave188：SCD2 阶段 1——biz/scd 纯函数包（2026-12-31）
+
+- **Scd2Support**：拉链 DDL（三列追加）+ 开链/封链/重建 SQL 模板 + **行 hash 变更识别**（SHA-256 + null 哨兵）+ 链区间校验。
+- **Wave188Scd2Test 15 例**一次全绿——biz 全量 **615 例**（600+15）。纯函数轮（执行层后续薄封装）。
+
