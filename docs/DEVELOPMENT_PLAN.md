@@ -1908,3 +1908,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 每方向：纯函数先行 + 端点 + 页面 + 测试 + 真机（可用窗口）+ 文档三件套。
 - 本轮为**调研与路线图轮**（用户意见入库——无代码改动）。
 - 下一步（Wave195）：方向 A 第一步——Doris/StarRocks 连接器类型（MySQL 协议接入 + 类型映射 + 建表模型适配）。
+
+
+## 176. Wave195 交付（2026-12-31 15:25）：SCD2 拉链 DDL 的 Doris/StarRocks 建表模型适配（方向 A）+ Wave194 结论修正
+
+- **Wave194 调研结论修正**（重要）：dbdatasync-connector 仓库实际有 **26 个连接器模块**——**Doris/StarRocks/ClickHouse/TiDB/OceanBase 连接器已存在**（DorisConnector getType()="Doris"、StarRocksConnector="StarRocks"，含 StreamLoad/SchemaResolver/类型体系）——Wave194「无分析型目标端」结论有误（未查连接器模块清单）。**真实差距在链路适配层**（SCD2/建表模型/数仓语义在分析端的适配）——方向 A 重定义为「分析端链路适配」。
+- **交付**（方向 A——SCD2 拉链 DDL 的 Doris/StarRocks/SelectDB 建表模型适配）：
+  - **buildScd2Ddl 新增四参重载**（keyColumns）：Doris/StarRocks/SelectDB 分支——**主键列前置 + UNIQUE KEY(主键) + DISTRIBUTED BY HASH(首主键) BUCKETS 10**（Unique 模型 upsert 语义天然适配拉链 is_current 维护——重开链同主键覆盖）；无主键回退 **DUPLICATE KEY(首列) 明细模型**（开链只追加语义成立）；
+  - 主键列内联 PRIMARY KEY 子句剥离（Doris Unique Key 语法不兼容）；仅使用实际匹配存在的键列（缺失键忽略）；三参签名向后兼容（非分析端逻辑不变）。
+- **测试**：**Wave195Scd2DorisTest 6 例**（Unique Key DDL/复合主键前置排序/无键 Duplicate 回退/缺失键忽略/StarRocks 同语法/三参兼容）——biz 全量回归 **642 例全绿**（636+6）。
+- 门禁 48/48 通过；巡检 ALL_CHECK_PASS（第 55 次）。外部全断持续（Doris 实例真机验证顺延——恢复后 /scd2/ddl 对 Doris 连接器自动生成 Unique 模型 DDL）。
+- 下一步（Wave196）：方向 A 第二步——SCD2 build/sync 链路对分析端的 keyColumns 透传（页面已传——build 侧建表用四参 DDL）+ Doris 真机（可用窗口）。

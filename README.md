@@ -2275,3 +2275,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **差距**：① 无分析型目标端（Doris/StarRocks MySQL 协议 9030 可低成本接入）；② 无分层建模管理；③ 无指标/质量规则体系。
 - **六方向路线图**（Wave195+）：**A 分析型目标端**（Doris/StarRocks）→ **B 分层建模**（ODS/DWD/DWS/ADS+模型目录+分层血缘）→ **C SQL 建模任务**（dbt 风格 ref/增量物化）→ **D 质量规则** → **E 指标管理** → **F 入仓运维**。SCD2 整合为 DWD 物化选项。
 
+## 211. Wave195：SCD2 DDL 的 Doris/StarRocks 适配 + 结论修正（2026-12-31）
+
+- **修正**：26 个连接器模块——**Doris/StarRocks/ClickHouse 已存在**（Wave194 差距结论有误）；真差距在**链路适配层**。
+- **buildScd2Ddl 四参重载**：Doris/StarRocks/SelectDB——主键前置 + **UNIQUE KEY + DISTRIBUTED BY HASH**（upsert 语义适配拉链）；无键回退 DUPLICATE 明细模型。
+- **Wave195Scd2DorisTest 6 例**——biz **642 例**全绿（SCD2 套件 42 例）。
+

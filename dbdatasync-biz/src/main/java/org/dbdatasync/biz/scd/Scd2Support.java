@@ -49,28 +49,112 @@ public final class Scd2Support {
 
     /**
      * 拉链目标表 DDL 构建：源表列原样透传 + 拉链三列追加（蜈蚣形态）。
+     * 三参兼容签名（无业务主键——Doris/StarRocks 走 Duplicate 明细模型回退）。
      *
      * @param connectorType 连接器类型（MySQL 族反引号、其他 ANSI 双引号）
      * @param targetTable   目标拉链表名
      * @param columnDefs    源列定义（如 ["id INT PRIMARY KEY", "name VARCHAR(20)"]）
-     * @return CREATE TABLE DDL（valid_from VARCHAR(32)/valid_to VARCHAR(32)/is_current INT——
-     *         字符串日期兼容异构库型，跨库可移植性优先）
+     * @return CREATE TABLE DDL
      */
     static String buildScd2Ddl(String connectorType, String targetTable, List<String> columnDefs) {
-        boolean mysql = connectorType != null && connectorType.toUpperCase().contains("MYSQL");
-        String q = mysql ? "`" : "\"";
-        List<String> allDefs = new ArrayList<>();
+        return buildScd2Ddl(connectorType, targetTable, columnDefs, null);
+    }
+
+    /**
+     * Wave195：拉链目标表 DDL 构建（Doris/StarRocks 建表模型适配——数仓方向 A 分析型目标端）。
+     *
+     * <p>Doris/StarRocks 分支（MySQL 协议 9030——标识符不加引号）：
+     * 主键列按序前置 + UNIQUE KEY(主键) + DISTRIBUTED BY HASH(首主键) BUCKETS 10——
+     * Unique 模型 upsert 语义天然适配拉链 is_current 维护（重开链同主键覆盖旧链）；
+     * 无主键回退 DUPLICATE KEY(首列) 明细模型（开链只追加语义成立）。</p>
+     *
+     * @param keyColumns 业务主键列名（Doris/StarRocks Unique Key 用——可空）
+     */
+    static String buildScd2Ddl(String connectorType, String targetTable, List<String> columnDefs, List<String> keyColumns) {
+        List<String> defs = new ArrayList<>();
         if (columnDefs != null) {
             for (String def : columnDefs) {
                 if (def != null && !def.trim().isEmpty()) {
-                    allDefs.add(def.trim());
+                    defs.add(def.trim());
                 }
             }
         }
+        List<String> keys = new ArrayList<>();
+        if (keyColumns != null) {
+            for (String k : keyColumns) {
+                if (k != null && !k.trim().isEmpty()) {
+                    keys.add(k.trim());
+                }
+            }
+        }
+        String type = connectorType == null ? "" : connectorType.toUpperCase();
+        boolean analytic = type.contains("DORIS") || type.contains("STARROCKS") || type.contains("SELECTDB");
+        if (analytic) {
+            return buildAnalyticScd2Ddl(targetTable, defs, keys);
+        }
+        boolean mysql = type.contains("MYSQL");
+        String q = mysql ? "`" : "\"";
+        List<String> allDefs = new ArrayList<>(defs);
         allDefs.add(q + VALID_FROM + q + " VARCHAR(32)");
         allDefs.add(q + VALID_TO + q + " VARCHAR(32)");
         allDefs.add(q + IS_CURRENT + q + " INT");
         return "CREATE TABLE " + q + targetTable + q + " (" + String.join(", ", allDefs) + ")";
+    }
+
+    /**
+     * Doris/StarRocks/SelectDB 拉链 DDL（Wave195）：Unique/Duplicate 模型 + 分桶。
+     */
+    private static String buildAnalyticScd2Ddl(String targetTable, List<String> defs, List<String> keys) {
+        // 主键列前置（Unique Key 语法要求——键列必须排最前）；仅使用实际匹配存在的键列
+        List<String> keyDefs = new ArrayList<>();
+        List<String> effectiveKeys = new ArrayList<>();
+        List<String> otherDefs = new ArrayList<>(defs);
+        if (!keys.isEmpty()) {
+            for (String key : keys) {
+                String matched = null;
+                for (int i = 0; i < otherDefs.size(); i++) {
+                    String def = otherDefs.get(i);
+                    String name = def.split("\\s+")[0].trim();
+                    if (key.equalsIgnoreCase(name)) {
+                        matched = def;
+                        otherDefs.remove(i);
+                        break;
+                    }
+                }
+                if (matched != null) {
+                    keyDefs.add(stripPrimaryKeyClause(matched));
+                    effectiveKeys.add(key);
+                }
+            }
+        }
+        List<String> allDefs = new ArrayList<>(keyDefs);
+        allDefs.addAll(otherDefs);
+        allDefs.add(VALID_FROM + " VARCHAR(32)");
+        allDefs.add(VALID_TO + " VARCHAR(32)");
+        allDefs.add(IS_CURRENT + " INT");
+        StringBuilder sb = new StringBuilder("CREATE TABLE ").append(targetTable)
+                .append(" (").append(String.join(", ", allDefs)).append(") ");
+        if (effectiveKeys.isEmpty()) {
+            // 无主键：Duplicate 明细模型（首列为排序键——空表回退 DUPLICATE KEY(拉链列)）
+            String dupKey = defs.isEmpty() ? VALID_FROM : firstColumnName(defs.get(0));
+            sb.append("DUPLICATE KEY(").append(dupKey).append(")");
+        } else {
+            sb.append("UNIQUE KEY(").append(String.join(", ", effectiveKeys)).append(")");
+        }
+        String hashKey = effectiveKeys.isEmpty() ? VALID_FROM : effectiveKeys.get(0);
+        sb.append(" DISTRIBUTED BY HASH(").append(hashKey).append(") BUCKETS 10");
+        return sb.toString();
+    }
+
+    /** 列定义去掉主键子句（Doris Unique Key 模型不兼容 PRIMARY KEY 列内联） */
+    private static String stripPrimaryKeyClause(String columnDef) {
+        return columnDef.replaceAll("(?i)\\s+PRIMARY\\s+KEY\\s*$", "").trim();
+    }
+
+    /** 取列名（列定义首 token） */
+    private static String firstColumnName(String columnDef) {
+        String[] parts = columnDef.split("\\s+");
+        return parts.length > 0 ? parts[0].trim() : VALID_FROM;
     }
 
     /**
