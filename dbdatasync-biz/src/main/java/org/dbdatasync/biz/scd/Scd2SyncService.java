@@ -47,6 +47,9 @@ public class Scd2SyncService {
     @Resource
     private ConnectorFactory connectorFactory;
 
+    @Resource
+    private org.dbdatasync.biz.LineageService lineageService;
+
     /**
      * 增量拉链同步（写链路）：变更识别 + 封开链。
      *
@@ -96,6 +99,13 @@ public class Scd2SyncService {
         out.put("openedCount", counts[1]);
         out.put("keyColumns", keyColumns);
         out.put("durationMillis", System.currentTimeMillis() - start);
+        // Wave192：血缘补录（失败不阻断主链路——WARN 记录）
+        try {
+            lineageService.collectScd2(params.get("sourceConnectorId"), params.get("targetConnectorId"),
+                    params.get("sourceTable").trim(), targetTable, "SCD2 增量拉链");
+        } catch (Exception lineageEx) {
+            logger.warn("SCD2 血缘补录失败（同步继续）: {}", lineageEx.getMessage());
+        }
         return out;
     }
 

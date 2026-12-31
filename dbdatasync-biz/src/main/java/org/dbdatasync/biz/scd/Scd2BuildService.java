@@ -49,6 +49,9 @@ public class Scd2BuildService {
     @Resource
     private ConnectorFactory connectorFactory;
 
+    @Resource
+    private org.dbdatasync.biz.LineageService lineageService;
+
     /**
      * 全量构建（写链路）：源全量 → 目标拉链表首批全开链。
      *
@@ -82,6 +85,13 @@ public class Scd2BuildService {
         out.put("validFrom", now);
         out.put("rebuild", rebuild);
         out.put("durationMillis", System.currentTimeMillis() - start);
+        // Wave192：血缘补录（失败不阻断主链路——WARN 记录）
+        try {
+            lineageService.collectScd2(sourceConnectorId, targetConnectorId,
+                    params.get("sourceTable").trim(), targetTable, "SCD2 全量构建");
+        } catch (Exception lineageEx) {
+            logger.warn("SCD2 血缘补录失败（构建继续）: {}", lineageEx.getMessage());
+        }
         return out;
     }
 

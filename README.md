@@ -2256,3 +2256,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **Wave191Scd2SyncTest 8 例**——biz **633 例**全绿（SCD2 套件 33 例）。
 - **SCD2 核心链路完成**（阶段 1-4：纯函数→只读端点→全量构建→增量拉链——用户意见核心诉求闭环）。
 
+## 208. Wave192：SCD2 阶段 5——血缘自动补录（2026-12-31）
+
+- **LineageService.collectScd2**：表级边（源表→拉链表）稳定幂等 ID「scd2:目标表名」；build/sync 成功后**自动补录**（WARN 不阻断）。
+- 分层血缘视图：ODS→DWD 同步边 + SCD2 拉链 DWD 加工边并列可查。
+- **Wave192Scd2LineageTest 3 例**——biz **636 例**全绿（SCD2 套件 36 例）。
+

@@ -121,6 +121,38 @@ public class LineageServiceImpl implements LineageService {
         storageService.delete(query);
     }
 
+    /**
+     * Wave192：SCD2 拉链任务血缘补录（表级边——源表 → 目标拉链表）。
+     * mappingId 用稳定 ID「scd2:目标表名」（幂等——先清旧边再录入）。
+     */
+    @Override
+    public void collectScd2(String sourceConnectorId, String targetConnectorId,
+                            String sourceTable, String targetTable, String taskName) {
+        if (StringUtil.isBlank(sourceTable) || StringUtil.isBlank(targetTable)) {
+            return;
+        }
+        String lineageId = scd2LineageId(targetTable);
+        removeByMappingId(lineageId);
+        Connector sourceConnector = profileComponent.getConnector(sourceConnectorId);
+        Connector targetConnector = profileComponent.getConnector(targetConnectorId);
+        if (null == sourceConnector || null == targetConnector) {
+            return;
+        }
+        String sourceType = sourceConnector.getConfig().getConnectorType();
+        String targetType = targetConnector.getConfig().getConnectorType();
+        Map edge = buildEdge(lineageId, GRANULARITY_TABLE, sourceConnectorId, targetConnectorId,
+                sourceTable, targetTable, sourceType, targetType,
+                StringUtil.isBlank(taskName) ? "SCD2 拉链" : taskName, System.currentTimeMillis());
+        List<Map> edges = new ArrayList<>();
+        edges.add(edge);
+        storageService.addBatch(StorageEnum.LINEAGE, null, edges);
+    }
+
+    /** SCD2 血缘稳定 ID（目标表名派生——幂等键） */
+    static String scd2LineageId(String targetTable) {
+        return "scd2:" + (targetTable == null ? "" : targetTable.trim().toLowerCase());
+    }
+
     @Override
     public List<FieldMapping> getFieldMappings(String mappingId, String sourceTable, String targetTable) {
         List<FieldMapping> result = new ArrayList<>();
