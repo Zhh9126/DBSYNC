@@ -2212,3 +2212,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - biz 600 全绿；巡检第 42 次 ALL_CHECK_PASS（全断降级连续验证）；JVM heap 27%/GC 平均 6ms 健康。
 - 纯运转轮（零构建）。外部任务继续顺延。
 
+## 200. Wave184：错误日志自动轮转（2026-12-31）
+
+- 0.7 段扩展**轮转**：error.log >40000 行 → 归档 error.log.1 + 本体保留 1000 行 + state 重置（防中断期刷屏无限增长）。
+- **实战触发**（40339 行 → ROTATE）+ 二次巡检 0 增量（state 同步正确）；biz 回归 600 例全绿。纯脚本轮。
+

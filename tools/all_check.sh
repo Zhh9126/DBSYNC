@@ -114,6 +114,15 @@ if [ -f "$ERRLOG" ]; then
     echo "  错误日志: 当前 ${ERRNOW} 行（首次记录基线）"
   fi
   echo "$ERRNOW" > "$ERRSTATE"
+  # Wave184：错误日志轮转（>40000 行时——旧档 error.log.1 归档 + 本体截断保留最近 1000 行，
+  # state 同步重置——防外部长期中断期错误刷屏导致日志无限增长）
+  if [ "$ERRNOW" -gt 40000 ]; then
+    cp "$ERRLOG" "$ERRLOG.1"
+    tail -1000 "$ERRLOG.1" > "$ERRLOG.tmp" && mv "$ERRLOG.tmp" "$ERRLOG"
+    ERRNOW2=$(wc -l < "$ERRLOG" | tr -d ' ')
+    echo "$ERRNOW2" > "$ERRSTATE"
+    echo "  [ROTATE] error.log 已轮转（归档 ${ERRNOW} 行到 error.log.1，本体保留最近 ${ERRNOW2} 行）"
+  fi
   # Wave182：错误模式 top3（尾部 500 行采样——常见异常模式归并，运维可读性）
   ERRTOP=$(tail -500 "$ERRLOG" | grep -oE "(too many clients already|Connection to [0-9.:]+ refused|connect timed out|ORA-[0-9]+|KSQLException|PSQLException|ConnectException|SocketTimeoutException|BizException)" | sort | uniq -c | sort -rn | head -3)
   if [ -n "$ERRTOP" ]; then
