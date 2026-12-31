@@ -97,6 +97,28 @@ else
 fi
 
 echo ""
+echo "######## 0.7/5 错误日志增量（Wave180——两次巡检间 error.log 新增，不计入失败） ########"
+# 错误率观察面：增量提示人工查看（错误内容各异，巡检不做语义判断——外部依赖中断期连接失败会暴增，属背景噪声）
+ERRLOG=/datasync/run-wave32/logs/error.log
+ERRSTATE=/datasync/run-wave32/logs/.errln.state
+if [ -f "$ERRLOG" ]; then
+  ERRNOW=$(wc -l < "$ERRLOG" | tr -d ' ')
+  if [ -f "$ERRSTATE" ]; then
+    ERRLAST=$(cat "$ERRSTATE" | tr -d ' ')
+    ERRDELTA=$(( ERRNOW - ERRLAST ))
+    echo "  错误日志: 当前 ${ERRNOW} 行（上次巡检后新增 ${ERRDELTA} 行）"
+    if [ "$ERRDELTA" -gt 200 ]; then
+      echo "  [WARN] 巡检间隔内错误新增 ${ERRDELTA} 行——建议查看 error.log（外部依赖中断或异常风暴时会出现）"
+    fi
+  else
+    echo "  错误日志: 当前 ${ERRNOW} 行（首次记录基线）"
+  fi
+  echo "$ERRNOW" > "$ERRSTATE"
+else
+  echo "  错误日志: error.log 不存在（尚无错误记录）"
+fi
+
+echo ""
 echo "######## 1/5 站点巡检 ########"
 bash tools/site_inspect.sh $QUICK
 RC=$?
