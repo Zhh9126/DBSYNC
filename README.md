@@ -2245,3 +2245,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 方言采样（MySQL/PG LIMIT、Oracle ROWNUM、limit≤200）；**Wave189Scd2ServiceTest 6 例**——biz **621 例**全绿。
 - 端点三场景参数校验过（外部断网级；数据级待恢复）。
 
+## 206. Wave190：SCD2 阶段 3——全量构建执行（2026-12-31）
+
+- **POST /scd2/build**（写链路）：源全量 → 目标拉链表首批全开链（建表容错复用 + rebuild 封全重开 + 批量开链 500/批防大事务）。
+- **Wave190Scd2BuildTest 4 例**——biz **625 例**全绿（SCD2 套件 25 例）；build 端点参数校验过（数据级待外部恢复）。
+
