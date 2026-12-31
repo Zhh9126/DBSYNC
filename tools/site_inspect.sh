@@ -59,6 +59,8 @@ check_page_content "/manual" "文档基线"
 check_page_content "/data-tracking/index" "数据追踪"
 check_page_content "/sso-config/index" "单点登录"
 check_page_content "/llm-config/index" "AI 配置"
+# Wave181：功能词级断言——近期新功能按钮渲染防退化（按钮丢失时页面仍 200 但功能不可用）
+check_page_content "/llm-config/index" "轻量探测"
 check_page_content "/data-archive/index" "数据归档"
 echo "  内容断言: $KEYCHECKS 个核心页关键字（失败 $KEYFAIL）"
 
