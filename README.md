@@ -2222,3 +2222,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - biz 600 全绿；巡检第 44 次 ALL_CHECK_PASS（全断约 2 小时降级稳定；日志轮转后 0 增量；GC 健康）。
 - 纯运转轮（零构建）。外部任务继续顺延。
 
+## 202. Wave186：磁盘深度清理（0.5 段阈值防护）（2026-12-31）
+
+- 上轮瞬时 97% → 深度清理：error.log.1 gzip + info/warn/boot truncate + /tmp 五环 SQLite 残留清理。
+- 水位恢复 96%<97% OK；biz 600 全绿；巡检第 45 次 ALL_CHECK_PASS。纯运维轮。
+
