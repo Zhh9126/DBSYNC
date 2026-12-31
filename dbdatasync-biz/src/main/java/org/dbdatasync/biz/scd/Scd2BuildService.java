@@ -56,7 +56,9 @@ public class Scd2BuildService {
      * 全量构建（写链路）：源全量 → 目标拉链表首批全开链。
      *
      * @param params sourceConnectorId/sourceDatabase/sourceSchema/sourceTable/targetConnectorId/
-     *               targetDatabase/targetTable（可选默认 源表_scd）/rebuild（可选 1=封全重开）
+     *               targetDatabase/targetTable（可选默认 源表_scd）/rebuild（可选 1=封全重开）/
+     *               keyColumns（可选逗号分隔业务主键——分析端 Doris/StarRocks Unique 建表模型用，
+     *               Wave197 方向 A：透传给四参 buildScd2Ddl 生成 UNIQUE KEY 拉链表）
      * @return {targetTable, columns, insertRows, validFrom, rebuild, durationMillis}
      */
     public JSONObject build(Map<String, String> params) {
@@ -70,13 +72,20 @@ public class Scd2BuildService {
             targetTable = params.get("sourceTable").trim() + "_scd";
         }
         boolean rebuild = "1".equals(params.get("rebuild"));
+        // Wave197：keyColumns 透传（分析端 Unique 建表）
+        List<String> keyColumns = new ArrayList<>();
+        for (String k : (params.get("keyColumns") == null ? "" : params.get("keyColumns")).split(",")) {
+            if (k != null && !k.trim().isEmpty()) {
+                keyColumns.add(k.trim());
+            }
+        }
         long start = System.currentTimeMillis();
         String now = String.format("%1$tY-%1$tm-%1$td", start);
 
         // 1) 源全量读取（列名 + 行值）
         SourceSnapshot snapshot = readSource(sourceConnectorId, params);
-        // 2) 目标建表 + 封全链（rebuild）+ 批量开链
-        long inserted = writeTarget(targetConnectorId, params, targetTable, snapshot, now, rebuild);
+        // 2) 目标建表 + 封全链（rebuild）+ 批量开链（keyColumns 透传——分析端 UNIQUE KEY）
+        long inserted = writeTarget(targetConnectorId, params, targetTable, snapshot, now, rebuild, keyColumns);
 
         JSONObject out = new JSONObject();
         out.put("targetTable", targetTable);
@@ -117,18 +126,21 @@ public class Scd2BuildService {
         final List<List<Object>> rows = new ArrayList<>();
     }
 
-    /** 源全量读取（临时连接） */
+    /** 源全量读取（临时连接——Wave197：列名+类型元数据（DDL "列名 类型" 语法正确性）） */
     private SourceSnapshot readSource(String connectorId, Map<String, String> params) {
         ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
         boolean mysql = config.getConnectorType().toUpperCase(Locale.ROOT).contains("MYSQL");
         String q = mysql ? "`" : "\"";
         String sql = "SELECT * FROM " + q + params.get("sourceTable").trim() + q;
         SourceSnapshot snapshot = new SourceSnapshot();
+        List<String> columnTypes = new ArrayList<>();
         withConnection(connectorId, params.get("sourceDatabase"), params.get("sourceSchema"), (db) -> {
             db.execute(t -> t.query(sql, (rs) -> {
                 int colCount = rs.getMetaData().getColumnCount();
                 for (int i = 1; i <= colCount; i++) {
                     snapshot.columns.add(rs.getMetaData().getColumnLabel(i));
+                    // Wave197：列类型（DDL 列定义 "列名 类型"——MySQL/GaussDB 等通用的宽松类型名透传）
+                    columnTypes.add(rs.getMetaData().getColumnTypeName(i));
                 }
                 while (rs.next()) {
                     List<Object> row = new ArrayList<>(colCount);
@@ -144,15 +156,34 @@ public class Scd2BuildService {
         if (snapshot.columns.isEmpty()) {
             throw new IllegalArgumentException("源表读取为空（表不存在或无权限）: " + params.get("sourceTable"));
         }
+        // Wave197：列定义组装（列名 + 类型——修复 Wave190 只透传列名的 DDL 语法缺陷）
+        this.columnDefs = buildColumnDefs(snapshot.columns, columnTypes);
         return snapshot;
     }
 
-    /** 目标写入：建表 + 封全（rebuild）+ 批量开链 */
+    /** 列定义清单（"列名 类型"——DDL 透传正确形态） */
+    private List<String> columnDefs = new ArrayList<>();
+
+    /** 列定义组装（列名引号包装 + 类型——静态纯函数可测） */
+    static List<String> buildColumnDefs(List<String> columns, List<String> types) {
+        List<String> defs = new ArrayList<>();
+        int n = columns == null ? 0 : columns.size();
+        for (int i = 0; i < n; i++) {
+            String name = columns.get(i);
+            String type = (types != null && i < types.size() && types.get(i) != null && !types.get(i).trim().isEmpty())
+                    ? types.get(i).trim() : "VARCHAR(255)";
+            defs.add(name + " " + type);
+        }
+        return defs;
+    }
+
+    /** 目标写入：建表（keyColumns 透传——分析端 UNIQUE KEY）+ 封全（rebuild）+ 批量开链 */
     private long writeTarget(String connectorId, Map<String, String> params, String targetTable,
-                             SourceSnapshot snapshot, String now, boolean rebuild) {
+                             SourceSnapshot snapshot, String now, boolean rebuild, List<String> keyColumns) {
         ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
+        // Wave197：列定义（列名+类型）——DDL 语法正确；分析端 keyColumns 透传 UNIQUE KEY
         String ddl = Scd2Support.buildScd2Ddl(config.getConnectorType(), targetTable,
-                snapshot.columns);
+                this.columnDefs != null && !this.columnDefs.isEmpty() ? this.columnDefs : snapshot.columns, keyColumns);
         String insertSql = Scd2Support.buildOpenChainInsertSql(config.getConnectorType(),
                 targetTable, snapshot.columns);
         String closeAllSql = Scd2Support.buildCloseAllSql(config.getConnectorType(), targetTable);

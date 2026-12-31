@@ -2287,3 +2287,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 新增**第 23 章**四节：入口操作/拉链语义/分析端适配/API 一览（手册 22→23 章）。
 - 渲染 5 锚点 ✓ 门禁 48/48；biz 642 全绿。纯文档轮。
 
+## 213. Wave197：SCD2 build keyColumns 透传 + 列定义修复（2026-12-31）
+
+- build 新增 keyColumns 参数（分析端 UNIQUE KEY 拉链建表链路完整）+ **Wave190 列名无类型 DDL 缺陷修复**（列名+类型元数据组装）。
+- **Wave197Scd2BuildKeyTest 4 例**——biz **646 例**全绿；磁盘 97%→96%（journal vacuum 176M）。
+

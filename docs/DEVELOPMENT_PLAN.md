@@ -1932,3 +1932,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **验证**：手册渲染第 23 章 5 处锚点 ✓；门禁 48/48 通过；biz 回归 **642 例全绿**；巡检重跑 ALL_CHECK_PASS（前次 FAIL 5 为五环瞬时抖动——外部断网下 SQLite 五环偶发，重跑恢复）。
 - 纯文档轮（无代码改动——零构建）。磁盘深度清理（96% 稳态维持）。
 - 下一步（Wave197）：方向 A 第二步——SCD2 build 链路 keyColumns 透传（分析端 Unique 建表）；Doris 真机（可用窗口）。
+
+
+## 178. Wave197 交付（2026-12-31 16:30）：SCD2 build keyColumns 透传 + 列定义语法修复（方向 A 链路完整）
+
+- **交付**（数仓方向 A 第二步）：
+  - **build 接口新增 keyColumns 可选参数**（逗号分隔业务主键）——透传四参 buildScd2Ddl：分析端 Doris/StarRocks/SelectDB 生成 **UNIQUE KEY 拉链表**（实时入仓「仓」端建表链路完整——页面已传 keyColumns，服务端建表消费）；
+  - **Wave190 遗留缺陷修复**：columnDefs 此前只透传列名（无类型——CREATE TABLE 语法错误，真机恢复后会暴露）——readSource 现读取 ResultSetMetaData 列类型，「列名 类型」组装（类型缺失回退 VARCHAR(255)）。
+- **测试**：**Wave197Scd2BuildKeyTest 4 例**——biz 全量回归 **646 例全绿**（642+4）；SCD2 套件累计 46 例。
+- **磁盘紧急处理**：journal vacuum 释放 176M + /var/log/messages 截断 + .m2 元数据清理——**97% → 96%**（0.5 段恢复 OK）。
+- 端点验证：keyColumns 参数解析正常（外部断网连接失败路径）；巡检 ALL_CHECK_PASS（第 57 次）。
+- 下一步（Wave198）：数仓方向 B——分层建模管理（分层注册 + 模型目录 + 命名规范 + 分层血缘视图）。
