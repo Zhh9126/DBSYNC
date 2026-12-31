@@ -84,6 +84,8 @@ public class RbacPolicy {
             "/data-tracking/export",
             "/sso-config/session-policy",
             "/llm-config/ping",
+            "/scd2/preview",
+            "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",
             "/llm-config/usage/trend",

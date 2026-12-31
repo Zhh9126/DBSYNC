@@ -1829,3 +1829,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **测试**：**Wave188Scd2Test 15 例全绿**（一次通过）——biz 全量回归 **615 例全绿**（600 + 15）。
 - 本轮为纯函数轮（无端点/无部署——执行层后续阶段薄封装）。
 - 下一步（Wave189）：SCD2 阶段 2——只读端点 POST /scd2/preview + /scd2/ddl（RbacPolicy 白名单 + 真机参数验证）。
+
+
+## 170. Wave189 交付（2026-12-31 12:50）：SCD2 阶段 2——只读端点（预览与 DDL 生成）
+
+- **交付**（用户意见路线阶段 2）：
+  - **Scd2Service**（biz/scd 执行层薄封装）：preview（源表样本行 + 模拟拉链三列——首批全开链形态）+ ddl（源元数据列 → 蜈蚣 DDL，targetTable 默认 表名_scd）；
+  - 纯函数 buildPreviewRow（源行+拉链三列组装）+ buildPreviewQuerySql（方言采样——MySQL/PG LIMIT、Oracle ROWNUM；limit 0-200 防滥用）；
+  - **Scd2Controller**（web/controller/scd）：POST /scd2/preview + POST /scd2/ddl（**RbacPolicy 只读白名单**）。
+- **测试**：**Wave189Scd2ServiceTest 6 例**——biz 全量回归 **621 例全绿**（600+15+6）。
+- **端点验证**（外部断网参数校验级）：三场景全过——缺连接器「连接器不能为空」、缺表名「表名不能为空」（业务校验算通过）；外部恢复后补真机数据级验证。
+- 过程修正：RestResult 包路径（biz.vo）；采样上限 200 纯函数层一致化。
+- 门禁 48/48 通过；巡检 ALL_CHECK_PASS（第 49 次）。
+- 下一步（Wave190）：SCD2 阶段 3——全量构建执行（POST /scd2/build 写链路 + 真机验证——外部恢复窗口）。

@@ -2239,3 +2239,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **Scd2Support**：拉链 DDL（三列追加）+ 开链/封链/重建 SQL 模板 + **行 hash 变更识别**（SHA-256 + null 哨兵）+ 链区间校验。
 - **Wave188Scd2Test 15 例**一次全绿——biz 全量 **615 例**（600+15）。纯函数轮（执行层后续薄封装）。
 
+## 205. Wave189：SCD2 阶段 2——只读端点（2026-12-31）
+
+- **POST /scd2/preview**（源行+拉链三列模拟——首批全开链）+ **POST /scd2/ddl**（蜈蚣 DDL 生成）——RbacPolicy 只读白名单。
+- 方言采样（MySQL/PG LIMIT、Oracle ROWNUM、limit≤200）；**Wave189Scd2ServiceTest 6 例**——biz **621 例**全绿。
+- 端点三场景参数校验过（外部断网级；数据级待恢复）。
+
