@@ -42,3 +42,4 @@ ui-enhance.js:0 0 0
 editTableGroup.js:0 1 0
 validate-sync-detail.js:4 3 0
 validate-sync-list.js:2 2 0
+warehouse.js:0 1 0

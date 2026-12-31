@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:th="http://www.thymeleaf.org" lang="zh-CN">
+<div class="ui-page warehouse-page">
+    <div class="ui-page-head">
+        <div>
+            <h2 class="ui-page-title">数仓分层</h2>
+            <p class="ui-page-desc">ODS 贴源层 → DWD 明细层（SCD2 拉链）→ DWS 汇总层 → ADS 应用层——模型目录与层命名规范管理（数仓分层建模）。</p>
+        </div>
+        <div class="etl-head-actions">
+            <button type="button" class="btn btn-default" onclick="window.whLoadLayers()">
+                <i class="fa fa-refresh" aria-hidden="true"></i> 刷新
+            </button>
+        </div>
+    </div>
+
+    <div class="dash-grid">
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">四层定义 <span class="panel-sub" id="whLayerSummary"></span></h3>
+            </div>
+            <div class="panel-body">
+                <table class="table">
+                    <thead>
+                    <tr><th>层码</th><th>层名</th><th>表前缀</th><th>说明</th></tr>
+                    </thead>
+                    <tbody id="whLayerBody">
+                    <tr><td colspan="4" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">模型登记 <span class="panel-sub">表名须符合层前缀规范（如 dwd_user_scd 属 DWD 层）</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whModelName">模型名</label>
+                        <input id="whModelName" class="form-input" type="text" placeholder="如 用户拉链"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whLayerCode">层</label>
+                        <select id="whLayerCode" class="form-input">
+                            <option value="">选择层</option>
+                            <option value="ODS">ODS 贴源层（ods_）</option>
+                            <option value="DWD">DWD 明细层（dwd_）</option>
+                            <option value="DWS">DWS 汇总层（dws_）</option>
+                            <option value="ADS">ADS 应用层（ads_）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whTableName">模型表名</label>
+                        <input id="whTableName" class="form-input" type="text" placeholder="如 dwd_user_scd"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whTopic">主题域（可选）</label>
+                        <input id="whTopic" class="form-input" type="text" placeholder="如 用户域"/>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whDescription">描述（可选）</label>
+                        <input id="whDescription" class="form-input" type="text" placeholder="如 SCD2 蜈蚣表"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whSearchKey">目录搜索（模型名/表名/主题域）</label>
+                        <input id="whSearchKey" class="form-input" type="text" placeholder="搜索后回车或点查询"/>
+                    </div>
+                </div>
+                <div class="etl-head-actions">
+                    <button type="button" class="btn btn-primary" onclick="window.whSaveModel()">
+                        <i class="fa fa-plus" aria-hidden="true"></i> 登记模型
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whLoadModels()">
+                        <i class="fa fa-search" aria-hidden="true"></i> 查询
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
+                <h3 class="panel-title">模型目录 <span class="panel-sub" id="whModelSummary"></span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="etl-head-actions" style="margin-bottom:8px;">
+                    <span style="font-size:12px;" class="text-tertiary">层过滤：</span>
+                    <button type="button" class="btn btn-sm btn-default wh-layer-btn" data-layer="" onclick="window.whFilterLayer('')">全部</button>
+                    <button type="button" class="btn btn-sm btn-default wh-layer-btn" data-layer="ODS" onclick="window.whFilterLayer('ODS')">ODS</button>
+                    <button type="button" class="btn btn-sm btn-default wh-layer-btn" data-layer="DWD" onclick="window.whFilterLayer('DWD')">DWD</button>
+                    <button type="button" class="btn btn-sm btn-default wh-layer-btn" data-layer="DWS" onclick="window.whFilterLayer('DWS')">DWS</button>
+                    <button type="button" class="btn btn-sm btn-default wh-layer-btn" data-layer="ADS" onclick="window.whFilterLayer('ADS')">ADS</button>
+                </div>
+                <table class="table">
+                    <thead>
+                    <tr><th>层</th><th>模型名</th><th>表名</th><th>主题域</th><th>描述</th><th>操作</th></tr>
+                    </thead>
+                    <tbody id="whModelBody">
+                    <tr><td colspan="6" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</div>
+<script th:src="@{/js/warehouse/warehouse.js}"></script>
+</html>

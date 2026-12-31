@@ -1966,3 +1966,12 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **验证**：连接页渲染 0 矩阵元素（注释残留无害）；手册 3.9 矩阵表 24 种渲染（OceanBaseOracle 等全在）；badge-new 渲染 0（变更记录文字残留无害）；门禁 48/48 通过。
 - 纯前端/文档轮（零构建——静态资源即时生效）。
 - 下一步（Wave200）：方向 B 第二步——模型目录前端页（warehouse/index 分层管理）。
+
+
+## 181. Wave200 交付（2026-12-31 17:10）：数仓分层管理页（方向 B 前端——模型目录一站式）
+
+- **交付**（数仓方向 B 第二步）：
+  - **public/warehouse/index + WarehousePageController**（GET /warehouse/index）：四层定义表（码/名/表前缀/说明）+ **模型登记表单**（模型名/层下拉/表名/主题域/描述）+ **模型目录**（层过滤五按钮 + 搜索回车 + 删除）——DWD 层徽标绿色高亮；
+  - **sidebar 菜单「数仓分层」**（菜单 41 → **42**）；static/js/warehouse/warehouse.js（五函数：loadLayers/saveModel/loadModels/filterLayer/removeModel）。
+- **验证**：页面 200（标题+双表+层过滤 5 按钮渲染）；js 200；API 四层返回；biz 回归 **654 例全绿**；**js 基线重建**（45 文件含新 warehouse.js）；站点巡检 **PASS=68**（新页入清单 67→68）。
+- 下一步（Wave201）：方向 C——SQL 建模任务（dbt 风格：模型 SQL + ref 依赖解析 + 物化执行）。
