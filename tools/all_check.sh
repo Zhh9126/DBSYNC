@@ -114,6 +114,12 @@ if [ -f "$ERRLOG" ]; then
     echo "  错误日志: 当前 ${ERRNOW} 行（首次记录基线）"
   fi
   echo "$ERRNOW" > "$ERRSTATE"
+  # Wave182：错误模式 top3（尾部 500 行采样——常见异常模式归并，运维可读性）
+  ERRTOP=$(tail -500 "$ERRLOG" | grep -oE "(too many clients already|Connection to [0-9.:]+ refused|connect timed out|ORA-[0-9]+|KSQLException|PSQLException|ConnectException|SocketTimeoutException|BizException)" | sort | uniq -c | sort -rn | head -3)
+  if [ -n "$ERRTOP" ]; then
+    echo "  错误模式 top3（近 500 行）:"
+    echo "$ERRTOP" | sed 's/^/    /'
+  fi
 else
   echo "  错误日志: error.log 不存在（尚无错误记录）"
 fi
