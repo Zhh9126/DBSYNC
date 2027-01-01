@@ -2450,3 +2450,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：表数据追踪区块通知配置行 + webhook 配置行 + 状态播报行（js 7 函数）；巡检 0.65 段追加「表数据追踪通知」摘要行。
 - **Oracle 171 真机闭环**（echo server 18999 · 冷却 3 轮）：第 7 轮 +3 行 15% MAJOR → 通知 DATA_CHANGE WARN 投递 SENT → 第 8/9 轮 MAJOR 冷却抑制 → 第 10 轮 -3 行 13% MAJOR 冷却期满通知 CRITICAL 升级（连续第 4 轮）投递 SENT → 第 11 轮无变化 消退通知 CHANGE_SETTLED 投递 SENT；连通测试 SENT 200 · 失败路径 Connection refused attempts=2 · 负例 9 项；ODS_USER 恢复 20 行。
 - 测试 **Wave220TrackerNotifyTest 18 例**——biz 全量回归 **1179 例全绿**（1161+18 · surefire 实跑口径）；手册基线 Wave220 + 26.9 变更通知小节。
+
+
+## 237. Wave221：数仓方向收尾复盘（2027-01-02）
+
+- **方向 A-F 对照**：六大方向全部交付（A 协议接入无真机/B 分层建模/C SQL 建模缺调度/D 质量/E 指标/F 入仓运维超出路线图九轮增量）。
+- **剩余差距**：Doris 真机 / 邮件渠道（凭据）/ SQL 建模调度 / 行级血缘。
+- **环境维护**：磁盘 96%→95%（/tmp 测试遗留 424M + 轮转日志清理）。
+- 文档轮——无代码改动；手册基线 Wave221。
