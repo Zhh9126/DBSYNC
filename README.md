@@ -2407,3 +2407,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **增值**（IngestAlertRegistry）：持续告警 WARN 连续 3 轮升级 CRITICAL（escalated）+ 通知箱未读管理（/notifications unread + /mark-read）。
 - 真机闭环：run 通知落盘 4 条 → 查询（类型计数+未读）→ 标记已读 unread=0。
 - 测试 39 例（31+8）——biz **1114 例**全绿（1075+31+8）。前端通知表+标记已读按钮。
+
+
+## 232. Wave216：通知 webhook 投递渠道（2027-01-02）
+
+- **WebhookRegistry 纯函数**：配置校验（http/https · 超时 1~30s · 重试 0~3 · 类型子集 · secret 头）/载荷构造/响应分类/类型过滤/结果回写。
+- **真实投递**：HttpURLConnection POST JSON + 重试 + 密钥头（无新依赖）；run 通知落盘后投递，结果回写条目并持久化。
+- 真机闭环（echo server）：test SENT 200（载荷完整）→ run 投递 4+1 条 → 失败路径 Connection refused 重试 2 次 → remove。
+- 测试 12 例——biz **863 例**全绿（851+12）。前端 webhook 配置行（保存/连通测试/删除）。

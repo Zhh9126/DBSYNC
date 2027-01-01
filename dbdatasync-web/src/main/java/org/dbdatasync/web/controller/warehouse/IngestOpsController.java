@@ -113,6 +113,50 @@ public class IngestOpsController {
         }
     }
 
+    /** Wave216：通知 webhook 投递配置（只读——secret 脱敏） */
+    @PostMapping("/webhook/list")
+    public RestResult webhookList() {
+        try {
+            return RestResult.restSuccess(ingestOpsService.webhookList());
+        } catch (Exception e) {
+            logger.warn("webhook 配置查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave216：webhook 配置保存（写——归一校验 + enabled 开关） */
+    @PostMapping("/webhook/save")
+    public RestResult webhookSave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(ingestOpsService.webhookSave(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("webhook 配置保存失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave216：webhook 配置删除（写） */
+    @PostMapping("/webhook/remove")
+    public RestResult webhookRemove() {
+        try {
+            return RestResult.restSuccess(ingestOpsService.webhookRemove());
+        } catch (Exception e) {
+            logger.warn("webhook 配置删除失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave216：webhook 连通性测试（写——真实投递测试载荷返回投递结果） */
+    @PostMapping("/webhook/test")
+    public RestResult webhookTest() {
+        try {
+            return RestResult.restSuccess(ingestOpsService.webhookTest());
+        } catch (Exception e) {
+            logger.warn("webhook 测试失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** Wave215：入仓告警通知记录（只读——新 → 旧 + type 可选过滤 + 类型计数） */
     @PostMapping("/notifications")
     public RestResult notifications(HttpServletRequest request) {

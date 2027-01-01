@@ -1174,6 +1174,64 @@
         });
     };
 
+    /** Wave216：webhook 配置保存（归一校验 + enabled） */
+    window.whWebhookSave = function () {
+        var params = {
+            url: val('whWebhookUrl'),
+            secret: val('whWebhookSecret'),
+            timeoutMs: val('whWebhookTimeout'),
+            retry: val('whWebhookRetry'),
+            types: val('whWebhookTypes')
+        };
+        doPoster('/warehouse/ingest-ops/webhook/save', params, function (response) {
+            var pre = document.getElementById('whIngestResult');
+            if (response && response.success) {
+                if (pre) {
+                    pre.textContent = 'webhook 配置已保存：' + JSON.stringify(response.data);
+                }
+            } else if (pre) {
+                pre.textContent = 'webhook 保存失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave216：webhook 连通性测试（真实投递测试载荷） */
+    window.whWebhookTest = function () {
+        doPoster('/warehouse/ingest-ops/webhook/test', {}, function (response) {
+            var pre = document.getElementById('whIngestResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (pre) {
+                    pre.textContent = 'webhook 测试 ' + (d.status || '?') + '：httpCode=' + (d.httpCode == null ? '—' : d.httpCode)
+                        + ' 耗时 ' + (d.durationMs || 0) + 'ms'
+                        + (d.error ? ' 错误: ' + d.error : '');
+                }
+            } else if (pre) {
+                pre.textContent = 'webhook 测试失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave216：webhook 配置删除 */
+    window.whWebhookRemove = function () {
+        doPoster('/warehouse/ingest-ops/webhook/remove', {}, function (response) {
+            var pre = document.getElementById('whIngestResult');
+            if (response && response.success) {
+                if (pre) {
+                    pre.textContent = 'webhook 配置已删除（通知仅保留站内通知箱）';
+                }
+            } else if (pre) {
+                pre.textContent = 'webhook 删除失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave216：输入框取值 */
+    function val(id) {
+        var el = document.getElementById(id);
+        return el ? (el.value || '') : '';
+    }
+
     /** Wave215 增值：标记通知箱全部已读（lastReadAt 落盘——之后新通知计未读） */
     window.whMarkIngestRead = function () {
         doPoster('/warehouse/ingest-ops/mark-read', {}, function (response) {

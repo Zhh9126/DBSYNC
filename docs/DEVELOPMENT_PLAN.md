@@ -2259,3 +2259,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **验证**：run 第 5 轮通知 4 条落盘；notifications 查询（类型计数+未读）；mark-read lastReadAt 落盘 unread=0 闭环。
 - **测试**：Wave215IngestNotifyTest 31 例 + Wave215IngestAlertTest 8 例——biz 全量回归 **1114 例全绿**（1075+31+8——surefire 实跑口径）。
 - 下一步（Wave216）：数仓方向 F——通知渠道扩展评估（外部邮件/ webhook 对接——需凭据）或方向收尾复盘（Wave224 路线图）。
+
+
+## 197. Wave216 交付（2027-01-02 02:30）：通知 webhook 投递渠道（方向 F——渠道扩展）
+
+- **交付**（数仓方向 F 第四步，承接 Wave215 告警通知中心——通知渠道从站内通知箱扩展 webhook 真实投递）：
+  - **WebhookRegistry**（biz/warehouse 纯函数）：normalizeConfig（url http/https · 超时 1~30s 缺省 5s · 重试 0~3 缺省 1 · 类型子集 · secret 可选）；parseTypes（多分隔符 · 忽略大小写去重 · 空回退全类型）；buildPayload（事件摘要 + 计数 + summaryLine）；classifyResponse（2xx→SENT）；filterByTypes；applyDeliveryResult（SENT→channel=webhook+deliveredAt / FAILED→lastError）。
+  - **IngestOpsService/Controller**：webhookSave/webhookList（secret 脱敏）/webhookRemove/webhookTest；postJson 真实投递（HttpURLConnection POST JSON + X-Webhook-Secret 头 + 超时重试——无新依赖）；run 接线（通知落盘后按类型过滤投递 → 结果回写本轮条目 → merged 落盘持久化）；端点 /warehouse/ingest-ops/webhook/list（只读白名单）+ /save|/remove|/test（写）。
+  - **前端**：warehouse 页通知区 webhook 配置行（URL/密钥/超时/重试/类型 + 保存/连通测试/删除——js 3 函数）。
+- **真机闭环**（本机 echo server）：save → test（SENT 200 耗时 9ms——echo 收到完整 JSON 载荷）→ run ONGOING 4 条投递（escalated CRITICAL 同投）→ RECOVERY 1 条投递 + 回写持久化 → 失败路径（Connection refused attempts=2 重试验证）→ remove 清理。
+- **测试**：Wave216WebhookTest 12 例——biz 全量回归 **863 例全绿**（851+12）。
+- 下一步（Wave217）：数仓方向 F——收尾复盘（能力全景 + 巡检段梳理）或通知渠道再扩展（邮件——需 SMTP 凭据）；Wave224 路线图剩余评估。

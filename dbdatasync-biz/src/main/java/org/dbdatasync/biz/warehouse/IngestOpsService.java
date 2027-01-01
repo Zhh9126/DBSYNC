@@ -15,6 +15,9 @@ import org.springframework.stereotype.Service;
 import javax.annotation.Resource;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,6 +53,8 @@ public class IngestOpsService {
 
     /** Wave215：入仓告警通知记录落盘文件（站内通知箱——环形保留 200 条） */
     private static final File NOTIFY_STORE = new File("/datasync/run-wave32/data/warehouse-ingest-ops-notifications.json");
+    /** Wave216：通知 webhook 投递配置落盘文件 */
+    private static final File WEBHOOK_STORE = new File("/datasync/run-wave32/data/warehouse-webhook.json");
 
     @Resource
     private DataCatalogService dataCatalogService;
@@ -231,6 +236,8 @@ public class IngestOpsService {
         int recoveredCount = alerts.getIntValue("recoveredCount");
         JSONObject planned = IngestOpsRegistry.planNotifications(evaluations, previous, start, roundNo, null);
         List<JSONObject> notifications = new ArrayList<>();
+        // Wave216：webhook 投递结果（通知落盘后投递——null 表示未触发）
+        JSONObject webhookDelivery = null;
         JSONArray plannedArr = planned.getJSONArray("notifications");
         if (plannedArr != null) {
             for (int i = 0; i < plannedArr.size(); i++) {
@@ -242,7 +249,9 @@ public class IngestOpsService {
         if (!notifications.isEmpty()) {
             List<JSONObject> mergedNotifications = IngestOpsRegistry.mergeNotifications(
                     loadNotifications(), notifications, IngestOpsRegistry.MAX_NOTIFICATIONS);
-            persistNotifications(mergedNotifications);
+            // Wave216：webhook 投递渠道——按配置过滤本轮类型 → 真实 HTTP 投递（超时+重试）→
+            // 结果回写本轮条目（同一对象引用在 merged 内）→ merged 落盘（投递结果持久化）
+            webhookDelivery = deliverViaWebhook(mergedNotifications, notifications, start);
         }
         JSONObject round = new JSONObject();
         round.put("runId", UUID.randomUUID().toString());
@@ -262,6 +271,9 @@ public class IngestOpsService {
         round.put("notifySummaryLine", planned.getString("summaryLine"));
         round.put("summaryLine", IngestOpsRegistry.formatCheckLine(summary, recoveredCount, roundNo));
         round.put("durationMs", System.currentTimeMillis() - start);
+        if (webhookDelivery != null) {
+            round.put("webhookDelivery", webhookDelivery);
+        }
         List<JSONObject> merged = IngestOpsRegistry.mergeHistory(history, round, IngestOpsRegistry.MAX_HISTORY);
         persistRuns(merged);
         return round;
@@ -298,6 +310,77 @@ public class IngestOpsService {
         out.put("unread", IngestAlertRegistry.unreadCount(all, Long.valueOf(now)));
         out.put("total", all.size());
         return out;
+    }
+
+    /**
+     * webhook 配置查询（只读——Wave216）：secret 脱敏（仅返回是否已设置与长度）。
+     */
+    public JSONObject webhookList() {
+        JSONObject config = loadWebhookConfig();
+        if (config == null) {
+            JSONObject none = new JSONObject();
+            none.put("configured", false);
+            return none;
+        }
+        JSONObject out = new JSONObject();
+        out.put("configured", true);
+        out.put("url", config.getString("url"));
+        out.put("timeoutMs", config.getIntValue("timeoutMs"));
+        out.put("retry", config.getIntValue("retry"));
+        out.put("types", config.get("types"));
+        String secret = config.getString("secret");
+        out.put("secretSet", secret != null && !secret.isEmpty());
+        out.put("enabled", !isFalse(config.get("enabled")));
+        return out;
+    }
+
+    /**
+     * webhook 配置保存（写——Wave216）：归一校验 + enabled 开关；返回脱敏视图。
+     */
+    public synchronized JSONObject webhookSave(Map<String, String> params) {
+        JSONObject p = params == null ? new JSONObject() : new JSONObject(params);
+        JSONObject config = WebhookRegistry.normalizeConfig(
+                p.getString("url"), p.getString("timeoutMs"), p.getString("retry"),
+                p.getString("types"), p.getString("secret"));
+        config.put("enabled", !"false".equalsIgnoreCase(trim(p.getString("enabled"))));
+        persistWebhookConfig(config);
+        return webhookList();
+    }
+
+    /**
+     * webhook 配置删除（写——Wave216）：移除落盘文件；返回 configured=false。
+     */
+    public synchronized JSONObject webhookRemove() {
+        FileUtils.deleteQuietly(WEBHOOK_STORE);
+        JSONObject out = new JSONObject();
+        out.put("configured", false);
+        return out;
+    }
+
+    /**
+     * webhook 投递测试（写——Wave216）：向配置 URL 真实投递测试载荷（单条 TEST 事件），
+     * 返回投递结果（status=SENT/FAILED + httpCode + 错误信息 + 耗时）。
+     */
+    public JSONObject webhookTest() {
+        JSONObject config = loadWebhookConfig();
+        if (config == null) {
+            throw new IllegalArgumentException("webhook 未配置——先保存配置再测试");
+        }
+        if (isFalse(config.get("enabled"))) {
+            throw new IllegalArgumentException("webhook 已停用——先启用再测试");
+        }
+        JSONObject testEvent = new JSONObject();
+        testEvent.put("type", "TEST");
+        testEvent.put("taskName", "webhook连通性测试");
+        testEvent.put("level", "INFO");
+        testEvent.put("message", "DBDataSync 入仓告警通知 webhook 连通性测试");
+        testEvent.put("consecutiveAlertRounds", 0);
+        long now = System.currentTimeMillis();
+        testEvent.put("notifyAt", now);
+        List<JSONObject> single = new ArrayList<>();
+        single.add(testEvent);
+        JSONObject payload = WebhookRegistry.buildPayload(single, now);
+        return postJson(config, payload, now);
     }
 
     /**
@@ -387,6 +470,17 @@ public class IngestOpsService {
     }
 
     /** Wave215：读通知记录（空文件容错） */
+    /** 布尔假值判定（"false" 忽略大小写 / Boolean.FALSE——Wave216） */
+    private boolean isFalse(Object raw) {
+        if (raw == null) {
+            return false;
+        }
+        if (raw instanceof Boolean) {
+            return !((Boolean) raw).booleanValue();
+        }
+        return "false".equalsIgnoreCase(String.valueOf(raw).trim());
+    }
+
     private List<JSONObject> loadNotifications() {
         return loadList(NOTIFY_STORE, "notifications");
     }
@@ -440,6 +534,131 @@ public class IngestOpsService {
             logger.warn("通知箱已读时间戳读取失败（回退未读）: {}", e.getMessage());
             return null;
         }
+    }
+
+    /** 读 webhook 配置（无文件返回 null——Wave216） */
+    private JSONObject loadWebhookConfig() {
+        try {
+            if (!WEBHOOK_STORE.exists() || WEBHOOK_STORE.length() == 0) {
+                return null;
+            }
+            return JSON.parseObject(FileUtils.readFileToString(WEBHOOK_STORE, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.warn("webhook 配置读取失败（回退未配置）: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** webhook 配置落盘（原子写——Wave216） */
+    private void persistWebhookConfig(JSONObject config) {
+        try {
+            WEBHOOK_STORE.getParentFile().mkdirs();
+            File tmp = new File(WEBHOOK_STORE.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, config.toJSONString(), StandardCharsets.UTF_8);
+            if (WEBHOOK_STORE.exists()) {
+                FileUtils.deleteQuietly(WEBHOOK_STORE);
+            }
+            FileUtils.moveFile(tmp, WEBHOOK_STORE);
+        } catch (Exception e) {
+            throw new IllegalStateException("webhook 配置保存失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * webhook 批量投递（Wave216）：按配置 types 过滤 → 无匹配返回 skipped；真实投递（postJson 含超时重试）→
+     * 结果回写通知条目（SENT → channel=webhook/sentAt；FAILED → lastError）→ 通知箱重新落盘；返回投递摘要。
+     */
+    private JSONObject deliverViaWebhook(List<JSONObject> mergedNotifications, List<JSONObject> currentNotifications, long now) {
+        JSONObject out = new JSONObject();
+        JSONObject config = loadWebhookConfig();
+        if (config == null || isFalse(config.get("enabled"))) {
+            out.put("status", "SKIPPED");
+            out.put("reason", "webhook 未配置或已停用");
+            return out;
+        }
+        List<String> types = new ArrayList<>();
+        Object rawTypes = config.get("types");
+        if (rawTypes instanceof java.util.List) {
+            for (Object t : (java.util.List<?>) rawTypes) {
+                types.add(String.valueOf(t));
+            }
+        }
+        List<JSONObject> matched = WebhookRegistry.filterByTypes(currentNotifications, types);
+        if (matched.isEmpty()) {
+            out.put("status", "SKIPPED");
+            out.put("reason", "本轮通知无匹配投递类型");
+            return out;
+        }
+        JSONObject payload = WebhookRegistry.buildPayload(matched, now);
+        JSONObject result = postJson(config, payload, now);
+        boolean sent = "SENT".equals(result.getString("status"));
+        WebhookRegistry.applyDeliveryResult(matched, sent, result.getString("error"), now);
+        persistNotifications(mergedNotifications);
+        out.put("status", result.getString("status"));
+        out.put("httpCode", result.get("httpCode"));
+        out.put("deliveredCount", matched.size());
+        out.put("error", result.get("error"));
+        out.put("durationMs", result.get("durationMs"));
+        return out;
+    }
+
+    /**
+     * 真实 HTTP POST（Wave216）：HttpURLConnection + JSON 载荷 + secret 头 + 超时 + 重试（retry 次失败重试）；
+     * 返回 status（SENT/FAILED）/ httpCode / error / durationMs——纯 IO 无业务依赖。
+     */
+    private JSONObject postJson(JSONObject config, JSONObject payload, long now) {
+        String url = trim(config.getString("url"));
+        int timeoutMs = config.getIntValue("timeoutMs") > 0 ? config.getIntValue("timeoutMs") : WebhookRegistry.DEFAULT_TIMEOUT_MS;
+        int retry = config.getIntValue("retry");
+        String secret = trim(config.getString("secret"));
+        String body = payload.toJSONString();
+        String lastError = "";
+        Integer lastCode = null;
+        for (int attempt = 0; attempt <= retry; attempt++) {
+            HttpURLConnection conn = null;
+            long begin = System.currentTimeMillis();
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(timeoutMs);
+                conn.setReadTimeout(timeoutMs);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                if (!secret.isEmpty()) {
+                    conn.setRequestProperty(WebhookRegistry.SECRET_HEADER, secret);
+                }
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                conn.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(bytes);
+                    os.flush();
+                }
+                int code = conn.getResponseCode();
+                lastCode = code;
+                if ("SENT".equals(WebhookRegistry.classifyResponse(code))) {
+                    JSONObject out = new JSONObject();
+                    out.put("status", "SENT");
+                    out.put("httpCode", code);
+                    out.put("attempt", attempt + 1);
+                    out.put("durationMs", System.currentTimeMillis() - begin);
+                    return out;
+                }
+                lastError = "HTTP " + code;
+            } catch (Exception e) {
+                lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("status", "FAILED");
+        out.put("httpCode", lastCode);
+        out.put("error", lastError);
+        out.put("attempts", retry + 1);
+        out.put("durationMs", System.currentTimeMillis() - now);
+        return out;
     }
 
     /** 通知箱落盘（notifications 数组 + lastReadAt 双键——Wave215 增值未读管理） */
