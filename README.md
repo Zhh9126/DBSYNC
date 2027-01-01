@@ -2378,7 +2378,7 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **Oracle 171 真机**（常驻两指标）：catalog → 用户域分组 + 维度索引（日期→[用户数,用户数占比]）；lineage 单指标子图（upstream/depth/边/拓扑序）；execute 派生指标 upstream=[用户数]、原子 upstream=[]；负例（不存在指标）拒绝。
 - **Wave211MetricCatalogTest 11 例**——biz **1013 例**全绿（1002+11）。
 
-## 226. Wave211：指标目录与血缘收尾（2027-01-01）
+## 227. Wave211：指标目录与血缘收尾（2027-01-01）
 
 - **MetricCatalogRegistry**：主题域/维度目录分组 + 汇总；POST /warehouse/metrics/catalog（只读白名单）。查询结果血缘标注 + 前端目录区块。
 - catalog 真机验证（用户域 2 指标 + 三维度）；**750 例**全绿（739+11）。
