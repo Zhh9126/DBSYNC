@@ -2055,3 +2055,20 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **两处 Oracle 兼容修复**：FileUtils.moveFile 目标已存在报 Destination exists——persist 先删目标再 move（两 Service 同修）；Oracle 标识符不带引号（大写折叠——带引号小写表名 ORA-00942）——buildProfileStatSql oracle 分支 q 空。
 - **测试**：Wave207QualityBindingTest 6 例 + Wave206 断言修正——biz 全量回归 **692 例全绿**（686+6）。
 - 下一步（Wave208）：修复「Invalid JSON payload: surrogates not allowed」（用户报障——curl 中文未编码请求体修复）；质量规则定时执行对接巡检。
+
+
+## 189. Wave208 交付（2027-01-01 21:30）：质量规则定时执行对接巡检（方向 D 收尾——报告历史 + 前端质量面板 + 巡检 0.8 段）
+
+- **背景（用户意见，2027-01-01 21:13）**：「现在是主要优化完善数仓的能力啊，之前应该也有规划的能力啊，制定详细的开发任务，定时执行啊」——数仓方向 D 收尾（Wave194 路线图「规则绑定模型 → 定时执行 + 质量报告（对接巡检体系）」最后一环）。
+- **交付**（数仓方向 D 第三步/收尾）：
+  - **绑定存连接信息**：bind 新增 connectorId/database/schema 可选字段；**resolveConnectorParams 纯函数**（显式传参逐字段优先、空回退绑定组第一条非空连接信息——定时执行无人传参）；runForModel 连接参数回退（原「连接器必传」校验改为回退后非空校验）；
+  - **QualityReportService**：runAll——绑定按 modelId 分组（groupByModel 纯函数保序）逐模型执行；单模型失败记 error 条目不中断整轮（外部依赖中断期观察面语义）；**报告历史落盘 warehouse-quality-reports.json**（环形保留 100 轮——mergeRounds 纯函数 + summarizeRound 汇总纯函数）；history（新→旧 limit + latest）；
+  - **QualityReportScheduler**：@Scheduled 定时轮询（initialDelay 2 分钟 + fixedDelay **默认 30 分钟**——`warehouse.quality.fixedDelayMs` 可配；`warehouse.quality.enabled` 开关默认开；绑定清单为空静默跳过；单轮异常仅日志不中断下轮）；
+  - **QualityReportController**：POST /warehouse/quality/reports（只读白名单——历史查询）+ /reports/run（只读白名单——手动全量轮询，与 /bindings/run 同执行语义）；RbacPolicy 白名单加 2 端点；
+  - **前端质量面板**：warehouse/index 新增「数据质量（模型级规则 · 定时轮询）」区块——绑定表单（模型下拉目录联动 + 规则模板下拉 + 列/阈值/枚举/基线 + **连接信息三字段**）+ 绑定列表（模型级运行/删除）+ 全量运行 + 报告历史表（时间/模型数/检查/通过/失败/结论徽标）；warehouse.js 新增 8 函数（whLoadQualityTemplates/whSaveQualityBinding/whLoadQualityBindings/whRemoveQualityBinding/whRunQualityForModel/whRunQualityAll/whLoadQualityReports + refreshQualityModelOptions 联动）；
+  - **巡检 0.8/5 段**：admin 会话调 /warehouse/quality/reports 取最近一轮摘要播报（模型/检查/通过/失败/结论 + runAt + 历史轮数）——数据质量为业务语义 **FAIL 不计平台失败**（与 0.9 外部源段同理，服务健康由 0/5 段兜底）；巡检历史行追加 `quality:"..."` 摘要供趋势回看。
+- **Oracle 171 真机闭环**：常驻场景 ODS_USER（20 行含 2 行 NULL NAME——JDBC 直建）→ 模型登记 + 绑定两规则（**连接信息存入绑定**）→ runAll **全量轮询无显式连接参数**：**checks=2 pass=2 allPass=true**（NULL_RATE 10.0%≤12 通过、UNIQUE_PK ID distinct=20 通过——绑定回退生效实证）；报告历史落盘 + 巡检 0.8 段播报 `quality:"模型 1 个 · 检查 2 条 · 通过 2 · 失败 0"` ✓。**场景保留**（绑定+模型+表常驻 171——供定时调度持续产出真实报告，巡检观察面长期有数）。
+- **测试**：**Wave208QualityReportTest 11 例**（groupByModel 分组保序/空容错、resolveConnectorParams 显式优先/绑定回退/逐字段回退/空绑定、mergeRounds 环形淘汰/null 容错、summarizeRound 汇总/error 拒绝 allPass/空模型）——biz 全量回归 **966 例全绿**（155 测试类——**本轮起统计口径以 surefire 实跑为准**，此前累计口径 692 与实跑差异为历史口径问题）。
+- **巡检**：0.8 段新增正常（摘要+历史行）；FAIL 1 为环 6 Kingbase（**170 数据盘满 No space left on device——外部环境如实记录**，与 Wave206 同源）；磁盘清理（pytest 残骸 570M + 旧日志）96% 稳态；前端 smoke（页面 200 锚点全 + js 200）。
+- **Wave208 未完成项顺延**：「Invalid JSON payload: surrogates not allowed」报障——词面为 Python UnicodeEncodeError（客户端侧 GBK→surrogate 编码失败，全仓源码与 24 个 lib jar 无此消息拼接处——报障现场在用户临时终端，非服务端缺陷），顺延 Wave209 需用户复现命令定位。
+- 下一步（Wave209）：数仓方向 E——指标管理第一步（指标定义/口径 SQL/维度——纯函数 + 端点）；Wave224 路线图剩余：方向 E 指标管理、方向 F SCD2 物化选项整合。

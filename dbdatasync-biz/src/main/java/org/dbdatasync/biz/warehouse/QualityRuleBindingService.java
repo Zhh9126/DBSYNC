@@ -24,11 +24,12 @@ import java.util.UUID;
 /**
  * Wave207：数仓质量规则绑定模型目录（模型级规则配置——JSON 落盘模式与模型目录一致）。
  *
- * <p>绑定 = 模型 + 规则类型 + 列 + 阈值/枚举；runForModel 按绑定逐条执行
+ * <p>绑定 = 模型 + 规则类型 + 列 + 阈值/枚举 + 连接信息（Wave208：connectorId/database/schema
+ * 存入绑定——定时执行无人传参时按绑定回退）；runForModel 按绑定逐条执行
  * （绑定转参数复用 QualityCheckService.check）——模型级质量报告一次汇总。</p>
  *
  * @author DBDataSync
- * @version 2.1.7
+ * @version 2.1.8
  * @date 2027-01-01
  */
 @Service("qualityRuleBindingService")
@@ -46,7 +47,8 @@ public class QualityRuleBindingService {
     private WarehouseModelService warehouseModelService;
 
     /**
-     * 绑定登记（upsert by id）：modelId + ruleCode 必填；column/enumValues/threshold 可选。
+     * 绑定登记（upsert by id）：modelId + ruleCode 必填；column/enumValues/threshold 可选；
+     * connectorId/database/schema 可选（Wave208——定时执行连接信息回退源）。
      */
     public synchronized JSONObject bind(Map<String, String> params) {
         String modelId = trimToNull(params.get("modelId"));
@@ -84,6 +86,9 @@ public class QualityRuleBindingService {
         entry.put("threshold", trimOrEmpty(params.get("threshold")));
         entry.put("enumValues", trimOrEmpty(params.get("enumValues")));
         entry.put("baseline", trimOrEmpty(params.get("baseline")));
+        entry.put("connectorId", trimOrEmpty(params.get("connectorId")));
+        entry.put("database", trimOrEmpty(params.get("database")));
+        entry.put("schema", trimOrEmpty(params.get("schema")));
         entry.put("updateTime", System.currentTimeMillis());
         persist(bindings);
         return entry;
@@ -125,14 +130,14 @@ public class QualityRuleBindingService {
     /**
      * 模型级质量报告：按该模型全部绑定逐条执行（绑定转参数——复用 check）。
      *
+     * <p>Wave208：连接信息回退——显式传参优先，未传（空）时取绑定组第一条非空 connectorId
+     * 所在绑定的连接信息（定时执行 runAll 无人传参场景）。</p>
+     *
      * @return {modelId, tableName, checks:[{bindingId, ruleCode, ...check 结果}], passCount, failCount, allPass}
      */
     public JSONObject runForModel(String modelId, String connectorId, String database, String schema) {
         if (modelId == null || modelId.trim().isEmpty()) {
             throw new IllegalArgumentException("模型 ID 不能为空");
-        }
-        if (connectorId == null || connectorId.trim().isEmpty()) {
-            throw new IllegalArgumentException("连接器不能为空");
         }
         JSONObject model = findModel(modelId);
         if (model == null) {
@@ -140,13 +145,23 @@ public class QualityRuleBindingService {
         }
         String tableName = model.getString("tableName");
         List<JSONObject> all = load();
-        List<JSONObject> checks = new ArrayList<>();
+        List<JSONObject> modelBindings = new ArrayList<>();
         for (JSONObject b : all) {
-            if (!modelId.equals(b.getString("modelId"))) {
-                continue;
+            if (modelId.equals(b.getString("modelId"))) {
+                modelBindings.add(b);
             }
+        }
+        Map<String, String> conn = resolveConnectorParams(modelBindings, connectorId, database, schema);
+        String effectiveConnectorId = conn.get("connectorId");
+        if (effectiveConnectorId == null || effectiveConnectorId.isEmpty()) {
+            throw new IllegalArgumentException("连接器不能为空（绑定未存连接信息且未显式传入——Wave208 绑定可存 connectorId/database/schema）");
+        }
+        String effectiveDatabase = conn.get("database");
+        String effectiveSchema = conn.get("schema");
+        List<JSONObject> checks = new ArrayList<>();
+        for (JSONObject b : modelBindings) {
             Map<String, String> checkParams = buildRuleParams(
-                    connectorId, database, schema, tableName, b);
+                    effectiveConnectorId, effectiveDatabase, effectiveSchema, tableName, b);
             JSONObject result = qualityCheckService.check(checkParams);
             JSONObject wrapped = new JSONObject();
             wrapped.put("bindingId", b.getString("id"));
@@ -211,6 +226,44 @@ public class QualityRuleBindingService {
         if (v != null && !v.trim().isEmpty()) {
             p.put(key, v.trim());
         }
+    }
+
+    /**
+     * 连接信息回退（Wave208 静态纯函数，可单测）：显式传参逐字段优先，
+     * 空字段回退绑定组第一条非空 connectorId 所在绑定的 connectorId/database/schema。
+     */
+    static Map<String, String> resolveConnectorParams(List<JSONObject> modelBindings,
+                                                      String explicitConnectorId,
+                                                      String explicitDatabase,
+                                                      String explicitSchema) {
+        Map<String, String> out = new LinkedHashMap<>();
+        String fallbackCid = "";
+        String fallbackDb = "";
+        String fallbackSchema = "";
+        if (modelBindings != null) {
+            for (JSONObject b : modelBindings) {
+                String cid = b == null ? null : b.getString("connectorId");
+                if (cid != null && !cid.trim().isEmpty()) {
+                    fallbackCid = cid.trim();
+                    String db = b.getString("database");
+                    String sch = b.getString("schema");
+                    fallbackDb = db == null ? "" : db.trim();
+                    fallbackSchema = sch == null ? "" : sch.trim();
+                    break;
+                }
+            }
+        }
+        out.put("connectorId", resolveField(explicitConnectorId, fallbackCid));
+        out.put("database", resolveField(explicitDatabase, fallbackDb));
+        out.put("schema", resolveField(explicitSchema, fallbackSchema));
+        return out;
+    }
+
+    private static String resolveField(String explicit, String fallback) {
+        if (explicit != null && !explicit.trim().isEmpty()) {
+            return explicit.trim();
+        }
+        return fallback == null ? "" : fallback;
     }
 
     /** 模型查找（目录联动） */

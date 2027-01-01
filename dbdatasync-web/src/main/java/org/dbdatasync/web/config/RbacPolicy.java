@@ -92,6 +92,8 @@ public class RbacPolicy {
             "/warehouse/quality/run",
             "/warehouse/quality/bindings",
             "/warehouse/quality/bindings/run",
+            "/warehouse/quality/reports",
+            "/warehouse/quality/reports/run",
             "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",

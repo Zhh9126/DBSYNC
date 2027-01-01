@@ -134,6 +134,36 @@ else
 fi
 
 echo ""
+echo "######## 0.8/5 数仓质量规则状态（Wave208——最近一轮质量轮询，不计入失败） ########"
+# 质量观察面：定时质量轮询（默认 30 分钟一轮）最近一轮摘要——数据质量是业务语义，
+# FAIL 不计平台失败（与 0.9 段外部源同理）；API 不可达也不计（服务健康由 0/5 段兜底）
+QC_COOKIE=/tmp/.whq.$$
+curl -s -c "$QC_COOKIE" -o /dev/null -d "username=admin&password=admin" http://127.0.0.1:18686/login 2>/dev/null
+QC_RESP=$(curl -s -b "$QC_COOKIE" --max-time 10 -d "limit=1" http://127.0.0.1:18686/warehouse/quality/reports 2>/dev/null)
+rm -f "$QC_COOKIE"
+QC_SUMMARY=$(echo "$QC_RESP" | python3 -c "
+import sys, json, time
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print('WARN 质量报告端点返回异常'); sys.exit(0)
+if not d.get('success'):
+    print('WARN 质量报告端点失败: ' + str(d.get('message'))); sys.exit(0)
+data = d.get('data') or {}
+latest = data.get('latest')
+total = data.get('total') or 0
+if not latest:
+    print('未配置质量绑定或尚无质量轮询（历史 ' + str(total) + ' 轮）'); sys.exit(0)
+ts = latest.get('runAt') or 0
+when = time.strftime('%Y-%m-%d %H:%M', time.localtime(ts / 1000.0)) if ts else '?'
+print('模型 ' + str(latest.get('modelCount')) + ' 个 · 检查 ' + str(latest.get('checkCount'))
+    + ' 条 · 通过 ' + str(latest.get('passCount')) + ' · 失败 ' + str(latest.get('failCount'))
+    + ' · 结论 ' + ('PASS' if latest.get('allPass') else 'FAIL')
+    + '（runAt ' + when + '，历史 ' + str(total) + ' 轮）')" 2>/dev/null)
+echo "  数仓质量: ${QC_SUMMARY:-WARN 质量报告解析失败}"
+QUALITY_LINE=$(echo "$QC_SUMMARY" | grep -o '模型 [0-9]* 个 · 检查 [0-9]* 条 · 通过 [0-9]* · 失败 [0-9]*' | head -1)
+
+echo ""
 echo "######## 1/5 站点巡检 ########"
 bash tools/site_inspect.sh $QUICK
 RC=$?
@@ -206,7 +236,7 @@ try:
     print(int(round(100.0 * (m[0].get('value') or 0))) if m else 0)
 except Exception:
     print(0)" 2>/dev/null)
-  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}% ext=kb:$EXTKB,my:$EXTMY,rd:$EXTRD,ora170:$EXTO170,ora171:$EXTO171 jvm=heap:${JVMHP:-0}%,cpu:${JVMCP:-0}%" >> "$HISTORY"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}% ext=kb:$EXTKB,my:$EXTMY,rd:$EXTRD,ora170:$EXTO170,ora171:$EXTO171 jvm=heap:${JVMHP:-0}%,cpu:${JVMCP:-0}% quality:\"${QUALITY_LINE:-none}\"" >> "$HISTORY"
   echo "  [LOG] 已记录 $HISTORY"
 fi
 # Wave143：巡检后自动输出趋势摘要（连续失败与磁盘水位趋势——check_history_trend 简版）

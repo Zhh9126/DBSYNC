@@ -2,6 +2,7 @@
  * DBDataSync Copyright 2020-2026 All Rights Reserved.
  */
 /* Wave200：数仓分层管理页——四层定义 + 模型登记/查询/删除（doPoster 调四端点） */
+/* Wave208：数据质量区块——绑定管理 + 模型级/全量运行 + 报告历史（定时轮询对接巡检） */
 (function () {
     'use strict';
 
@@ -116,8 +117,26 @@
             if (sum) {
                 sum.textContent = '（共 ' + (d.total || 0) + ' 个模型' + (currentLayer ? ' · ' + currentLayer + ' 层' : '') + '）';
             }
+            refreshQualityModelOptions(models);
         });
     };
+
+    /** Wave208：质量绑定表单的模型下拉联动（目录加载后刷新） */
+    function refreshQualityModelOptions(models) {
+        var sel = document.getElementById('whQModelId');
+        if (!sel) {
+            return;
+        }
+        var current = sel.value;
+        var html = '<option value="">选择模型</option>';
+        (models || []).forEach(function (m) {
+            html += '<option value="' + esc(m.id) + '">' + esc(m.modelName) + '（' + esc(m.tableName) + '）</option>';
+        });
+        sel.innerHTML = html;
+        if (current) {
+            sel.value = current;
+        }
+    }
 
     /** 层过滤按钮 */
     window.whFilterLayer = function (layer) {
@@ -178,10 +197,217 @@
         });
     };
 
+    /** Wave208：规则模板下拉加载 */
+    window.whLoadQualityTemplates = function () {
+        doPoster('/warehouse/quality/templates', {}, function (response) {
+            var sel = document.getElementById('whQRuleCode');
+            if (!sel) {
+                return;
+            }
+            if (!response || !response.success) {
+                sel.innerHTML = '<option value="">规则模板加载失败</option>';
+                return;
+            }
+            var templates = response.data || [];
+            var html = '<option value="">选择规则</option>';
+            templates.forEach(function (t) {
+                html += '<option value="' + esc(t.code) + '">' + esc(t.name) + '（' + esc(t.code) + '）</option>';
+            });
+            sel.innerHTML = html;
+        });
+    };
+
+    /** Wave208：质量绑定登记（含连接信息——定时执行回退源） */
+    window.whSaveQualityBinding = function () {
+        var p = {
+            modelId: val('whQModelId'),
+            ruleCode: val('whQRuleCode'),
+            column: val('whQColumn'),
+            threshold: val('whQThreshold'),
+            enumValues: val('whQEnumValues'),
+            baseline: val('whQBaseline'),
+            connectorId: val('whQConnectorId'),
+            database: val('whQDatabase'),
+            schema: val('whQSchema')
+        };
+        if (!p.modelId || !p.ruleCode) {
+            growl('请选择模型与规则', 'warning');
+            return;
+        }
+        doPoster('/warehouse/quality/bindings/save', p, function (response) {
+            if (response && response.success) {
+                growl('质量规则绑定成功', 'success');
+                window.whLoadQualityBindings();
+            } else {
+                growl('绑定失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave208：质量绑定列表 */
+    window.whLoadQualityBindings = function () {
+        doPoster('/warehouse/quality/bindings', {}, function (response) {
+            var body = document.getElementById('whQualityBindingBody');
+            var sum = document.getElementById('whQualitySummary');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="6" class="text-tertiary">绑定加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var bindings = d.bindings || [];
+            var html = '';
+            bindings.forEach(function (b) {
+                var detail = b.threshold || '';
+                if (b.enumValues) {
+                    detail += (detail ? ' · ' : '') + '枚举 ' + b.enumValues;
+                }
+                if (b.baseline) {
+                    detail += (detail ? ' · ' : '') + '基线 ' + b.baseline;
+                }
+                html += '<tr>'
+                    + '<td>' + esc(b.modelName) + '</td>'
+                    + '<td><code>' + esc(b.ruleCode) + '</code></td>'
+                    + '<td>' + esc(b.column) + '</td>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(detail || '—') + '</td>'
+                    + '<td><code>' + esc(b.connectorId) + '</code>' + (b.database ? '·' + esc(b.database) : '') + (b.schema ? '·' + esc(b.schema) : '') + '</td>'
+                    + '<td>'
+                    + '<button type="button" class="btn btn-sm btn-default" title="模型级运行" onclick="window.whRunQualityForModel(\'' + esc(b.modelId) + '\')"><i class="fa fa-play"></i></button> '
+                    + '<button type="button" class="btn btn-sm btn-default" title="删除绑定" onclick="window.whRemoveQualityBinding(\'' + esc(b.id) + '\')"><i class="fa fa-trash"></i></button>'
+                    + '</td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="6" class="text-tertiary">暂无质量绑定（绑定规则后每 30 分钟自动轮询——连接器 ID 存入绑定以支持无人值守）</td></tr>';
+            }
+            body.innerHTML = html;
+            if (sum) {
+                sum.textContent = bindings.length
+                    ? '（已绑定 ' + bindings.length + ' 条 · 定时轮询每 30 分钟（warehouse.quality.fixedDelayMs 可配））'
+                    : '绑定规则后每 30 分钟自动执行（warehouse.quality.fixedDelayMs 可配）';
+            }
+        });
+    };
+
+    /** Wave208：质量绑定删除 */
+    window.whRemoveQualityBinding = function (id) {
+        if (!id) {
+            return;
+        }
+        doPoster('/warehouse/quality/bindings/remove', { id: id }, function (response) {
+            if (response && response.success) {
+                growl('已删除绑定', 'success');
+                window.whLoadQualityBindings();
+            } else {
+                growl('删除失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave208：模型级质量运行（连接信息按绑定回退） */
+    window.whRunQualityForModel = function (modelId) {
+        if (!modelId) {
+            return;
+        }
+        setQualityRunResult('模型级质量检查运行中…');
+        doPoster('/warehouse/quality/bindings/run', { modelId: modelId }, function (response) {
+            renderQualityRun('模型级', response);
+        });
+    };
+
+    /** Wave208：全量质量轮询（手动触发——与定时调度同路径） */
+    window.whRunQualityAll = function () {
+        setQualityRunResult('全量质量轮询运行中…');
+        doPoster('/warehouse/quality/reports/run', {}, function (response) {
+            renderQualityRun('全量', response);
+            window.whLoadQualityReports();
+        });
+    };
+
+    /** Wave208：质量报告历史 */
+    window.whLoadQualityReports = function () {
+        doPoster('/warehouse/quality/reports', { limit: 20 }, function (response) {
+            var body = document.getElementById('whQualityReportBody');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="6" class="text-tertiary">报告历史加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var rounds = d.rounds || [];
+            var html = '';
+            rounds.forEach(function (r) {
+                html += '<tr>'
+                    + '<td>' + esc(fmtTime(r.runAt)) + '</td>'
+                    + '<td>' + esc(r.modelCount) + '</td>'
+                    + '<td>' + esc(r.checkCount) + '</td>'
+                    + '<td>' + esc(r.passCount) + '</td>'
+                    + '<td>' + esc(r.failCount) + '</td>'
+                    + '<td><span class="badge ' + (r.allPass ? 'badge-success' : 'badge-danger') + '">' + (r.allPass ? 'PASS' : 'FAIL') + '</span></td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="6" class="text-tertiary">尚无报告（绑定规则后等待定时轮询或点「全量运行」）</td></tr>';
+            }
+            body.innerHTML = html;
+        });
+    };
+
+    function setQualityRunResult(text) {
+        var pre = document.getElementById('whQualityRunResult');
+        if (pre) {
+            pre.textContent = text;
+        }
+    }
+
+    function renderQualityRun(kind, response) {
+        var pre = document.getElementById('whQualityRunResult');
+        if (!pre) {
+            return;
+        }
+        if (!response || !response.success) {
+            pre.textContent = kind + '运行失败：' + ((response && response.message) || '未知错误');
+            growl(kind + '运行失败：' + ((response && response.message) || '未知错误'), 'danger');
+            return;
+        }
+        var d = response.data || {};
+        var lines = [];
+        lines.push(kind + '质量轮询：模型 ' + (d.modelCount || 0) + ' 个 · 检查 ' + (d.checkCount || 0)
+            + ' 条 · 通过 ' + (d.passCount || 0) + ' · 失败 ' + (d.failCount || 0)
+            + ' · 结论 ' + (d.allPass ? 'PASS' : 'FAIL') + ' · 耗时 ' + (d.durationMs || 0) + 'ms');
+        var models = d.models || [];
+        models.forEach(function (m) {
+            lines.push('  · ' + (m.modelName || m.modelId) + '：检查 ' + (m.checkCount || 0)
+                + ' · 通过 ' + (m.passCount || 0) + ' · 失败 ' + (m.failCount || 0)
+                + (m.error ? ' · [错误] ' + m.error : ' · ' + (m.allPass ? 'PASS' : 'FAIL')));
+        });
+        pre.textContent = lines.join('\n');
+        growl(kind + '质量轮询完成（' + (d.allPass ? 'PASS' : 'FAIL') + '）', d.allPass ? 'success' : 'warning');
+    }
+
+    function fmtTime(ms) {
+        if (!ms) {
+            return '—';
+        }
+        var d = new Date(ms);
+        function pad(n) {
+            return n < 10 ? '0' + n : '' + n;
+        }
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+            + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+
     // 页面初始化
     document.addEventListener('DOMContentLoaded', function () {
         window.whLoadLayers();
         window.whLoadModels();
+        window.whLoadQualityTemplates();
+        window.whLoadQualityBindings();
+        window.whLoadQualityReports();
         var searchInput = document.getElementById('whSearchKey');
         if (searchInput) {
             searchInput.addEventListener('keydown', function (e) {
