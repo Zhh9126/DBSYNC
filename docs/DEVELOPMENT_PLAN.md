@@ -2281,3 +2281,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机验证**：端点六域真实数据（合计 20 项：建模 2 · 质量 2 PASS · 指标 2 · 拉链 1 · 入仓 4 · 通知 9）。
 - **测试**：Wave217LandscapeTest 10 例——biz 全量回归 **873 例全绿**（863+10）。
 - 下一步（Wave218）：数仓方向 F 收尾（Wave224 路线图对照复盘——PLAN 修订）；或回补对标差距（SSO 已有配置框架 / 数据追踪评估）。
+
+
+## 199. Wave218 交付（2027-01-02 03:55）：表数据追踪（对标「数据追踪」——表级行数与结构变化审计）
+
+- **交付**：
+  - **TrackerRegistry**（纯函数）：目标校验 / 快照构造 / 快照差异（行数 delta+变化率 / 列增删 / 类型变化大小写不敏感 / NONE-MINOR(&lt;1%)-MAJOR(结构或≥10%) 定级）/ 环形 20 条 / 相邻差异链。
+  - **TrackerService/Controller**：JDBC 采集（COUNT(*) 全方言 + 列清单 Oracle user_tab_columns/其他 information_schema——复用 ColumnProfile 连接套路）；落盘 warehouse-trackers.json（targets + snapshots 按目标键分组）；端点 /warehouse/tracker/list|history（只读白名单）+ /add|/remove|/snapshot（写）。
+  - **前端**：warehouse 页「表数据追踪」区块（表单 + 四按钮 + 目标表 + 结果区——js 5 函数）。
+- **Oracle 171 真机闭环**：add SYSTEM.ODS_USER → 首次快照（基线 20 行 · 列 3 条真实采集）→ INSERT 3 → 差异检出（+3 · 15.0% · MAJOR）→ history 差异链（3 快照 2 差异）→ DELETE 恢复。
+- **测试**：Wave218TrackerTest 10 例——biz 全量回归 **883 例全绿**（873+10）。
+- 下一步（Wave219）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或追踪定时采集（Scheduler 挂钩——参照质量报告轮询）。

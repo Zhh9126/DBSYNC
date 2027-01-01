@@ -539,7 +539,29 @@
                     </tbody>
                 </table>
             </div>
-        </section>
+        
+<section>
+    <h2><i class="fa fa-crosshairs" aria-hidden="true"></i> 表数据追踪</h2>
+    <p class="text-tertiary" style="font-size:13px;">表级行数与结构变化审计（对标「数据追踪」）——快照采集 + 差异对比（行数变化率 / 列增删 / 类型变化）+ NONE/MINOR/MAJOR 变更定级。</p>
+    <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+        <input id="whTrackerConnector" class="form-control" style="width:170px;" placeholder="连接器 ID" />
+        <input id="whTrackerSchema" class="form-control" style="width:110px;" placeholder="Schema（可空）" />
+        <input id="whTrackerTable" class="form-control" style="width:150px;" placeholder="表名" />
+        <button type="button" class="btn btn-primary" onclick="window.whTrackerAdd()">添加目标</button>
+        <button type="button" class="btn btn-default" onclick="window.whTrackerSnapshot()">采集快照</button>
+        <button type="button" class="btn btn-default" onclick="window.whTrackerLoad()">刷新</button>
+    </div>
+    <div style="margin-bottom:8px;">
+        <input id="whTrackerKey" class="form-control" style="width:280px;" placeholder="目标键（历史查询——可空=第一条）" />
+        <button type="button" class="btn btn-default" onclick="window.whTrackerHistory()">查看历史</button>
+    </div>
+    <pre id="whTrackerResult" class="text-tertiary" style="font-size:12px; max-height:200px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">追踪结果将在此展示（快照 / 差异 / 定级）</pre>
+    <table class="table table-striped" style="font-size:12px;">
+        <thead><tr><th>目标键</th><th>连接器</th><th>Schema</th><th>表名</th><th>快照数</th><th>最近行数</th><th>操作</th></tr></thead>
+        <tbody id="whTrackerBody"></tbody>
+    </table>
+</section>
+</section>
     </div>
 </div>
 <script th:src="@{/js/warehouse/warehouse.js}"></script>

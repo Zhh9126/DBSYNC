@@ -2423,3 +2423,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **/warehouse/landscape/summary**（只读白名单）：单域故障回退空；数仓分层页顶部全景卡 + 巡检 0.65 段播报行。
 - 真机验证：六域真实数据（合计 20 项）。
 - 测试 10 例——biz **873 例**全绿（863+10）。
+
+
+## 234. Wave218：表数据追踪（2027-01-02）
+
+- **TrackerRegistry 纯函数**：快照差异（行数变化率/列增删/类型变化）+ NONE/MINOR/MAJOR 定级 + 环形 20 条 + 差异链。
+- **TrackerService**：JDBC 采集（COUNT + 列清单 Oracle user_tab_columns/information_schema）；五端点（list/history 只读白名单）。
+- Oracle 171 真机闭环：基线 20 行 → INSERT 3 → 差异检出 +3·15%·MAJOR → 历史差异链 → 恢复。
+- 测试 10 例——biz **883 例**全绿（873+10）。前端「表数据追踪」区块。

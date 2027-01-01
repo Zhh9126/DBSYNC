@@ -110,6 +110,8 @@ public class RbacPolicy {
             "/warehouse/ingest-ops/notifications",
             "/warehouse/ingest-ops/webhook/list",
             "/warehouse/landscape/summary",
+            "/warehouse/tracker/list",
+            "/warehouse/tracker/history",
             "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",

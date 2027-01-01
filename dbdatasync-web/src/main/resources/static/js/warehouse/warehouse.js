@@ -1226,6 +1226,114 @@
         });
     };
 
+    /** Wave218：表数据追踪——目标列表加载 */
+    window.whTrackerLoad = function () {
+        doPoster('/warehouse/tracker/list', {}, function (response) {
+            var body = document.getElementById('whTrackerBody');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="7" class="text-tertiary">追踪目标加载失败</td></tr>';
+                return;
+            }
+            var list = (response.data || {}).targets || [];
+            var html = '';
+            list.forEach(function (t) {
+                var latest = t.latestSnapshot || {};
+                html += '<tr><td>' + esc(t.targetKey || '') + '</td>'
+                    + '<td>' + esc(t.connectorId || '') + '</td>'
+                    + '<td>' + esc(t.schema || '—') + '</td>'
+                    + '<td>' + esc(t.table || '') + '</td>'
+                    + '<td>' + (t.snapshotCount || 0) + '</td>'
+                    + '<td>' + (latest.rowCount == null ? '—' : latest.rowCount) + '</td>'
+                    + '<td><button class="btn btn-xs btn-default" onclick="window.whTrackerRemove(\'' + esc(t.targetKey || '') + '\')">删除</button></td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="7" class="text-tertiary">暂无追踪目标（添加连接器与表名开始追踪）</td></tr>';
+            }
+            body.innerHTML = html;
+        });
+    };
+
+    /** Wave218：添加追踪目标 */
+    window.whTrackerAdd = function () {
+        doPoster('/warehouse/tracker/add', {
+            connectorId: tval('whTrackerConnector'),
+            schema: tval('whTrackerSchema'),
+            table: tval('whTrackerTable')
+        }, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                if (pre) {
+                    pre.textContent = '追踪目标已添加：' + JSON.stringify(response.data);
+                }
+                window.whTrackerLoad();
+            } else if (pre) {
+                pre.textContent = '添加失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave218：采集快照（差异对比） */
+    window.whTrackerSnapshot = function () {
+        doPoster('/warehouse/tracker/snapshot', {}, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var lines = [];
+                var collected = (response.data || {}).collected || [];
+                collected.forEach(function (c) {
+                    var d = c.diff;
+                    lines.push('[' + (c.table || '') + '] 快照行数 ' + ((c.snapshot || {}).rowCount == null ? '—' : c.snapshot.rowCount)
+                        + ' · 列 ' + ((c.snapshot || {}).columnCount || 0)
+                        + (d ? ' · 差异: ' + (d.summaryLine || '') : ' · 首次快照（基线）'));
+                });
+                if (pre) {
+                    pre.textContent = lines.join('\n') || '无追踪目标（先添加目标再采集）';
+                }
+                window.whTrackerLoad();
+            } else if (pre) {
+                pre.textContent = '快照采集失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave218：快照历史（差异链） */
+    window.whTrackerHistory = function () {
+        var key = tval('whTrackerKey');
+        doPoster('/warehouse/tracker/history', { targetKey: key }, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = ['目标 ' + (d.targetKey || '—') + ' · 快照 ' + (d.snapshotCount || 0) + ' 条'];
+                (d.diffChain || []).forEach(function (diff, i) {
+                    lines.push((i + 1) + '. ' + (diff.summaryLine || ''));
+                });
+                if (pre) {
+                    pre.textContent = lines.join('\n');
+                }
+            } else if (pre) {
+                pre.textContent = '历史查询失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave218：删除追踪目标 */
+    window.whTrackerRemove = function (key) {
+        doPoster('/warehouse/tracker/remove', { targetKey: key }, function (response) {
+            if (response && response.success) {
+                window.whTrackerLoad();
+            }
+        });
+    };
+
+    /** Wave218：追踪输入框取值 */
+    function tval(id) {
+        var el = document.getElementById(id);
+        return el ? (el.value || '') : '';
+    }
+
     /** Wave217：数仓能力全景（六域 chips + 播报行） */
     window.whLoadLandscape = function () {
         doPoster('/warehouse/landscape/summary', {}, function (response) {
@@ -1289,6 +1397,7 @@
     // 页面初始化
     document.addEventListener('DOMContentLoaded', function () {
         window.whLoadLandscape();
+        window.whTrackerLoad();
         window.whLoadLayers();
         window.whLoadModels();
         window.whLoadQualityTemplates();
