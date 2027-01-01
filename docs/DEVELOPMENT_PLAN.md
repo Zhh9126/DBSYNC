@@ -2382,3 +2382,15 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **环境维护**：磁盘 96%→95%（/tmp 历轮测试遗留 424M 清理 + error.log.1 轮转删除——.m2/运行库/巡检历史不动）。
 - **Wave222+ 方向建议**：真机窗口补齐（170 网段恢复后 KB/MY 侧全链路验证；Doris 实例若内网可用）；SQL 建模调度执行（方向 C 收口）；通知渠道扩展（邮件——凭据就绪后）。
 - 下一步（Wave222）：按本轮建议择一执行——优先 SQL 建模调度执行（方向 C 收口·无外部依赖）。
+
+
+## 203. Wave222 交付（2027-01-02 05:35）：质量报告趋势告警（趋势分析 · 阈值告警 · 未读管理 · 导出）
+
+- **交付**（数仓质量运维深化——承接 Wave208 质量报告轮询）：
+  - **QualityTrendRegistry**（纯函数）：通过率阈值（缺省 95%）/连续失败阈值（缺省 3）/趋势窗口（缺省 10）归一；趋势点序列 + 窗口统计（均值/波动）+ 趋势方向（UP/DOWN/FLAT）；五类告警判定（PASS_RATE_LOW/CONSECUTIVE_FAIL/CONDITION_FAILED/CONDITION_RECOVERED）+ 环形 100 条 + 未读计数。
+  - **QualityReportService/Controller**：/warehouse/quality/reports/trend|alerts|alert-config|alert-save|export 五端点（trend/alerts/alert-config 只读白名单）；报告轮询后告警判定。
+  - **前端**：warehouse 页质量区块趋势与告警行；巡检 0.65 段质量趋势摘要。
+- **真机验证**：trend 29 轮报告窗口 10 点（通过率 100%）；alerts 五类统计 + 未读 0；alert-config 三参数。
+- **测试**：Wave222QualityTrendTest 20 例——biz 全量回归 **1199 例全绿**（1179+20·surefire 实跑口径）。
+- **收尾说明**：本轮为并发自动化会话实现的接管收尾（其完成代码与部署后停摆——本会话补齐测试验证/静态资源同步/文档三件套/提交推送）。
+- 下一步（Wave223）：SQL 建模调度执行（方向 C 收口——无外部依赖）；或按真机窗口补齐。

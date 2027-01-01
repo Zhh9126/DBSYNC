@@ -190,6 +190,50 @@
                     <tr><td colspan="6" class="text-tertiary">加载中…</td></tr>
                     </tbody>
                 </table>
+                <div class="grid grid-cols-4 gap-4 mb-3" style="margin-top:12px;">
+                    <div>
+                        <label class="form-label" for="whQPassRateThreshold">通过率阈值（%——低于则告警，缺省 95）</label>
+                        <input id="whQPassRateThreshold" class="form-input" type="text" placeholder="如 95"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whQConsecutiveFail">连续失败轮数阈值（缺省 3）</label>
+                        <input id="whQConsecutiveFail" class="form-input" type="text" placeholder="如 3"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whQTrendWindow">趋势窗口（轮——缺省 10）</label>
+                        <input id="whQTrendWindow" class="form-input" type="text" placeholder="如 10"/>
+                    </div>
+                    <div class="etl-head-actions">
+                        <button type="button" class="btn btn-primary" onclick="window.whQualityAlertSave()">
+                            <i class="fa fa-save" aria-hidden="true"></i> 保存阈值
+                        </button>
+                    </div>
+                </div>
+                <div class="etl-head-actions" style="margin-bottom:8px;">
+                    <button type="button" class="btn btn-default" onclick="window.whQualityTrendLoad()">
+                        <i class="fa fa-line-chart" aria-hidden="true"></i> 趋势分析
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityAlertLoad()">
+                        <i class="fa fa-bell" aria-hidden="true"></i> 告警列表
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityAlertRead()">
+                        <i class="fa fa-check" aria-hidden="true"></i> 标记已读
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityExport()">
+                        <i class="fa fa-download" aria-hidden="true"></i> 导出 CSV
+                    </button>
+                </div>
+                <pre id="whQualityTrendLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">趋势分析加载中…</pre>
+                <pre id="whQualityAlertLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">告警摘要加载中…</pre>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>告警时间</th><th>类型</th><th>级别</th><th>通过率</th><th>连续失败</th><th>说明</th></tr>
+                    </thead>
+                    <tbody id="whQualityAlertBody">
+                    <tr><td colspan="6" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+                <pre id="whQualityExportResult" class="text-tertiary" style="font-size:12px; max-height:160px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px; margin-top:8px;">导出结果将在此展示（CSV 文本——可复制保存）</pre>
             </div>
         </section>
 

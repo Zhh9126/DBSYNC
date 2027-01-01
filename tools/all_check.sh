@@ -120,6 +120,31 @@ except Exception:
 else
   echo "  质量报告: 尚无历史"
 fi
+if [ -f "$WH_DATA/warehouse-quality-alerts.json" ]; then
+  QA_SUM=$(python3 -c "
+import json, io, datetime
+try:
+    d = json.load(io.open('$WH_DATA/warehouse-quality-alerts.json', encoding='utf-8'))
+    cfg = d.get('config') or {}
+    alerts = d.get('alerts') or []
+    last_read = d.get('lastReadAt') or 0
+    unread = sum(1 for a in alerts if (a.get('notifyAt') or 0) > last_read)
+    if alerts:
+        a = alerts[-1]
+        ts = datetime.datetime.fromtimestamp(a.get('notifyAt', 0) / 1000).strftime('%m-%d %H:%M')
+        print('alerts={} unread={} threshold={} consecutiveFail={} window={} last={} {} [{}]'.format(
+            len(alerts), unread, cfg.get('passRateThreshold', '-'), cfg.get('consecutiveFailThreshold', '-'),
+            cfg.get('window', '-'), ts, a.get('type', '-'), a.get('level', '-')))
+    else:
+        print('alerts=0 unread=0 threshold={} consecutiveFail={} window={}'.format(
+            cfg.get('passRateThreshold', '-'), cfg.get('consecutiveFailThreshold', '-'), cfg.get('window', '-')))
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+  echo "  质量报告告警: $QA_SUM"
+else
+  echo "  质量报告告警: 尚无告警历史"
+fi
 if [ -f "$WH_DATA/warehouse-metric-queries.json" ]; then
   MET_SUM=$(python3 -c "
 import json, io, datetime

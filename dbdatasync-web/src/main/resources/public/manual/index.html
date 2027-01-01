@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave221（2027-01-02）。
+    文档基线：Wave222（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave221</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave222</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave221</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave222</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1023,6 +1023,7 @@
                 <tr><td>Wave219</td><td>2027-01-02</td><td><b>表数据追踪定时轮询</b>（追踪定时采集——到期判定 · 轮次环形 · Scheduler 挂钩）: ① <b>TrackerRegistry 轮询纯函数</b>: normalizePollInterval 周期归一（缺省 30 分钟 · 1~1440）; normalizePollEnabled 开关归一; parseTargetKeys 目标键清单解析（多分隔符 · 小写归一 · 去重保序 · 空=全部）; filterTargetsByKeys 按目标键过滤（保序）; unknownKeys 未知目标键校验; intervalMillis/isPollDue/nextPollAt 周期与到期判定; formatPollTime 时间格式; buildPollRound 轮次计数（重大/轻微/无变化/基线 + 播报行）; mergePollRounds 环形 20 轮（新→旧）; formatPollLine/formatScheduleLine 播报行; filterPollRounds 轮次筛选（onlyChanges + limit 缺省 10 · 上限 50）; ② <b>TrackerService/Controller</b>: schedule 只读配置与状态（nextPollAt/due/rounds/summaryLine）; scheduleSave 保存配置（未知目标键拒绝）; scheduleRuns 轮次历史; scheduleRun 执行一轮（复用 collectInto 快照差异采集 → 轮次入环形 → lastPollAt/roundSeq 落盘）; pollTick 定时判定入口（DISABLED/NOT_DUE/NO_TARGET 跳过）; 落盘 warehouse-tracker-schedule.json（原子写）; 端点 /warehouse/tracker/schedule|schedule-runs（只读白名单）+ /schedule-save|schedule-run（写）; ③ <b>TrackerScheduler</b>（@Component @Scheduled tick 60 秒可配 warehouse.tracker.tickMs · 开关 warehouse.tracker.enabled 缺省 true · initialDelay 90 秒 · 异常记日志不中断）; ④ <b>前端</b>: 表数据追踪区块定时采集配置行（启用/周期/目标键 + 保存定时配置/立即执行一轮/调度历史 + 状态播报行 · js 4 函数）; 巡检 0.65 段追加「表数据追踪」定时轮询摘要行; ⑤ <b>测试</b>: Wave219TrackerPollTest 15 例——biz 全量回归 1161 例全绿（1146+15）; 手册基线 Wave219 + 26.8 追踪定时轮询小节</td></tr>
                 <tr><td>Wave220</td><td>2027-01-02</td><td><b>表数据追踪变更通知</b>（追踪差异通知联动——冷却抑制 · 连续升级 · 消退恢复 · webhook 投递）: ① <b>TrackerNotifyRegistry</b>（biz/warehouse 纯函数）: normalizeNotifyEnabled 通知开关归一; normalizeCooldownRounds 冷却轮数归一（缺省 3 · 0~20）; parseTypes 投递类型解析（DATA_CHANGE / CHANGE_SETTLED——空=全部）; buildNotification 重大变更通知条目（结构变化 CRITICAL · 仅行数重大 WARN · 连续 3 轮复用 IngestAlertRegistry.escalateLevel 升级 CRITICAL）; buildSettledNotification 消退恢复通知（INFO）; planChangeNotifications 通知计划（冷却抑制 + 连续轮数累计 + 消退归零 + 未参与目标状态保留 + 深拷贝）; countTypes 类型计数; buildPayload 投递载荷（source=DBDataSync-tracker）; formatPlanLine/formatNotifyLine 播报行; ② <b>TrackerService</b>: scheduleRun 接线 notifyChanges（计划 → 通知箱环形 200 条合并 → webhook 投递回写 → 状态落盘）; notifyConfig/notifyHistory/notifyMarkRead; notifyWebhookList（secret 脱敏）/notifyWebhookSave/notifyWebhookRemove/notifyWebhookTest; postJson HttpURLConnection 真实投递（超时重试——复用 Wave216 模式）; 落盘 warehouse-tracker-notify.json + warehouse-tracker-webhook.json（原子写）; ③ <b>TrackerController</b>: /warehouse/tracker/notify-config|notify-history|notify-webhook/list（只读白名单）+ /notify-save|notify-mark-read|notify-webhook/save|remove|test（写）; ④ <b>前端</b>: 表数据追踪区块通知配置行 + webhook 配置行 + 状态播报行（js 7 函数）; 巡检 0.65 段追加「表数据追踪通知」摘要行（enabled/cooldown/notices/dataChange/settled/unread/last）; ⑤ <b>Oracle 171 真机闭环</b>: 冷却 3 轮——第 7 轮 +3 行 15% MAJOR 通知 DATA_CHANGE WARN 投递 SENT → 第 8 轮再 +3 行 13% MAJOR 抑制 1 → 第 9 轮 -3 行 11.5% MAJOR 抑制 1 → 第 10 轮 -3 行 13% MAJOR 冷却期满通知 CRITICAL 升级（连续第 4 轮）投递 SENT → 第 11 轮无变化 消退通知 CHANGE_SETTLED INFO 投递 SENT；echo server 18999 收到 4 条 /hook 载荷（含 X-Webhook-Secret 头 · source=DBDataSync-tracker）; 连通测试 SENT 200 attempt=1 10ms · 失败路径 Connection refused attempts=2 · 负例 9 项（cooldown abc/-1/25 · enabled maybe · url ftp · types NEW_ALERT · timeout 100 · limit abc）; notify-mark-read 未读 3→0; 通知箱常驻 3 条（DATA_CHANGE 2 · CHANGE_SETTLED 1）; 定时配置恢复 enabled=true 30 分钟 · ODS_USER 20 行未改动; ⑥ <b>测试</b>: Wave220TrackerNotifyTest 18 例——biz 全量回归 1179 例全绿（1161+18）; ⑦ 环境修复: testCompile cannot find symbol（test-classes 陈旧产物增量编译）删 test-classes 强制重编恢复; 手册基线 Wave220 + 26.9 变更通知小节</td></tr>
                 <tr><td>Wave221</td><td>2027-01-02</td><td><b>数仓方向收尾复盘</b>（方向 A-F 对照——文档轮·无代码改动）: ① 六大方向对照复盘（DEVELOPMENT_PLAN 第 175 节路线图 vs 实际交付）: <b>方向 A 分析型目标端</b>（Wave195-197 Doris/StarRocks 协议接入 + Wave213 UNIQUE KEY 建表适配——已交付·无真机实例单测口径）; <b>方向 B 分层建模管理</b>（Wave198-200 四层注册 + 模型目录 + Wave202-204 重合目录整合数据资产组——已交付）; <b>方向 C SQL 建模任务</b>（Wave199-204 SqlModelCompiler ref 解析/增量/环检测 + Wave213 SCD2 物化 config 整合——已交付·调度执行未做）; <b>方向 D 质量规则</b>（Wave206-208 四类规则 + 绑定 + 60s 轮询 + Oracle 真机脏数据检出——已交付）; <b>方向 E 指标管理</b>（Wave209-211 口径 SQL/维度/派生 + 目录 + 执行 + 血缘 Oracle 真机闭环——已交付）; <b>方向 F 入仓链路运维</b>（Wave212-220 九轮: SCD2 物化 212-213 / 入仓运维 214 / 通知中心 215 / webhook 216 / 能力全景 217 / 表数据追踪 218-219 / 变更通知联动 220——已交付·超出路线图增量）; ② 剩余差距: Doris/StarRocks 真机（内网无实例）/ 邮件渠道（SMTP 凭据缺失）/ SQL 建模调度执行（DAG 与 ETL 管道整合）/ 行级血缘（当前表级）; ③ 环境维护: 磁盘 96%→95%（/tmp 测试遗留 424M 清理 + error.log.1 轮转删除）; ④ Wave222+ 方向建议: 真机窗口补齐（170 恢复 KB/MY 侧 / Doris 实例若可用）/ SQL 建模调度 / 通知渠道扩展; 手册基线 Wave221（文档轮——能力总表与支持矩阵无变化）</td></tr>
+                <tr><td>Wave222</td><td>2027-01-02</td><td><b>质量报告趋势告警</b>（数仓质量运维深化——趋势分析 · 阈值告警 · 未读管理 · 导出）: ① <b>QualityTrendRegistry</b>（biz/warehouse 纯函数）: 通过率阈值归一（缺省 95%·0~100）/ 连续失败阈值（缺省 3·上限 20）/ 趋势窗口（缺省 10·上限 100）/ 趋势点序列构造（窗口内轮次 → runAt/模型数/检查数/通过数/失败数/通过率）/ 窗口统计（均值·最大最小·波动）/ 趋势方向判定（UP/DOWN/FLAT）/ 五类告警判定（通过率低于阈值 PASS_RATE_LOW · 连续失败 CONSECUTIVE_FAIL · 单轮条件失败 CONDITION_FAILED · 条件恢复 CONDITION_RECOVERED）/ 告警环形 100 条 + 未读计数（lastReadAt 对照）; ② <b>QualityReportService/Controller</b>: trend（窗口趋势分析）/ alerts（五类告警 + 未读）/ alert-config 与 alert-save（配置查询与保存）/ export（历史导出）; 报告轮询后告警判定落盘; ③ <b>前端</b>: warehouse 页质量区块趋势与告警行（js 函数）; 巡检 0.65 段质量趋势摘要行; ④ <b>真机验证</b>: trend 29 轮报告窗口 10 点序列输出（当前通过率 100%）; alerts 五类统计 + 未读 0; alert-config 三参数查询; ⑤ <b>测试</b>: <b>Wave222QualityTrendTest 20 例</b>——biz 全量回归 <b>1199 例全绿</b>（1179+20·surefire 实跑口径）; 手册基线 Wave222</td></tr>
 
 
 

@@ -23,9 +23,13 @@ import java.util.Map;
  * POST /warehouse/quality/reports/run（只读白名单——手动触发全量质量轮询，
  * 与 /bindings/run 同语义：执行检查不改业务数据）。</p>
  *
+ * <p>Wave222：报告趋势与阈值告警——/reports/trend（只读白名单）、/reports/alerts（只读白名单）、
+ * /reports/alert-config（只读白名单）、/reports/export（只读白名单）、/reports/alert-save（写）、
+ * /reports/alerts/mark-read（写）。</p>
+ *
  * @author DBDataSync
- * @version 2.1.8
- * @date 2027-01-01
+ * @version 2.2.1
+ * @date 2027-01-02
  */
 @RestController
 @RequestMapping("/warehouse/quality")
@@ -64,6 +68,74 @@ public class QualityReportController {
             return RestResult.restSuccess(qualityReportService.runAll());
         } catch (Exception e) {
             logger.warn("手动质量轮询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave222：报告趋势分析（只读白名单——window 缺省取落盘配置 · 1~100） */
+    @PostMapping("/reports/trend")
+    public RestResult trend(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(qualityReportService.trend(params.get("window")));
+        } catch (Exception e) {
+            logger.warn("质量报告趋势分析失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave222：阈值告警查询（只读白名单——type 过滤 + limit 缺省 20 · 上限 100，新 → 旧） */
+    @PostMapping("/reports/alerts")
+    public RestResult alerts(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(qualityReportService.alerts(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("质量阈值告警查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave222：阈值告警配置与告警箱摘要（只读白名单） */
+    @PostMapping("/reports/alert-config")
+    public RestResult alertConfig() {
+        try {
+            return RestResult.restSuccess(qualityReportService.alertConfig());
+        } catch (Exception e) {
+            logger.warn("质量阈值告警配置查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave222：趋势 CSV 导出（只读白名单——limit 空 → 最近 100 轮 · 上限 100，旧 → 新时间升序） */
+    @PostMapping("/reports/export")
+    public RestResult export(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(qualityReportService.export(params.get("limit")));
+        } catch (Exception e) {
+            logger.warn("质量报告导出失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave222：保存阈值告警配置（写——passRateThreshold / consecutiveFailThreshold / window） */
+    @PostMapping("/reports/alert-save")
+    public RestResult alertSave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(qualityReportService.alertConfigSave(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("质量阈值告警配置保存失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave222：标记质量告警全部已读（写——lastReadAt 落盘） */
+    @PostMapping("/reports/alerts/mark-read")
+    public RestResult alertsMarkRead() {
+        try {
+            return RestResult.restSuccess(qualityReportService.alertsMarkRead());
+        } catch (Exception e) {
+            logger.warn("质量阈值告警标记已读失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

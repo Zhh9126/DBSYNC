@@ -3,6 +3,7 @@
  */
 /* Wave200：数仓分层管理页——四层定义 + 模型登记/查询/删除（doPoster 调四端点） */
 /* Wave208：数据质量区块——绑定管理 + 模型级/全量运行 + 报告历史（定时轮询对接巡检） */
+/* Wave222：质量报告趋势与阈值告警——趋势分析 / CSV 导出 / 阈值告警（PASS_RATE_LOW · CONSECUTIVE_FAIL · CONDITION_FAILED · CONDITION_RECOVERED） */
 /* Wave209：指标管理区块——指标定义（口径 SQL/维度/派生）+ 编译预览 + 血缘视图 */
 /* Wave210：指标查询执行——口径编译取数（连接器/行数限制）+ 结果表 + 查询历史 */
 /* Wave211：指标目录与血缘收尾——目录视图（主题域分组/维度索引）+ 执行结果上游血缘标注 */
@@ -358,6 +359,145 @@
                 html = '<tr><td colspan="6" class="text-tertiary">尚无报告（绑定规则后等待定时轮询或点「全量运行」）</td></tr>';
             }
             body.innerHTML = html;
+        });
+    };
+
+    /** Wave222：质量报告趋势分析（窗口空则取落盘配置——播报行 + 趋势点列表） */
+    window.whQualityTrendLoad = function () {
+        var line = document.getElementById('whQualityTrendLine');
+        doPoster('/warehouse/quality/reports/trend', { window: val('whQTrendWindow') }, function (response) {
+            if (!line) {
+                return;
+            }
+            if (!response || !response.success) {
+                line.textContent = '趋势分析失败：' + ((response && response.message) || '未知错误');
+                return;
+            }
+            var d = response.data || {};
+            var a = d.analysis || {};
+            var lines = [a.summaryLine || '趋势 尚无报告'];
+            var points = a.points || [];
+            points.forEach(function (p) {
+                lines.push('  · ' + fmtTime(p.runAt) + '：通过率 ' + p.passRate + '%（检查 ' + p.checkCount
+                    + ' · 通过 ' + p.passCount + ' · 失败 ' + p.failCount + '）· ' + (p.allPass ? 'PASS' : 'FAIL'));
+            });
+            line.textContent = lines.join('\n');
+        });
+    };
+
+    /** Wave222：质量阈值告警配置加载（输入框回填 + 告警箱摘要播报行） */
+    window.whQualityAlertConfigLoad = function () {
+        doPoster('/warehouse/quality/reports/alert-config', {}, function (response) {
+            var line = document.getElementById('whQualityAlertLine');
+            if (!response || !response.success) {
+                if (line) {
+                    line.textContent = '告警配置加载失败：' + ((response && response.message) || '未知错误');
+                }
+                return;
+            }
+            var d = response.data || {};
+            var cfg = d.config || {};
+            var th = document.getElementById('whQPassRateThreshold');
+            var cf = document.getElementById('whQConsecutiveFail');
+            var tw = document.getElementById('whQTrendWindow');
+            if (th && document.activeElement !== th) {
+                th.value = cfg.passRateThreshold == null ? '' : cfg.passRateThreshold;
+            }
+            if (cf && document.activeElement !== cf) {
+                cf.value = cfg.consecutiveFailThreshold == null ? '' : cfg.consecutiveFailThreshold;
+            }
+            if (tw && document.activeElement !== tw) {
+                tw.value = cfg.window == null ? '' : cfg.window;
+            }
+            if (line) {
+                line.textContent = d.summaryLine || '尚无质量告警';
+            }
+        });
+    };
+
+    /** Wave222：质量阈值告警列表 */
+    window.whQualityAlertLoad = function () {
+        doPoster('/warehouse/quality/reports/alerts', { limit: 20 }, function (response) {
+            var body = document.getElementById('whQualityAlertBody');
+            var line = document.getElementById('whQualityAlertLine');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="6" class="text-tertiary">告警列表加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var alerts = d.alerts || [];
+            var html = '';
+            alerts.forEach(function (a) {
+                var badge = a.level === 'CRITICAL' ? 'badge-danger' : (a.level === 'WARN' ? 'badge-warning' : 'badge-info');
+                html += '<tr>'
+                    + '<td>' + esc(fmtTime(a.notifyAt || a.runAt)) + '</td>'
+                    + '<td>' + esc(a.type) + '</td>'
+                    + '<td><span class="badge ' + badge + '">' + esc(a.level) + '</span></td>'
+                    + '<td>' + esc(a.passRate) + '</td>'
+                    + '<td>' + esc(a.consecutiveFail) + '</td>'
+                    + '<td>' + esc(a.message) + '</td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="6" class="text-tertiary">尚无质量告警（通过率与连续失败均在阈值范围内）</td></tr>';
+            }
+            body.innerHTML = html;
+            if (line) {
+                line.textContent = d.summaryLine || ('告警 ' + (d.total || 0) + ' 条 · 未读 ' + (d.unread || 0));
+            }
+        });
+    };
+
+    /** Wave222：保存质量阈值告警配置 */
+    window.whQualityAlertSave = function () {
+        var p = {
+            passRateThreshold: val('whQPassRateThreshold'),
+            consecutiveFailThreshold: val('whQConsecutiveFail'),
+            window: val('whQTrendWindow')
+        };
+        doPoster('/warehouse/quality/reports/alert-save', p, function (response) {
+            if (response && response.success) {
+                growl('质量阈值已保存', 'success');
+                window.whQualityAlertConfigLoad();
+                window.whQualityAlertLoad();
+                window.whQualityTrendLoad();
+            } else {
+                growl('保存失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave222：标记质量告警全部已读 */
+    window.whQualityAlertRead = function () {
+        doPoster('/warehouse/quality/reports/alerts/mark-read', {}, function (response) {
+            if (response && response.success) {
+                growl('质量告警已标记已读', 'success');
+                window.whQualityAlertLoad();
+            } else {
+                growl('标记已读失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave222：导出质量报告趋势 CSV */
+    window.whQualityExport = function () {
+        doPoster('/warehouse/quality/reports/export', {}, function (response) {
+            var pre = document.getElementById('whQualityExportResult');
+            if (!response || !response.success) {
+                if (pre) {
+                    pre.textContent = '导出失败：' + ((response && response.message) || '未知错误');
+                }
+                growl('质量报告导出失败：' + ((response && response.message) || '未知错误'), 'danger');
+                return;
+            }
+            var d = response.data || {};
+            if (pre) {
+                pre.textContent = '文件 ' + (d.fileName || '') + ' · ' + (d.rowCount || 0) + ' 行\n' + (d.csv || '');
+            }
+            growl('质量报告已导出（' + (d.rowCount || 0) + ' 行）', 'success');
         });
     };
 
@@ -1646,6 +1786,9 @@
         window.whLoadQualityTemplates();
         window.whLoadQualityBindings();
         window.whLoadQualityReports();
+        window.whQualityAlertConfigLoad();
+        window.whQualityAlertLoad();
+        window.whQualityTrendLoad();
         window.whLoadMetrics();
         window.whLoadMetricHistory();
         window.whLoadScd2Materials();
