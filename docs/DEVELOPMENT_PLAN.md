@@ -1995,3 +1995,15 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
   - **资产总览整合**：DataCatalogService.summary 加 **warehouseODS/DWD/DWS/ADS 四层模型计数 + warehouseTotal**（数仓分层纳入资产总览——单资产视图）。
 - **验证**：菜单位置断言（数据资产组含两项 ✓）；互链渲染 2 页各 1 ✓；资产总览 warehouseDWD=1（Wave198 登记的「用户拉链」模型实证）；biz 回归 **654 例全绿**；巡检 ALL_CHECK_PASS（第 60 次）。
 - 下一步（Wave203）：方向 C——SQL 建模任务（在既有 ETL 管道+资产目录基础上整合，不另起炉灶）。
+
+
+## 184. Wave203 交付（2027-01-01 10:40）：dbt 风格 SQL 建模编译器（方向 C——在既有基础上整合）
+
+- **交付**（数仓方向 C 第一步，用户意见「不要重复开发」）：
+  - **SqlModelCompiler**（biz/warehouse 纯函数）：**ref 占位解析**（{{ ref('模型名') }} → 物理表名，大小写归一；未注册拒绝）；**incremental_where 展开**（空=全量重建 1=1）；extractRefs 依赖提取；**detectCycle 环检测**（DFS）；物化策略判定（INCREMENTAL/FULL）；
+  - **SqlModelService + SqlModelController**：POST /warehouse/sql-model/compile（只读白名单——编译预览：上游注册表实时取自数仓模型目录 + 依赖 + 物化策略 + 环校验 + 示例）；
+  - **整合原则**：编译产物直接交既有 ETL 管道 TYPE_SQL 节点执行——本层只做登记与编译。
+- **测试**：**Wave203SqlModelTest 11 例**——biz 全量回归 **665 例全绿**（654+11）。
+- **端点验证**：ref 解析（「用户拉链」→dwd_user_scd）+ 增量展开 + 未注册模型拒绝 + 空 SQL 校验全过。
+- **过程**：跨日服务中断（target/classes 损坏 class 致 MainClassFinder AIOOBE——rm -rf classes 清理重建恢复）；巡检 ALL_CHECK_PASS（第 62 次，**kb/my/ora 恢复**——外部源趋势段自动播报恢复事件）。
+- 下一步（Wave204）：方向 C 第二步——数仓分层页加 SQL 建模入口（模型登记表单带 SQL 编辑器 + 编译预览联动）。

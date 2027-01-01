@@ -2318,3 +2318,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 数仓分层+拉链管理**移入「数据资产」组**（六项统一入口）；页面互链；**资产总览加四层模型计数**（warehouseDWD=1 实证）。
 - biz 654 全绿；巡检 60 次。整合轮（基础优化不重复开发）。
 
+
+## 219. Wave203：dbt 风格 SQL 建模编译器（2027-01-01）
+
+- **SqlModelCompiler**：ref 占位解析（模型名→表名，未注册拒绝）+ incremental_where 展开（空=全量）+ 环检测 + 物化判定；POST /warehouse/sql-model/compile（只读）编译预览。
+- 编译产物交既有 ETL 管道 TYPE_SQL 执行——**不另起炉灶**（用户意见）。
+- **Wave203SqlModelTest 11 例**——biz **665 例**全绿；跨日 target 损坏 class 修复（clean 重建）；巡检 62 次全绿（外部源恢复自动播报）。

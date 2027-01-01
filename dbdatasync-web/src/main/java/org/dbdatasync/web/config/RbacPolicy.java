@@ -87,6 +87,7 @@ public class RbacPolicy {
             "/scd2/preview",
             "/warehouse/layers",
             "/warehouse/models/list",
+            "/warehouse/sql-model/compile",
             "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",
