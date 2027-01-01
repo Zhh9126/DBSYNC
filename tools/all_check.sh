@@ -162,6 +162,31 @@ except Exception:
 else
   echo "  表数据追踪: 尚无定时轮询配置"
 fi
+# Wave220：表数据追踪变更通知摘要（warehouse-tracker-notify.json——通知箱 + 未读 + 冷却）
+if [ -f "$WH_DATA/warehouse-tracker-notify.json" ]; then
+  TRKN_SUM=$(python3 -c "
+import json, io, datetime
+try:
+    d = json.load(io.open('$WH_DATA/warehouse-tracker-notify.json', encoding='utf-8'))
+    ns = d.get('notifications') or []
+    state = 'enabled' if d.get('enabled') else 'disabled'
+    read_at = d.get('lastReadAt') or 0
+    unread = sum(1 for n in ns if (n.get('notifyAt') or 0) > read_at)
+    data_change = sum(1 for n in ns if n.get('type') == 'DATA_CHANGE')
+    settled = sum(1 for n in ns if n.get('type') == 'CHANGE_SETTLED')
+    if ns:
+        last = max((n.get('notifyAt') or 0) for n in ns)
+        ts = datetime.datetime.fromtimestamp(last / 1000).strftime('%m-%d %H:%M') if last else '-'
+        print('{} cooldown={} notices={} dataChange={} settled={} unread={} last={}'.format(state, d.get('cooldownRounds', 3), len(ns), data_change, settled, unread, ts))
+    else:
+        print('{} cooldown={} notices=0'.format(state, d.get('cooldownRounds', 3)))
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+  echo "  表数据追踪通知: $TRKN_SUM"
+else
+  echo "  表数据追踪通知: 尚无变更通知记录"
+fi
 
 # Wave217：数仓能力全景（六域聚合播报——调用 /warehouse/landscape/summary）
 LS_COOKIE=/tmp/.whls.$$

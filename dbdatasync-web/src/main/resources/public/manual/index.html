@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave219（2027-01-02）。
+    文档基线：Wave220（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave219</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave220</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave219</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave220</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1021,6 +1021,7 @@
                 <tr><td>Wave217</td><td>2027-01-02</td><td><b>数仓能力全景</b>（方向 F——收尾复盘·六域聚合视图）: ① <b>LandscapeRegistry</b>（biz/warehouse 纯函数）: modelsDomain 分层建模域（模型数+按层计数 ODS/DWD/DWS/ADS/未分层+最近更新）; qualityDomain 质量域（绑定数+最近报告结论 verdict/conclusion 双键容错）; metricsDomain 指标域（指标数+最近执行——指标名/行数/耗时）; scd2Domain 拉链物化域（选项数+最近执行策略）; ingestDomain 入仓运维域（监控项数+最近巡检 summaryLine）; notifyDomain 通知箱域（条数+类型分布三分）; buildLandscape 六域聚合（sources Map 传入——纯函数不碰 IO·缺省空列表容错）+ formatLandscapeLine 播报行; ② <b>LandscapeService/Controller</b>: 单域读取失败回退空（单域故障不影响全景）; 端点 /warehouse/landscape/summary（只读白名单）; ③ <b>前端</b>: 数仓分层页顶部全景卡（六域 chips + 播报行——DOMContentLoaded 加载·js 1 函数）; ④ <b>巡检</b>: 0.65 段末尾追加全景播报行（curl /warehouse/landscape/summary）; ⑤ <b>真机验证</b>: landscape 端点六域真实数据输出（分层建模 2·质量规则 2 最近报告 PASS·指标 2 最近执行 用户数·拉链 1 fresh rows 20·入仓运维 4·告警通知 9 新增4持续4恢复1——合计 20 项）; ⑥ 测试: <b>Wave217LandscapeTest 10 例</b>——biz 全量回归 <b>873 例全绿</b>（863+10）; 手册基线 Wave217 + 26.6 全景小节</td></tr>
                 <tr><td>Wave218</td><td>2027-01-02</td><td><b>表数据追踪</b>（对标「数据追踪」——表级行数与结构变化审计）: ① <b>TrackerRegistry</b>（biz/warehouse 纯函数）: validateTarget 目标校验（连接器/表名必填·分号引号首尾空白拒绝）; buildSnapshot 快照构造（行数+列清单NAME:TYPE+采集时间）; diffSnapshot 快照差异（行数delta/变化率+列增删+类型变化大小写不敏感+NONE/MINOR(&lt;1%)/MAJOR(结构或≥10%)定级）; formatDiffLine 播报行; mergeSnapshots 环形20条（新→旧）; diffChain 相邻差异链; targetKey 目标键归一; ② <b>TrackerService/Controller</b>: add/remove 目标 upsert与快照移除; snapshot JDBC采集（COUNT(*)全方言+列清单Oracle user_tab_columns/其他 information_schema——复用 ColumnProfile 连接套路）; list/history 只读; 落盘 warehouse-trackers.json（targets+snapshots按目标键分组·原子写）; 端点 /warehouse/tracker/list|history（只读白名单）+ /add|/remove|/snapshot（写）; ③ <b>前端</b>: warehouse 页「表数据追踪」区块（连接器/Schema/表名表单+添加/采集/历史/刷新按钮+目标表+结果区·js 5 函数）; ④ <b>Oracle 171 真机闭环</b>: add SYSTEM.ODS_USER → 首次快照基线（20行·列3条ID:NUMBER/NAME:VARCHAR2/BAL:NUMBER——user_tab_columns 真实采集）→ INSERT 3 行 → 再次快照差异检出（+3·15.0%·<b>MAJOR</b>）→ history 差异链（3 快照 2 差异）→ DELETE 恢复 20 行; ⑤ 测试: <b>Wave218TrackerTest 10 例</b>——biz 全量回归 <b>883 例全绿</b>（873+10）; 手册基线 Wave218 + 26.7 表数据追踪小节</td></tr>
                 <tr><td>Wave219</td><td>2027-01-02</td><td><b>表数据追踪定时轮询</b>（追踪定时采集——到期判定 · 轮次环形 · Scheduler 挂钩）: ① <b>TrackerRegistry 轮询纯函数</b>: normalizePollInterval 周期归一（缺省 30 分钟 · 1~1440）; normalizePollEnabled 开关归一; parseTargetKeys 目标键清单解析（多分隔符 · 小写归一 · 去重保序 · 空=全部）; filterTargetsByKeys 按目标键过滤（保序）; unknownKeys 未知目标键校验; intervalMillis/isPollDue/nextPollAt 周期与到期判定; formatPollTime 时间格式; buildPollRound 轮次计数（重大/轻微/无变化/基线 + 播报行）; mergePollRounds 环形 20 轮（新→旧）; formatPollLine/formatScheduleLine 播报行; filterPollRounds 轮次筛选（onlyChanges + limit 缺省 10 · 上限 50）; ② <b>TrackerService/Controller</b>: schedule 只读配置与状态（nextPollAt/due/rounds/summaryLine）; scheduleSave 保存配置（未知目标键拒绝）; scheduleRuns 轮次历史; scheduleRun 执行一轮（复用 collectInto 快照差异采集 → 轮次入环形 → lastPollAt/roundSeq 落盘）; pollTick 定时判定入口（DISABLED/NOT_DUE/NO_TARGET 跳过）; 落盘 warehouse-tracker-schedule.json（原子写）; 端点 /warehouse/tracker/schedule|schedule-runs（只读白名单）+ /schedule-save|schedule-run（写）; ③ <b>TrackerScheduler</b>（@Component @Scheduled tick 60 秒可配 warehouse.tracker.tickMs · 开关 warehouse.tracker.enabled 缺省 true · initialDelay 90 秒 · 异常记日志不中断）; ④ <b>前端</b>: 表数据追踪区块定时采集配置行（启用/周期/目标键 + 保存定时配置/立即执行一轮/调度历史 + 状态播报行 · js 4 函数）; 巡检 0.65 段追加「表数据追踪」定时轮询摘要行; ⑤ <b>测试</b>: Wave219TrackerPollTest 15 例——biz 全量回归 1161 例全绿（1146+15）; 手册基线 Wave219 + 26.8 追踪定时轮询小节</td></tr>
+                <tr><td>Wave220</td><td>2027-01-02</td><td><b>追踪 MAJOR 变更通知联动</b>（追踪与通知体系打通——复用 Wave215/216 渠道）: ① <b>IngestOpsRegistry</b>: NOTIFY_TRACKER_MAJOR 新通知类型（TRACKER_MAJOR）——NOTIFY_TYPES 扩四类型（webhook 类型过滤自动支持）; ② <b>TrackerRegistry</b>（纯函数）: buildTrackerNotifications——采集项 MAJOR → 通知条目（type/level=CRITICAL/taskName=schema.table/message=差异播报行/notifyAt/roundNo/channel=outbox/status=RECORDED——与通知箱条目字段兼容·基线与 MINOR/NONE 不生成）; ③ <b>IngestOpsService</b>: appendNotifications 公开追加（合并通知箱环形 200 + 保留已读时间戳 + webhook 投递——deliverCurrent 私有抽取 run 与 append 共用）; ④ <b>TrackerService 接线</b>: scheduleRun（轮询）与 snapshot（手动）采集落盘后联动生成通知追加投递; 返回值 notifyCount/notifyDelivery; ⑤ <b>前端</b>: 通知类型中文名「追踪变更」; ⑥ <b>真机双轮闭环（Oracle 171 ODS_USER + echo server）</b>: webhook save（types=TRACKER_MAJOR）→ INSERT 1 行 → schedule-run（重大 1 · notifyCount=1 · <b>投递 SENT httpCode=200</b>——echo 收到完整载荷 type=TRACKER_MAJOR/taskName=SYSTEM.ODS_USER/重大变更播报行）→ 通知箱条目回写（deliveryStatus=SENT/channel=webhook/roundNo=5）→ DELETE 恢复 → 第二轮（-1 检出 MAJOR · 第二条通知投递 SENT）→ webhook remove 清理; ⑦ 回归修正: Wave216WebhookTest 全类型断言 3→4（NOTIFY_TYPES 扩展）; ⑧ 测试: <b>Wave220TrackerNotifyTest 4 例</b>——biz 全量回归 <b>916 例全绿</b>（Wave*Test 口径 912+4）; 手册基线 Wave220 + 26.7 补通知联动</td></tr>
 
 
 
@@ -1566,6 +1567,7 @@
 <div class="info"><b>追踪机制：</b>登记追踪目标（连接器 + Schema + 表名——目标键归一 upsert）→ 采集快照（JDBC <code>COUNT(*)</code> 全方言 + 列清单——Oracle <code>user_tab_columns</code> / 其他 <code>information_schema.columns</code>）→ 与上一快照差异对比：<b>行数变化</b>（delta + 相对变化率）+ <b>列增删</b> + <b>列类型变化</b>（同名不同型——大小写不敏感）→ 变更定级 <b>NONE / MINOR（变化率 &lt; 1%）/ MAJOR（结构变化或变化率 ≥ 10%）</b>；每目标快照环形保留 20 条（新 → 旧）+ 相邻差异链。</div>
 <div class="info"><b>真机闭环（Oracle 171 ODS_USER）：</b>添加目标 → 首次快照（基线 20 行 · 列 3 条 ID:NUMBER/NAME:VARCHAR2/BAL:NUMBER）→ INSERT 3 行 → 再次快照（差异检出 +3 · 15.0% · <b>MAJOR 重大变更</b>）→ 历史差异链（3 快照 2 差异：基线无变化 → +3 重大）→ DELETE 恢复 20 行。</div>
 <div class="warn"><b>边界：</b>快照支持手动采集（snapshot 端点——支持单目标或全部）与定时轮询采集（Wave219——定时采集配置 + 后台调度器到期触发，见 26.8 小节）；行数查询大表可能耗时（COUNT(*) 全表扫描——由使用者评估目标表规模）；列清单查询失败不阻塞快照（行数仍记录）；追踪落盘 <code>warehouse-trackers.json</code>（targets 数组 + snapshots 按目标键分组——原子写）；纯函数 10 例测试覆盖。</div>
+<div class="info"><b>MAJOR 变更通知联动（Wave220）：</b>轮询/手动采集中检出 <b>MAJOR</b> 变更的目标自动生成通知条目（type=TRACKER_MAJOR · level=CRITICAL · message 含差异播报行）落进告警通知箱（复用未读管理与 webhook 投递渠道——webhook 类型过滤支持 TRACKER_MAJOR）；返回值附 notifyCount 与投递摘要。</div>
 <h3 id="manual-h26-8">26.8 表数据追踪定时轮询（Wave219——追踪定时采集 · 到期判定 · 轮次历史）</h3>
 <div class="info"><b>轮询机制：</b>在「表数据追踪」区块的定时采集配置行设置<b>启用/停用</b>、<b>周期</b>（分钟，缺省 30 · 1~1440）与<b>目标键清单</b>（逗号/分号/空白分隔，空 = 全部追踪目标；未知目标键拒绝保存）→ 保存后落盘 <code>warehouse-tracker-schedule.json</code>；后台调度器每 60 秒 tick 一次（<code>warehouse.tracker.tickMs</code> 可配 · <code>warehouse.tracker.enabled</code> 开关缺省 true · initialDelay 90 秒），距上次轮询满一个周期才触发采集一轮（改周期无需重启）；也可点<b>立即执行一轮</b>手动触发（trigger=manual）。</div>
 <div class="info"><b>入口与 API：</b>数仓分层页「表数据追踪」区块——启用/周期/目标键 + 保存定时配置 / 立即执行一轮 / 调度历史三按钮 + 状态播报行 + 轮次历史；<code>POST /warehouse/tracker/schedule</code>（只读白名单）、<code>POST /warehouse/tracker/schedule-runs</code>（只读白名单：onlyChanges / limit 缺省 10 · 上限 50）、<code>POST /warehouse/tracker/schedule-save</code>（写）、<code>POST /warehouse/tracker/schedule-run</code>（写——立即执行一轮）。</div>

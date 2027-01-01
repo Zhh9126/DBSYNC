@@ -2326,3 +2326,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **测试**：**Wave219TrackerPollTest 15 例**（buildPollRound 计数 2 例 / mergePollRounds 环形顺序 / formatPollLine 容错 / normalizePollInterval 缺省+边界 2 例 / normalizePollEnabled / parseTargetKeys 分隔去重 / filterTargetsByKeys 空=全部+保序 / unknownKeys / isPollDue+nextPollAt / formatPollTime / formatScheduleLine 变体 / filterPollRounds onlyChanges+limit / 端到端链路）——biz 全量回归 **1161 例全绿**（surefire 实跑口径；1146 + 本轮 15）。
 
 - 下一步（Wave220）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或追踪差异通知联动（MAJOR 变更接入告警通知箱/webhook——复用 Wave215/216 通知渠道）。
+
+
+## 201. Wave220 交付（2027-01-02 04:55）：追踪 MAJOR 变更通知联动（追踪与通知体系打通）
+
+- **交付**：
+  - **IngestOpsRegistry**：NOTIFY_TRACKER_MAJOR 新类型（NOTIFY_TYPES 扩四——webhook 类型过滤自动支持）。
+  - **TrackerRegistry**：buildTrackerNotifications 纯函数（MAJOR → 通知条目——字段与通知箱兼容；基线/MINOR/NONE 不生成）。
+  - **IngestOpsService**：appendNotifications 公开追加（通知箱环形 200 + 保留已读 + deliverCurrent 抽取投递复用）。
+  - **TrackerService 接线**：scheduleRun（轮询）与 snapshot（手动）→ MAJOR 通知追加投递（返回 notifyCount/notifyDelivery）；前端类型中文名「追踪变更」。
+- **真机双轮闭环**（Oracle 171 + echo server）：INSERT 1 → schedule-run（notifyCount=1 · 投递 SENT 200 · echo 收完整 TRACKER_MAJOR 载荷）→ 通知箱回写 SENT/webhook/roundNo=5 → DELETE 恢复 → 第二轮 -1 检出 MAJOR 第二条投递 SENT → 清理。
+- **回归修正**：Wave216WebhookTest 全类型断言 3→4。
+- **测试**：Wave220TrackerNotifyTest 4 例——biz 全量回归 **916 例全绿**（Wave*Test 口径 912+4）。
+- 下一步（Wave221）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或通知渠道邮件评估（需 SMTP 凭据——暂无）。

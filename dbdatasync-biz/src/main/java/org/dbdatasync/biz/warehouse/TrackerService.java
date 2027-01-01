@@ -21,6 +21,9 @@ import org.springframework.stereotype.Service;
 
 import javax.annotation.Resource;
 import java.io.File;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -39,6 +42,11 @@ import java.util.Map;
  * targetKeys / lastPollAt / roundSeq / rounds 环形 20 轮——原子写）；Scheduler pollTick 到期触发
  * 自动采集一轮（按目标键过滤 → 复用 collectInto 快照差异 → 轮次记录落盘）；手动可 schedule-run。</p>
  *
+ * <p>Wave220：追踪变更通知联动——轮询采集后 MAJOR 重大变更接入通知箱（warehouse-tracker-notify.json：
+ * enabled / cooldownRounds / states / notifications 环形 200 条 / lastReadAt——原子写），冷却抑制 + 连续升级 +
+ * 消退恢复（TrackerNotifyRegistry 纯函数计划）；通知 webhook 投递复用 Wave216 渠道（独立配置
+ * warehouse-tracker-webhook.json——HttpURLConnection 超时重试，投递结果回写通知条目）。</p>
+ *
  * @author DBDataSync
  * @version 2.2.1
  * @date 2027-01-02
@@ -53,6 +61,12 @@ public class TrackerService {
 
     /** Wave219：定时轮询配置与轮次落盘文件（enabled / intervalMinutes / targetKeys / lastPollAt / rounds） */
     private static final File SCHEDULE_STORE = new File("/datasync/run-wave32/data/warehouse-tracker-schedule.json");
+
+    /** Wave220：追踪变更通知落盘文件（enabled / cooldownRounds / states / notifications / lastReadAt） */
+    private static final File NOTIFY_STORE = new File("/datasync/run-wave32/data/warehouse-tracker-notify.json");
+
+    /** Wave220：追踪变更通知 webhook 投递配置落盘文件 */
+    private static final File NOTIFY_WEBHOOK_STORE = new File("/datasync/run-wave32/data/warehouse-tracker-webhook.json");
 
     @Resource
     private ProfileComponent profileComponent;
@@ -307,6 +321,10 @@ public class TrackerService {
         JSONObject round = TrackerRegistry.buildPollRound(collected, now, now - startedAt);
         round.put("roundNo", roundNo);
         round.put("trigger", trigger == null ? "manual" : trigger);
+        // Wave220：追踪差异通知联动——MAJOR 变更接入通知箱（冷却抑制 + 连续升级 + 消退恢复）+ webhook 投递
+        JSONObject notifyOutcome = notifyChanges(collected, roundNo, now);
+        round.put("notifyCount", notifyOutcome.getIntValue("notifyCount"));
+        round.put("notifySummaryLine", notifyOutcome.getString("summaryLine"));
         List<JSONObject> merged = TrackerRegistry.mergePollRounds(roundsOf(scheduleRoot), round,
                 TrackerRegistry.MAX_POLL_ROUNDS);
         scheduleRoot.put("rounds", merged);
@@ -319,8 +337,260 @@ public class TrackerService {
         out.put("summaryLine", round.getString("summaryLine"));
         out.put("collected", collected);
         out.put("collectedCount", collected.size());
+        out.put("changeNotifications", notifyOutcome.getJSONArray("notifications"));
+        out.put("notifyCount", notifyOutcome.getIntValue("notifyCount"));
+        out.put("suppressedCount", notifyOutcome.getIntValue("suppressedCount"));
+        out.put("notifyLine", notifyOutcome.getString("summaryLine"));
+        if (notifyOutcome.get("webhookDelivery") != null) {
+            out.put("webhookDelivery", notifyOutcome.get("webhookDelivery"));
+        }
         out.put("scheduleLine", TrackerRegistry.formatScheduleLine(scheduleRoot, merged));
         return out;
+    }
+
+    /**
+     * Wave220：变更通知联动（scheduleRun 内调用——已由 scheduleRun synchronized 保护）：
+     * 计划（冷却/升级/消退）→ 通知入环形 200 条 → webhook 投递回写 → 状态与通知箱原子落盘。
+     * 通知停用时仅返回「本轮无变更通知」（不修改状态与通知箱）。
+     */
+    private JSONObject notifyChanges(List<JSONObject> collected, int roundNo, long now) {
+        JSONObject root = loadNotifyRoot();
+        JSONObject outcome = new JSONObject();
+        outcome.put("notifications", new JSONArray());
+        outcome.put("notifyCount", 0);
+        outcome.put("suppressedCount", 0);
+        outcome.put("summaryLine", "本轮无变更通知");
+        if (!root.getBooleanValue("enabled")) {
+            return outcome;
+        }
+        int cooldown = root.getIntValue("cooldownRounds");
+        JSONObject planned = TrackerNotifyRegistry.planChangeNotifications(collected, root.getJSONObject("states"),
+                roundNo, now, cooldown);
+        root.put("states", planned.getJSONObject("states"));
+        root.put("lastRoundNo", roundNo);
+        root.put("lastPlanAt", now);
+        List<JSONObject> added = new ArrayList<>();
+        JSONArray arr = planned.getJSONArray("notifications");
+        if (arr != null) {
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject n = arr.getJSONObject(i);
+                if (n != null) {
+                    added.add(n);
+                }
+            }
+        }
+        JSONObject webhookDelivery = null;
+        if (!added.isEmpty()) {
+            List<JSONObject> merged = IngestOpsRegistry.mergeNotifications(notifyListOf(root), added,
+                    IngestOpsRegistry.MAX_NOTIFICATIONS);
+            webhookDelivery = deliverViaNotifyWebhook(merged, added, now);
+            root.put("notifications", merged);
+            root.put("lastNotifyAt", now);
+        }
+        persistNotifyRoot(root);
+        outcome.put("notifications", arr == null ? new JSONArray() : arr);
+        outcome.put("notifyCount", added.size());
+        outcome.put("suppressedCount", planned.getIntValue("suppressedCount"));
+        outcome.put("summaryLine", planned.getString("summaryLine"));
+        if (webhookDelivery != null) {
+            outcome.put("webhookDelivery", webhookDelivery);
+        }
+        return outcome;
+    }
+
+    /**
+     * Wave220：变更通知 webhook 投递（复用 Wave216 渠道模式）：按配置 types 过滤本轮新增通知 → 无匹配 skipped →
+     * 真实投递（postJson 超时重试）→ 投递结果回写通知条目（SENT → channel=webhook / deliveredAt；FAILED → lastError）。
+     */
+    private JSONObject deliverViaNotifyWebhook(List<JSONObject> merged, List<JSONObject> added, long now) {
+        JSONObject out = new JSONObject();
+        JSONObject config = loadNotifyWebhook();
+        if (config == null || isFalse(config.get("enabled"))) {
+            out.put("status", "SKIPPED");
+            out.put("reason", "追踪通知 webhook 未配置或已停用");
+            return out;
+        }
+        List<String> types = new ArrayList<>();
+        Object rawTypes = config.get("types");
+        if (rawTypes instanceof List) {
+            for (Object t : (List<?>) rawTypes) {
+                types.add(String.valueOf(t));
+            }
+        }
+        List<JSONObject> matched = WebhookRegistry.filterByTypes(added, types);
+        if (matched.isEmpty()) {
+            out.put("status", "SKIPPED");
+            out.put("reason", "本轮追踪通知无匹配投递类型");
+            return out;
+        }
+        JSONObject payload = TrackerNotifyRegistry.buildPayload(matched, now);
+        JSONObject result = postJson(config, payload, now);
+        boolean sent = "SENT".equals(result.getString("status"));
+        WebhookRegistry.applyDeliveryResult(matched, sent, result.getString("error"), now);
+        out.put("status", result.getString("status"));
+        out.put("httpCode", result.get("httpCode"));
+        out.put("deliveredCount", matched.size());
+        out.put("error", result.get("error"));
+        out.put("durationMs", result.get("durationMs"));
+        return out;
+    }
+
+    /**
+     * Wave220：变更通知历史（只读）：type 过滤（DATA_CHANGE / CHANGE_SETTLED / ALL）+ limit（缺省 20 · 上限 100）；
+     * 新 → 旧 + 类型计数 + 未读数 + 播报行。
+     */
+    public JSONObject notifyHistory(Map<String, String> params) {
+        JSONObject p = params == null ? new JSONObject() : new JSONObject(params);
+        String type = trimToNull(p.getString("type"));
+        Integer limit = parseLimitOrNull(p.getString("limit"));
+        JSONObject root = loadNotifyRoot();
+        List<JSONObject> all = notifyListOf(root);
+        List<JSONObject> list = IngestOpsRegistry.filterNotifications(all, type, limit);
+        Long lastReadAt = parseLong(root.get("lastReadAt"));
+        JSONObject out = new JSONObject();
+        out.put("type", type == null ? "ALL" : type.toUpperCase(Locale.ROOT));
+        out.put("total", all.size());
+        out.put("returned", list.size());
+        out.put("unread", IngestAlertRegistry.unreadCount(all, lastReadAt));
+        out.put("types", TrackerNotifyRegistry.countTypes(all));
+        out.put("notifications", list);
+        out.put("summaryLine", TrackerNotifyRegistry.formatNotifyLine(root, all, lastReadAt));
+        return out;
+    }
+
+    /**
+     * Wave220：变更通知配置与最近通知（只读）：enabled / cooldownRounds / total / unread / types /
+     * latest / webhook 视图 / summaryLine。
+     */
+    public JSONObject notifyConfig() {
+        JSONObject root = loadNotifyRoot();
+        List<JSONObject> list = notifyListOf(root);
+        Long lastReadAt = parseLong(root.get("lastReadAt"));
+        JSONObject out = new JSONObject();
+        out.put("enabled", root.getBooleanValue("enabled"));
+        out.put("cooldownRounds", root.getIntValue("cooldownRounds"));
+        out.put("lastRoundNo", root.getIntValue("lastRoundNo"));
+        out.put("lastPlanAt", root.getLongValue("lastPlanAt"));
+        out.put("lastNotifyAt", root.getLongValue("lastNotifyAt"));
+        out.put("lastReadAt", lastReadAt);
+        out.put("total", list.size());
+        out.put("unread", IngestAlertRegistry.unreadCount(list, lastReadAt));
+        out.put("types", TrackerNotifyRegistry.countTypes(list));
+        out.put("latest", list.isEmpty() ? null : list.get(list.size() - 1));
+        out.put("webhook", notifyWebhookList());
+        out.put("summaryLine", TrackerNotifyRegistry.formatNotifyLine(out, list, lastReadAt));
+        return out;
+    }
+
+    /**
+     * Wave220：保存变更通知配置（写）：enabled（缺省启用）/ cooldownRounds（缺省 3 · 0~20）。
+     */
+    public synchronized JSONObject notifySave(Map<String, String> params) {
+        JSONObject p = params == null ? new JSONObject() : new JSONObject(params);
+        boolean enabled = TrackerNotifyRegistry.normalizeNotifyEnabled(p.getString("enabled"));
+        int cooldown = TrackerNotifyRegistry.normalizeCooldownRounds(p.getString("cooldownRounds"));
+        JSONObject root = loadNotifyRoot();
+        root.put("enabled", enabled);
+        root.put("cooldownRounds", cooldown);
+        root.put("updateTime", System.currentTimeMillis());
+        persistNotifyRoot(root);
+        JSONObject out = new JSONObject();
+        out.put("saved", true);
+        out.put("enabled", enabled);
+        out.put("cooldownRounds", cooldown);
+        out.put("summaryLine", TrackerNotifyRegistry.formatNotifyLine(root, notifyListOf(root),
+                parseLong(root.get("lastReadAt"))));
+        return out;
+    }
+
+    /**
+     * Wave220：标记变更通知全部已读（写——lastReadAt 落盘）。
+     */
+    public synchronized JSONObject notifyMarkRead() {
+        JSONObject root = loadNotifyRoot();
+        List<JSONObject> all = notifyListOf(root);
+        long now = System.currentTimeMillis();
+        root.put("lastReadAt", now);
+        persistNotifyRoot(root);
+        JSONObject out = new JSONObject();
+        out.put("total", all.size());
+        out.put("unread", IngestAlertRegistry.unreadCount(all, Long.valueOf(now)));
+        out.put("lastReadAt", now);
+        return out;
+    }
+
+    /**
+     * Wave220：追踪通知 webhook 配置查询（只读——secret 脱敏：仅返回是否已设置与长度）。
+     */
+    public JSONObject notifyWebhookList() {
+        JSONObject config = loadNotifyWebhook();
+        JSONObject out = new JSONObject();
+        if (config == null) {
+            out.put("configured", false);
+            out.put("enabled", false);
+            return out;
+        }
+        String secret = config.getString("secret") == null ? "" : config.getString("secret");
+        out.put("configured", true);
+        out.put("enabled", config.get("enabled") == null || !isFalse(config.get("enabled")));
+        out.put("url", config.getString("url"));
+        out.put("timeoutMs", config.getIntValue("timeoutMs"));
+        out.put("retry", config.getIntValue("retry"));
+        out.put("types", config.getJSONArray("types") == null ? new JSONArray() : config.getJSONArray("types"));
+        out.put("secretSet", !secret.isEmpty());
+        out.put("secretLength", secret.length());
+        return out;
+    }
+
+    /**
+     * Wave220：保存追踪通知 webhook 配置（写）：URL/超时/重试复用 WebhookRegistry 校验（超时 1~30s · 重试 0~3），
+     * 投递类型使用追踪通知类型集合（DATA_CHANGE / CHANGE_SETTLED——parseTypes）；enabled 缺省启用。
+     */
+    public synchronized JSONObject notifyWebhookSave(Map<String, String> params) {
+        JSONObject p = params == null ? new JSONObject() : new JSONObject(params);
+        JSONObject config = WebhookRegistry.normalizeConfig(p.getString("url"), p.getString("timeoutMs"),
+                p.getString("retry"), null, p.getString("secret"));
+        config.put("types", TrackerNotifyRegistry.parseTypes(p.getString("types")));
+        config.put("scope", "tracker");
+        config.put("enabled", TrackerNotifyRegistry.normalizeNotifyEnabled(p.getString("enabled")));
+        config.put("updateTime", System.currentTimeMillis());
+        persistNotifyWebhook(config);
+        return notifyWebhookList();
+    }
+
+    /**
+     * Wave220：删除追踪通知 webhook 配置（写）：移除落盘文件；返回 configured=false。
+     */
+    public synchronized JSONObject notifyWebhookRemove() {
+        FileUtils.deleteQuietly(NOTIFY_WEBHOOK_STORE);
+        return notifyWebhookList();
+    }
+
+    /**
+     * Wave220：追踪通知 webhook 投递测试（写）：向配置 URL 真实投递测试载荷（单条 DATA_CHANGE 事件——
+     * 绕过 types 过滤，测试连通性）；返回投递结果（status / httpCode / durationMs / error）。
+     */
+    public JSONObject notifyWebhookTest() {
+        JSONObject config = loadNotifyWebhook();
+        if (config == null) {
+            throw new IllegalArgumentException("追踪通知 webhook 未配置——先保存配置再测试");
+        }
+        if (isFalse(config.get("enabled"))) {
+            throw new IllegalArgumentException("追踪通知 webhook 已停用——先启用再测试");
+        }
+        long now = System.currentTimeMillis();
+        JSONObject testEvent = new JSONObject();
+        testEvent.put("id", "trk-test");
+        testEvent.put("type", TrackerNotifyRegistry.TYPE_DATA_CHANGE);
+        testEvent.put("level", IngestOpsRegistry.LEVEL_WARN);
+        testEvent.put("targetKey", "test");
+        testEvent.put("taskName", "追踪通知连通性测试");
+        testEvent.put("roundNo", 0);
+        testEvent.put("consecutiveRounds", 0);
+        testEvent.put("message", "DBDataSync 表数据追踪变更通知 webhook 连通性测试");
+        testEvent.put("notifyAt", now);
+        JSONObject payload = TrackerNotifyRegistry.buildPayload(java.util.Collections.singletonList(testEvent), now);
+        return postJson(config, payload, now);
     }
 
     /**
@@ -644,6 +914,184 @@ public class TrackerService {
         } catch (Exception e) {
             throw new IllegalStateException("追踪定时轮询保存失败: " + e.getMessage());
         }
+    }
+
+    /** Wave220：变更通知落盘读取（无文件 / 读取失败 → 默认配置：启用 · 冷却 3 轮 · 空状态 · 空通知箱） */
+    private JSONObject loadNotifyRoot() {
+        JSONObject root = null;
+        try {
+            if (NOTIFY_STORE.exists() && NOTIFY_STORE.length() > 0) {
+                root = JSON.parseObject(FileUtils.readFileToString(NOTIFY_STORE, StandardCharsets.UTF_8));
+            }
+        } catch (Exception e) {
+            logger.warn("追踪变更通知读取失败（回退默认）: {}", e.getMessage());
+        }
+        if (root == null) {
+            root = new JSONObject();
+        }
+        if (root.get("enabled") == null) {
+            root.put("enabled", true);
+        }
+        if (root.get("cooldownRounds") == null) {
+            root.put("cooldownRounds", TrackerNotifyRegistry.DEFAULT_COOLDOWN_ROUNDS);
+        }
+        if (root.get("states") == null) {
+            root.put("states", new JSONObject());
+        }
+        if (root.get("notifications") == null) {
+            root.put("notifications", new JSONArray());
+        }
+        return root;
+    }
+
+    /** Wave220：变更通知箱读取（旧 → 新） */
+    private static List<JSONObject> notifyListOf(JSONObject root) {
+        List<JSONObject> out = new ArrayList<>();
+        JSONArray arr = root.getJSONArray("notifications");
+        if (arr != null) {
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject n = arr.getJSONObject(i);
+                if (n != null) {
+                    out.add(n);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Wave220：变更通知落盘（原子写——先删目标再 move） */
+    private void persistNotifyRoot(JSONObject root) {
+        try {
+            NOTIFY_STORE.getParentFile().mkdirs();
+            File tmp = new File(NOTIFY_STORE.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, root.toJSONString(), StandardCharsets.UTF_8);
+            if (NOTIFY_STORE.exists()) {
+                FileUtils.deleteQuietly(NOTIFY_STORE);
+            }
+            FileUtils.moveFile(tmp, NOTIFY_STORE);
+        } catch (Exception e) {
+            throw new IllegalStateException("追踪变更通知保存失败: " + e.getMessage());
+        }
+    }
+
+    /** Wave220：追踪通知 webhook 配置读取（无文件返回 null） */
+    private JSONObject loadNotifyWebhook() {
+        try {
+            if (!NOTIFY_WEBHOOK_STORE.exists() || NOTIFY_WEBHOOK_STORE.length() == 0) {
+                return null;
+            }
+            return JSON.parseObject(FileUtils.readFileToString(NOTIFY_WEBHOOK_STORE, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.warn("追踪通知 webhook 配置读取失败（回退未配置）: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** Wave220：追踪通知 webhook 配置落盘（原子写——先删目标再 move） */
+    private void persistNotifyWebhook(JSONObject config) {
+        try {
+            NOTIFY_WEBHOOK_STORE.getParentFile().mkdirs();
+            File tmp = new File(NOTIFY_WEBHOOK_STORE.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, config.toJSONString(), StandardCharsets.UTF_8);
+            if (NOTIFY_WEBHOOK_STORE.exists()) {
+                FileUtils.deleteQuietly(NOTIFY_WEBHOOK_STORE);
+            }
+            FileUtils.moveFile(tmp, NOTIFY_WEBHOOK_STORE);
+        } catch (Exception e) {
+            throw new IllegalStateException("追踪通知 webhook 配置保存失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Wave220：真实 HTTP POST（复用 Wave216 投递模式）：HttpURLConnection + JSON 载荷 + secret 头 + 超时 + 重试；
+     * 返回 status（SENT/FAILED）/ httpCode / error / durationMs——纯 IO 无业务依赖。
+     */
+    private JSONObject postJson(JSONObject config, JSONObject payload, long now) {
+        String url = trimToNull(config.getString("url")) == null ? "" : config.getString("url").trim();
+        int timeoutMs = config.getIntValue("timeoutMs") > 0
+                ? config.getIntValue("timeoutMs") : WebhookRegistry.DEFAULT_TIMEOUT_MS;
+        int retry = config.getIntValue("retry");
+        String secret = config.getString("secret") == null ? "" : config.getString("secret").trim();
+        String body = payload.toJSONString();
+        String lastError = "";
+        Integer lastCode = null;
+        for (int attempt = 0; attempt <= retry; attempt++) {
+            HttpURLConnection conn = null;
+            long begin = System.currentTimeMillis();
+            try {
+                conn = (HttpURLConnection) new URL(url).openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(timeoutMs);
+                conn.setReadTimeout(timeoutMs);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                if (!secret.isEmpty()) {
+                    conn.setRequestProperty(WebhookRegistry.SECRET_HEADER, secret);
+                }
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                conn.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(bytes);
+                    os.flush();
+                }
+                int code = conn.getResponseCode();
+                lastCode = code;
+                if ("SENT".equals(WebhookRegistry.classifyResponse(code))) {
+                    JSONObject out = new JSONObject();
+                    out.put("status", "SENT");
+                    out.put("httpCode", code);
+                    out.put("attempt", attempt + 1);
+                    out.put("durationMs", System.currentTimeMillis() - begin);
+                    return out;
+                }
+                lastError = "HTTP " + code;
+            } catch (Exception e) {
+                lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("status", "FAILED");
+        out.put("httpCode", lastCode);
+        out.put("error", lastError);
+        out.put("attempts", retry + 1);
+        out.put("durationMs", System.currentTimeMillis() - now);
+        return out;
+    }
+
+    /** 宽松布尔解析（false/0/off/no → false；null / 其他 → 非停用） */
+    private static boolean isFalse(Object raw) {
+        if (raw == null) {
+            return false;
+        }
+        if (raw instanceof Boolean) {
+            return !((Boolean) raw).booleanValue();
+        }
+        String s = String.valueOf(raw).trim().toLowerCase(Locale.ROOT);
+        return "false".equals(s) || "0".equals(s) || "off".equals(s) || "no".equals(s);
+    }
+
+    /** 宽松长整型解析（null / 非数值 → null） */
+    private static Long parseLong(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return Long.valueOf(String.valueOf(raw).trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** 可选 limit 参数（空 → null 缺省；非正整数拒绝） */
+    private static Integer parseLimitOrNull(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return null;
+        }
+        return Integer.valueOf(parseLimit(raw));
     }
 
     private static String trimToNull(String raw) {

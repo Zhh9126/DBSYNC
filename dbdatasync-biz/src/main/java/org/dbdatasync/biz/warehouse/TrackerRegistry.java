@@ -539,6 +539,53 @@ public final class TrackerRegistry {
                 + " · 耗时 " + round.getLongValue("durationMs") + "ms";
     }
 
+    /**
+     * 追踪 MAJOR 变更通知生成（纯函数，可单测——Wave220 通知联动）：
+     * collected 采集项中 diff.changeLevel 为 MAJOR 的项 → 通知条目
+     * （type=TRACKER_MAJOR / level=CRITICAL / taskName=目标表 / message=差异播报行 /
+     * notifyAt / roundNo / channel=outbox / status=RECORDED——字段与通知箱条目兼容）。
+     */
+    public static java.util.List<JSONObject> buildTrackerNotifications(java.util.List<JSONObject> collected,
+                                                                       int roundNo, long now) {
+        java.util.List<JSONObject> out = new ArrayList<>();
+        if (collected == null) {
+            return out;
+        }
+        for (JSONObject item : collected) {
+            if (item == null) {
+                continue;
+            }
+            JSONObject diff = item.getJSONObject("diff");
+            if (diff == null || !LEVEL_MAJOR.equals(diff.getString("changeLevel"))) {
+                continue;
+            }
+            JSONObject snap = item.getJSONObject("snapshot");
+            String table = snap == null ? "" : safeTextOf(snap.getString("table"));
+            String schema = snap == null ? "" : safeTextOf(snap.getString("schema"));
+            String target = schema.isEmpty() ? table : schema + "." + table;
+            JSONObject n = new JSONObject();
+            n.put("id", java.util.UUID.randomUUID().toString());
+            n.put("type", IngestOpsRegistry.NOTIFY_TRACKER_MAJOR);
+            n.put("level", "CRITICAL");
+            n.put("delayLevel", "CRITICAL");
+            n.put("delayText", "");
+            n.put("taskName", target);
+            n.put("taskType", "TRACKER");
+            n.put("message", "表 " + target + " 追踪重大变更：" + safeTextOf(diff.getString("summaryLine")));
+            n.put("notifyAt", Long.valueOf(now));
+            n.put("roundNo", Integer.valueOf(Math.max(roundNo, 0)));
+            n.put("channel", IngestOpsRegistry.CHANNEL_OUTBOX);
+            n.put("status", "RECORDED");
+            out.add(n);
+        }
+        return out;
+    }
+
+    /** 文本安全化（null → 空串 + 去首尾空白——通知构造辅助） */
+    private static String safeTextOf(String raw) {
+        return raw == null ? "" : raw.trim();
+    }
+
     /** 变更级别中文 */
     private static String levelText(String level) {
         if (LEVEL_MAJOR.equals(level)) {

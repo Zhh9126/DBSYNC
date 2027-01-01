@@ -2441,3 +2441,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：表数据追踪区块定时采集配置行（启用/周期/目标键 + 保存定时配置/立即执行一轮/调度历史 + 状态播报行 · js 4 函数）；巡检 0.65 段追加「表数据追踪」定时轮询摘要行。
 - **Oracle 171 真机闭环**：手动第 1 轮（20 行 NONE）→ Scheduler 自动第 2 轮（04:08:02 trigger=schedule）→ INSERT 1 行 → 第 3 轮差异 +1 · 5.0% MAJOR → DELETE 恢复 → Scheduler 自动第 4 轮（04:10:03）差异 -1 · 4.8% MAJOR；onlyChanges 筛选 / limit / 7 项负例拒绝；最终常驻配置 enabled=true · 30 分钟 · 全部目标（4 轮历史）。
 - 测试 **Wave219TrackerPollTest 15 例**——biz 全量回归 **1161 例全绿**（1146+15 · surefire 实跑口径）；手册基线 Wave219 + 26.8 定时轮询小节。
+
+
+## 236. Wave220：追踪 MAJOR 变更通知联动（2027-01-02）
+
+- **TRACKER_MAJOR 通知类型**（NOTIFY_TYPES 扩四）：MAJOR 变更自动生成通知进通知箱（未读管理 + webhook 投递复用）。
+- **appendNotifications** 公开追加 + deliverCurrent 投递抽取（run 与追加共用）；轮询与手动采集双接线。
+- 真机双轮闭环（Oracle 171 + echo server）：+1/-1 均检出 MAJOR → 两条通知投递 SENT 200 → 回写持久化。
+- 测试 4 例——biz **916 例**全绿（Wave*Test 口径 912+4）。

@@ -18,6 +18,9 @@ import java.util.Map;
 /**
  * 表数据追踪（Wave218——对标数据管理平台「数据追踪」：表级行数与结构变化审计）。
  *
+ * <p>Wave219：定时轮询配置 / 轮次历史 / 保存配置 / 立即执行一轮；Wave220：变更通知配置 / 通知历史 /
+ * 标记已读 / 追踪通知 webhook 配置与测试。</p>
+ *
  * @author DBDataSync
  * @version 2.2.1
  * @date 2027-01-02
@@ -126,6 +129,94 @@ public class TrackerController {
             return RestResult.restSuccess(trackerService.scheduleRun("manual"));
         } catch (Exception e) {
             logger.warn("表数据追踪轮询采集失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave220：变更通知配置与最近通知（只读——配置 + 未读 + 类型计数 + webhook 视图 + 播报行） */
+    @PostMapping("/notify-config")
+    public RestResult notifyConfig() {
+        try {
+            return RestResult.restSuccess(trackerService.notifyConfig());
+        } catch (Exception e) {
+            logger.warn("追踪变更通知配置查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave220：变更通知历史（只读——type 过滤 DATA_CHANGE / CHANGE_SETTLED + limit 缺省 20 · 上限 100） */
+    @PostMapping("/notify-history")
+    public RestResult notifyHistory(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(trackerService.notifyHistory(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("追踪变更通知历史查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave220：追踪通知 webhook 配置查询（只读——secret 脱敏） */
+    @PostMapping("/notify-webhook/list")
+    public RestResult notifyWebhookList() {
+        try {
+            return RestResult.restSuccess(trackerService.notifyWebhookList());
+        } catch (Exception e) {
+            logger.warn("追踪通知 webhook 配置查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave220：保存变更通知配置（写——enabled / cooldownRounds） */
+    @PostMapping("/notify-save")
+    public RestResult notifySave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(trackerService.notifySave(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("追踪变更通知配置保存失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave220：标记变更通知全部已读（写——lastReadAt 落盘） */
+    @PostMapping("/notify-mark-read")
+    public RestResult notifyMarkRead() {
+        try {
+            return RestResult.restSuccess(trackerService.notifyMarkRead());
+        } catch (Exception e) {
+            logger.warn("追踪变更通知标记已读失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave220：保存追踪通知 webhook 配置（写——URL/超时/重试/类型/secret） */
+    @PostMapping("/notify-webhook/save")
+    public RestResult notifyWebhookSave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(trackerService.notifyWebhookSave(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("追踪通知 webhook 配置保存失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave220：删除追踪通知 webhook 配置（写） */
+    @PostMapping("/notify-webhook/remove")
+    public RestResult notifyWebhookRemove() {
+        try {
+            return RestResult.restSuccess(trackerService.notifyWebhookRemove());
+        } catch (Exception e) {
+            logger.warn("追踪通知 webhook 配置删除失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave220：追踪通知 webhook 投递测试（写——真实投递测试载荷） */
+    @PostMapping("/notify-webhook/test")
+    public RestResult notifyWebhookTest() {
+        try {
+            return RestResult.restSuccess(trackerService.notifyWebhookTest());
+        } catch (Exception e) {
+            logger.warn("追踪通知 webhook 投递测试失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

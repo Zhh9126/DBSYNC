@@ -1421,6 +1421,154 @@
         });
     };
 
+    /** Wave220：追踪变更通知配置与状态加载 */
+    window.whTrackerNotifyLoad = function () {
+        doPoster('/warehouse/tracker/notify-config', {}, function (response) {
+            var line = document.getElementById('whTrackerNotifyLine');
+            if (!response || !response.success) {
+                if (line) {
+                    line.textContent = '变更通知状态加载失败：' + ((response && response.message) || '未知错误');
+                }
+                return;
+            }
+            var d = response.data || {};
+            var en = document.getElementById('whTrackerNotifyEnabled');
+            if (en) {
+                en.value = d.enabled ? 'true' : 'false';
+            }
+            var cd = document.getElementById('whTrackerNotifyCooldown');
+            if (cd) {
+                cd.value = (d.cooldownRounds == null ? 3 : d.cooldownRounds);
+            }
+            var wh = d.webhook || {};
+            var url = document.getElementById('whTrackerWebhookUrl');
+            if (url && wh.configured) {
+                url.value = wh.url || '';
+            }
+            var types = document.getElementById('whTrackerWebhookTypes');
+            if (types && wh.configured) {
+                types.value = (wh.types || []).join(',');
+            }
+            if (line) {
+                line.textContent = (d.summaryLine || '') + (wh.configured
+                    ? ' · webhook ' + (wh.enabled ? '启用' : '停用') + ' ' + (wh.url || '')
+                    : ' · webhook 未配置');
+            }
+        });
+    };
+
+    /** Wave220：保存追踪变更通知配置 */
+    window.whTrackerNotifySave = function () {
+        var en = document.getElementById('whTrackerNotifyEnabled');
+        doPoster('/warehouse/tracker/notify-save', {
+            enabled: en ? en.value : 'true',
+            cooldownRounds: tval('whTrackerNotifyCooldown')
+        }, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                if (pre) {
+                    pre.textContent = '通知配置已保存：' + ((response.data || {}).summaryLine || '');
+                }
+                window.whTrackerNotifyLoad();
+            } else if (pre) {
+                pre.textContent = '通知配置保存失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave220：变更通知历史查看 */
+    window.whTrackerNotifyList = function () {
+        doPoster('/warehouse/tracker/notify-history', { limit: 20 }, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = ['变更通知（显示 ' + (d.returned || 0) + ' / 共 ' + (d.total || 0)
+                    + ' 条 · 未读 ' + (d.unread || 0) + '）'];
+                (d.notifications || []).forEach(function (n) {
+                    lines.push('[' + (n.type || '') + '] ' + fmtTime(n.notifyAt) + ' ' + (n.level || '')
+                        + (n.escalated ? '(升级)' : '') + ' · ' + (n.message || ''));
+                });
+                if (pre) {
+                    pre.textContent = lines.join('\n');
+                }
+                window.whTrackerNotifyLoad();
+            } else if (pre) {
+                pre.textContent = '变更通知查询失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave220：标记变更通知全部已读 */
+    window.whTrackerNotifyRead = function () {
+        doPoster('/warehouse/tracker/notify-mark-read', {}, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (pre) {
+                    pre.textContent = '变更通知已全部标记已读：共 ' + (d.total || 0) + ' 条 · 未读 '
+                        + (d.unread || 0) + ' 条';
+                }
+                window.whTrackerNotifyLoad();
+            } else if (pre) {
+                pre.textContent = '标记已读失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave220：保存追踪通知 webhook 配置 */
+    window.whTrackerNotifyWebhookSave = function () {
+        doPoster('/warehouse/tracker/notify-webhook/save', {
+            url: tval('whTrackerWebhookUrl'),
+            secret: tval('whTrackerWebhookSecret'),
+            types: tval('whTrackerWebhookTypes')
+        }, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (pre) {
+                    pre.textContent = '追踪通知 webhook 已保存：' + (d.url || '')
+                        + ' · 类型 ' + ((d.types || []).join(',') || '全部');
+                }
+                window.whTrackerNotifyLoad();
+            } else if (pre) {
+                pre.textContent = 'webhook 保存失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave220：追踪通知 webhook 连通测试 */
+    window.whTrackerNotifyWebhookTest = function () {
+        doPoster('/warehouse/tracker/notify-webhook/test', {}, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (pre) {
+                    pre.textContent = 'webhook 连通测试：' + (d.status || '')
+                        + (d.httpCode != null ? ' · HTTP ' + d.httpCode : '')
+                        + (d.durationMs != null ? ' · 耗时 ' + d.durationMs + 'ms' : '')
+                        + (d.error ? ' · ' + d.error : '');
+                }
+            } else if (pre) {
+                pre.textContent = 'webhook 连通测试失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave220：删除追踪通知 webhook 配置 */
+    window.whTrackerNotifyWebhookRemove = function () {
+        doPoster('/warehouse/tracker/notify-webhook/remove', {}, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                if (pre) {
+                    pre.textContent = '追踪通知 webhook 已删除（configured=' + ((response.data || {}).configured) + '）';
+                }
+                window.whTrackerNotifyLoad();
+            } else if (pre) {
+                pre.textContent = 'webhook 删除失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
     /** Wave218：追踪输入框取值 */
     function tval(id) {
         var el = document.getElementById(id);
@@ -1492,6 +1640,7 @@
         window.whLoadLandscape();
         window.whTrackerLoad();
         window.whTrackerScheduleLoad();
+        window.whTrackerNotifyLoad();
         window.whLoadLayers();
         window.whLoadModels();
         window.whLoadQualityTemplates();
