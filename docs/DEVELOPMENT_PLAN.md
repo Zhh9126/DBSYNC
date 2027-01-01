@@ -2074,12 +2074,32 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 下一步（Wave209）：数仓方向 E——指标管理第一步（指标定义/口径 SQL/维度——纯函数 + 端点）；Wave224 路线图剩余：方向 E 指标管理、方向 F SCD2 物化选项整合。
 
 
-## 189. Wave208 交付（2027-01-01 22:10）：质量报告定时轮询（Scheduler + 报告历史 + 巡检对接）
+## 190. Wave209 交付（2027-01-01 22:10）：数仓指标管理第一步（方向 E——指标定义 · 口径 SQL · 维度 · 派生血缘）
 
-- **交付**（数仓方向 D 第三步）：
-  - **QualityReportService**：质量报告生成与历史（data/warehouse-quality-reports.json——最多保留 20 轮；runForAllModels 轮询全部绑定模型）；
-  - **QualityReportScheduler**：后台定时轮询（60 秒 @Scheduled 固定间隔——全量绑定模型质量报告自动生成落盘）；
-  - **QualityReportController**：POST /warehouse/quality/reports（历史查询——只读白名单）+ /reports/run（手动触发）；all_check 0.6.5 段接质量报告轮次摘要。
-- **验证**：报告历史 3 轮（Scheduler 已自动生成——质量轮询用户表 ODS_USER 2 绑定 2 通过）；手动触发成功；biz 回归 **703 例全绿**（692+11）。
-- 附加：用户报障「Invalid JSON payload: surrogates not allowed」已复现排查（平台 form 中文 OK + 坏 JSON 不 crash）——根因为客户端侧坏 UTF-8 代理，平台响应无孤立代理；手册 API 说明已覆盖正确调用方式。
-- 下一步（Wave209）：质量报告前端展示（数仓分层页报告区块）；170 盘恢复后补 KB/MY 真机。
+- **交付**（数仓方向 E 第一步，Wave194 路线图「方向 E 指标管理：指标定义（指标名/口径 SQL/维度/派生指标）→ 指标查询执行 → 指标目录与血缘」第一环）：
+  - **MetricRegistry**（biz/warehouse 纯函数，可单测）：
+    - **parseDimensions**——维度解析（`,` / `，` / `、` / `;` 分隔 → trim → 去重保序）；
+    - **extractMetricRefs**——依赖提取（`{{ metric('指标名') }}` 占位——单/双引号容错，出现顺序去重）；
+    - **compileSql**——口径编译（引用展开为 `( 被引用指标口径 SQL )` 子查询；指标名大小写归一；未登记引用拒绝）；
+    - **validate**——只读校验（SELECT/WITH 开头 + 单语句无分号 + 禁止 DML/DDL 关键字整词匹配——字符串字面量剥离后判定不误判；派生指标须至少引用一个指标）；
+    - **detectCycle**——血缘环检测（DFS）；**topoOrder**——血缘拓扑（上游优先）；
+    - **summarize**——指标目录汇总（总数/原子数/派生数/维度清单）；**lineage**——血缘图（节点 + 依赖边 from 上游 → to 下游 + 缺失依赖标记 missing + 环 + 拓扑序）；
+  - **MetricService**（@Service，JSON 落盘 `/datasync/run-wave32/data/warehouse-metrics.json`——原子写：先删目标再 move）：**define**（upsert——同名忽略大小写即更新，名称唯一）、**list**（domain/metricType/keyword 过滤 + 汇总）、**remove**、**preview**（编译预览——注册表联动 + 维度解析 + 环校验）、**lineage**（血缘 + 汇总）；
+  - **MetricController**：POST /warehouse/metrics/list|preview|lineage（只读白名单 3 端点）加 /save|remove（写端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 3 端点；
+  - **前端指标管理区块**：`public/warehouse/index.html` 新增「指标管理（指标定义 · 口径 SQL · 维度 · 派生血缘）」——表单（指标名/类型/主题域/单位/维度/来源模型/口径 SQL/描述）+ 保存指标/编译预览/血缘视图 三按钮 + 预览结果区 + 指标目录表（指标名/类型/维度/单位/口径 SQL/操作）；`warehouse.js` 新增 6 函数（whSaveMetric/whLoadMetrics/whRemoveMetric/whPreviewMetric/whLoadMetricLineage/setMetricPreview）+ 初始化加载；
+  - **手册第 24 章「指标管理」**（24.1 入口与操作 / 24.2 口径 SQL 只读校验规则 / 24.3 API 一览）+ 变更记录 Wave209 行 + 文档基线 Wave209（README 第 225 章同步）。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 常驻 ODS_USER）：
+  - 定义原子指标 **用户数**（口径 `SELECT COUNT(1) AS user_cnt FROM ODS_USER`，维度 日期/省份/渠道，用户域，单位 人，来源模型 ODS_USER）→ 保存成功（refs=[]）；
+  - 定义派生指标 **用户数占比**（口径 `SELECT {{ metric('用户数') }} / (SELECT COUNT(1) FROM ODS_USER) AS ratio FROM DUAL`，维度 日期）→ 保存成功（refs=["用户数"]）；
+  - 指标目录：**total=2 · atomicCount=1 · derivedCount=1 · dimensions=[日期,省份,渠道]**；
+  - 编译预览：compiledSql 引用展开成功（`SELECT (SELECT COUNT(1) AS user_cnt FROM ODS_USER) / (SELECT COUNT(1) FROM ODS_USER) AS ratio FROM DUAL`）+ cycleFree=true + registeredMetrics=2；
+  - 血缘：**nodeCount=2 · edgeCount=1（用户数 → 用户数占比）· order=[用户数, 用户数占比]** + cycleFree=true；
+  - 负例：写 SQL（`DELETE FROM ODS_USER`）拒绝「口径 SQL 须为只读查询（SELECT / WITH 开头）」；未登记引用编译预览拒绝「未登记的指标引用: 未登记指标（请先定义该指标）」；脏数据（坏派生）已清理；
+  - **常驻保留**：两指标（用户数 / 用户数占比）落盘 `warehouse-metrics.json`——供 Wave210 指标查询执行继续使用（常驻表 ODS_USER 未改动）。
+
+- **测试**：**Wave209MetricDefinitionTest 18 例**（维度解析归一/空、引用提取去重/引号、编译展开/大小写归一/未登记拒绝、只读校验 5 例、派生引用约束、环检测 2 例、拓扑序、汇总、血缘节点边缺失依赖、血缘成环）——biz 全量回归 **984 例全绿**（966+18——surefire 实跑口径）。
+
+- **巡检**：`bash tools/all_check.sh --quick` 首轮 FAIL 2 项（站点巡检手册渲染旧基线——手册模板未重载；双索引 PLAN Wave208 未单调——本轮 PLAN 尚未追加）→ 删除 PLAN 重复 Wave208 旧稿节 + 追加 PLAN/README/手册第 24 章 + 重启服务后复检 **ALL_CHECK_PASS**（站点 67/0 含「文档基线：Wave209」断言通过、五环 7/0、文档门禁 PASS、双索引 7/0）；0.8 段数仓质量播报：模型 1 个 · 检查 2 条 · 通过 2 · 失败 0 · 结论 PASS（runAt 2027-01-01 22:01，历史 4 轮）；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK；磁盘 96%。
+
+- 下一步（Wave210）：数仓方向 E 第二步——指标查询执行（口径 SQL 编译后在 Oracle 171 真机执行取数 + 执行结果落盘/查询接口）；Wave224 路线图剩余：方向 E 指标目录与血缘收尾、方向 F SCD2 物化选项整合。

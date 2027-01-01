@@ -3,6 +3,7 @@
  */
 /* Wave200：数仓分层管理页——四层定义 + 模型登记/查询/删除（doPoster 调四端点） */
 /* Wave208：数据质量区块——绑定管理 + 模型级/全量运行 + 报告历史（定时轮询对接巡检） */
+/* Wave209：指标管理区块——指标定义（口径 SQL/维度/派生）+ 编译预览 + 血缘视图 */
 (function () {
     'use strict';
 
@@ -389,6 +390,161 @@
         growl(kind + '质量轮询完成（' + (d.allPass ? 'PASS' : 'FAIL') + '）', d.allPass ? 'success' : 'warning');
     }
 
+    /** Wave209：指标保存（upsert——同名更新） */
+    window.whSaveMetric = function () {
+        var p = {
+            metricName: val('whMetricName'),
+            metricType: val('whMetricType') || 'ATOMIC',
+            calibreSql: val('whMetricSql'),
+            dimensions: val('whMetricDimensions'),
+            domain: val('whMetricDomain'),
+            unit: val('whMetricUnit'),
+            sourceModel: val('whMetricSourceModel'),
+            description: val('whMetricDesc')
+        };
+        if (!p.metricName || !p.calibreSql) {
+            growl('请填写指标名与口径 SQL', 'warning');
+            return;
+        }
+        doPoster('/warehouse/metrics/save', p, function (response) {
+            if (response && response.success) {
+                growl('指标保存成功：' + p.metricName, 'success');
+                window.whLoadMetrics();
+                window.whLoadMetricLineage();
+            } else {
+                growl('保存失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave209：指标目录（类型/维度/汇总） */
+    window.whLoadMetrics = function () {
+        doPoster('/warehouse/metrics/list', {}, function (response) {
+            var body = document.getElementById('whMetricBody');
+            var sum = document.getElementById('whMetricSummary');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="6" class="text-tertiary">指标目录加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var metrics = d.metrics || [];
+            var html = '';
+            metrics.forEach(function (m) {
+                var dims = m.dimensions || [];
+                html += '<tr>'
+                    + '<td><b>' + esc(m.metricName) + '</b>' + (m.domain ? ' <span class="text-tertiary" style="font-size:12px;">' + esc(m.domain) + '</span>' : '') + '</td>'
+                    + '<td><span class="badge ' + (m.metricType === 'DERIVED' ? 'badge-outline' : 'badge-success') + '">' + esc(m.metricType) + '</span></td>'
+                    + '<td class="text-tertiary">' + esc(dims.join(' / ')) + '</td>'
+                    + '<td class="text-tertiary">' + esc(m.unit) + '</td>'
+                    + '<td><code style="font-size:11px;">' + esc(m.calibreSql) + '</code></td>'
+                    + '<td><button type="button" class="btn btn-sm btn-default" title="删除指标" onclick="window.whRemoveMetric(\'' + esc(m.id) + '\', \'' + esc(m.metricName) + '\')"><i class="fa fa-trash"></i></button></td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="6" class="text-tertiary">暂无指标（上方定义第一个——如原子指标 用户数）</td></tr>';
+            }
+            body.innerHTML = html;
+            if (sum) {
+                sum.textContent = '（共 ' + (d.total || 0) + ' 个指标 · 原子 ' + (d.atomicCount || 0)
+                    + ' · 派生 ' + (d.derivedCount || 0)
+                    + ((d.dimensions && d.dimensions.length) ? ' · 维度 ' + d.dimensions.join('/') : '') + '）';
+            }
+        });
+    };
+
+    /** Wave209：指标删除 */
+    window.whRemoveMetric = function (id, name) {
+        if (!id) {
+            return;
+        }
+        doPoster('/warehouse/metrics/remove', { id: id }, function (response) {
+            if (response && response.success) {
+                growl('已删除指标：' + name, 'success');
+                window.whLoadMetrics();
+                window.whLoadMetricLineage();
+            } else {
+                growl('删除失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave209：口径 SQL 编译预览（引用展开 + 环校验 + 维度解析） */
+    window.whPreviewMetric = function () {
+        var p = {
+            metricName: val('whMetricName'),
+            metricType: val('whMetricType') || 'ATOMIC',
+            calibreSql: val('whMetricSql'),
+            dimensions: val('whMetricDimensions')
+        };
+        if (!p.calibreSql) {
+            growl('请填写口径 SQL', 'warning');
+            return;
+        }
+        setMetricPreview('编译中…');
+        doPoster('/warehouse/metrics/preview', p, function (response) {
+            var pre = document.getElementById('whMetricPreview');
+            if (!pre) {
+                return;
+            }
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = [];
+                lines.push('指标：' + (d.metricName || '') + ' · 类型 ' + (d.metricType || '')
+                    + ' · 依赖 ' + ((d.refs && d.refs.length) ? d.refs.join(' / ') : '无')
+                    + ' · 环校验 ' + (d.cycleFree ? '通过' : '存在环：' + ((d.cycle || []).join(' → ')))
+                    + ' · 注册指标 ' + (d.registeredMetrics || 0) + ' 个');
+                lines.push('维度：' + ((d.dimensions && d.dimensions.length) ? d.dimensions.join(' / ') : '无'));
+                lines.push('编译 SQL：');
+                lines.push(d.compiledSql || '');
+                pre.textContent = lines.join('\n');
+                growl('编译成功', 'success');
+            } else {
+                var msg = '编译失败：' + ((response && response.message) || '未知错误');
+                pre.textContent = msg;
+                growl(msg, 'danger');
+            }
+        });
+    };
+
+    /** Wave209：指标血缘视图（节点/依赖边/拓扑序） */
+    window.whLoadMetricLineage = function () {
+        setMetricPreview('血缘计算中…');
+        doPoster('/warehouse/metrics/lineage', {}, function (response) {
+            var pre = document.getElementById('whMetricPreview');
+            if (!pre) {
+                return;
+            }
+            if (!response || !response.success) {
+                pre.textContent = '血缘查询失败：' + ((response && response.message) || '未知错误');
+                return;
+            }
+            var d = response.data || {};
+            var lines = [];
+            lines.push('指标血缘：节点 ' + (d.nodeCount || 0) + ' 个 · 依赖边 ' + (d.edgeCount || 0)
+                + ' 条 · 环校验 ' + (d.cycleFree ? '通过' : '存在环'));
+            (d.edges || []).forEach(function (e) {
+                lines.push('  ' + e.from + ' → ' + e.to);
+            });
+            lines.push('拓扑序（上游优先）：' + ((d.order || []).join(' → ') || '无'));
+            var nodes = d.nodes || [];
+            nodes.forEach(function (n) {
+                lines.push('  · ' + n.metricName + ' [' + (n.metricType || '?') + ']'
+                    + (n.missing ? '（未登记引用）' : '')
+                    + ' 维度 ' + ((n.dimensions && n.dimensions.length) ? n.dimensions.join('/') : '无'));
+            });
+            pre.textContent = lines.join('\n');
+        });
+    };
+
+    function setMetricPreview(text) {
+        var pre = document.getElementById('whMetricPreview');
+        if (pre) {
+            pre.textContent = text;
+        }
+    }
     function fmtTime(ms) {
         if (!ms) {
             return '—';
@@ -408,6 +564,7 @@
         window.whLoadQualityTemplates();
         window.whLoadQualityBindings();
         window.whLoadQualityReports();
+        window.whLoadMetrics();
         var searchInput = document.getElementById('whSearchKey');
         if (searchInput) {
             searchInput.addEventListener('keydown', function (e) {

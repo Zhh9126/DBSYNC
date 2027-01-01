@@ -190,6 +190,72 @@
 
         <section class="panel-card" style="grid-column: span 12;">
             <div class="panel-head">
+                <h3 class="panel-title">指标管理（指标定义 · 口径 SQL · 维度 · 派生血缘） <span class="panel-sub" id="whMetricSummary">派生指标口径以 {{ metric('指标名') }} 引用已登记指标</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whMetricName">指标名</label>
+                        <input id="whMetricName" class="form-input" type="text" placeholder="如 用户数"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whMetricType">指标类型</label>
+                        <select id="whMetricType" class="form-input">
+                            <option value="ATOMIC">原子指标（直接聚合口径）</option>
+                            <option value="DERIVED">派生指标（引用其他指标）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whMetricDomain">主题域（可选）</label>
+                        <input id="whMetricDomain" class="form-input" type="text" placeholder="如 用户域"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whMetricUnit">单位（可选）</label>
+                        <input id="whMetricUnit" class="form-input" type="text" placeholder="如 人 / %"/>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whMetricDimensions">维度（逗号分隔）</label>
+                        <input id="whMetricDimensions" class="form-input" type="text" placeholder="如 日期,省份,渠道"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whMetricSourceModel">来源模型（可选）</label>
+                        <input id="whMetricSourceModel" class="form-input" type="text" placeholder="如 dwd_user_scd"/>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="whMetricSql">口径 SQL（只读 SELECT/WITH——派生指标用 {{ metric('指标名') }} 占位）</label>
+                    <textarea id="whMetricSql" class="form-input" rows="3" placeholder="SELECT COUNT(1) FROM ODS_USER"></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="whMetricDesc">描述（可选）</label>
+                    <input id="whMetricDesc" class="form-input" type="text" placeholder="口径说明"/>
+                </div>
+                <div class="etl-head-actions" style="margin-bottom:8px;">
+                    <button type="button" class="btn btn-primary" onclick="window.whSaveMetric()">
+                        <i class="fa fa-plus" aria-hidden="true"></i> 保存指标
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whPreviewMetric()">
+                        <i class="fa fa-code" aria-hidden="true"></i> 编译预览
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whLoadMetricLineage()">
+                        <i class="fa fa-sitemap" aria-hidden="true"></i> 血缘视图
+                    </button>
+                </div>
+                <pre id="whMetricPreview" class="text-tertiary" style="font-size:12px; max-height:180px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">编译预览与血缘将在此展示</pre>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>指标名</th><th>类型</th><th>维度</th><th>单位</th><th>口径 SQL</th><th>操作</th></tr>
+                    </thead>
+                    <tbody id="whMetricBody">
+                    <tr><td colspan="6" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
                 <h3 class="panel-title">模型目录 <span class="panel-sub" id="whModelSummary"></span></h3>
             </div>
             <div class="panel-body">

@@ -2353,3 +2353,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **QualityReportService + Scheduler（60 秒周期）**：全量绑定模型质量报告自动生成落盘（保留 20 轮）+ 手动触发；POST /warehouse/quality/reports|run。
 - 报告历史 3 轮实证；**703 例**全绿（692+11）。
 - 用户报障「surrogates not allowed」排查：平台端中文/坏 JSON 均健壮——根因客户端侧。
+
+## 225. Wave209：数仓指标管理第一步（指标定义 · 口径 SQL · 维度 · 派生血缘）（2027-01-01）
+
+- **MetricRegistry 纯函数**：维度解析 / `{{ metric('指标名') }}` 引用提取 / 口径编译（引用展开为子查询）/ 只读校验（SELECT/WITH + 无分号 + 禁止 DML/DDL 整词——字符串字面量不误判）/ 环检测 / 拓扑序 / 目录汇总 / 血缘图（缺失依赖标记）。
+- **MetricService + MetricController**：指标落盘 `warehouse-metrics.json`（同名 upsert，名称唯一）；POST /warehouse/metrics/list|preview|lineage（只读白名单）+ /save|remove。
+- **前端指标管理区块**（warehouse/index——表单/保存/编译预览/血缘视图/目录表）+ warehouse.js 6 函数；**手册第 24 章 指标管理**。
+- **Oracle 171 真机**（常驻 ODS_USER）：原子指标 用户数 + 派生指标 用户数占比 → 目录 total=2（原子 1 / 派生 1 / 维度 3）→ 编译预览展开成功 → 血缘 节点 2 · 边 1 · 拓扑序 用户数 → 用户数占比；写 SQL 与未登记引用均被拒绝。
+- **Wave209MetricDefinitionTest 18 例**——biz **984 例**全绿（966+18）。
