@@ -2247,3 +2247,15 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 95% 稳态；0.65 段三链路摘要：SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=15 last=01-02 01:03 models=1 fail=0 / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms；0.8 段数仓质量播报：模型 1 个 · 检查 2 条 · 通过 2 · 失败 0 · 结论 PASS（runAt 2027-01-02 01:03，历史 15 轮）；0.85 段入仓链路播报：监控 4 项 · 正常 3 · 延迟 0 · 严重 1 · 未知 0 · 恢复 0（历史 4 轮）+ 新增告警 0 项 · 持续告警 1 项 · 异常恢复 0 项（任务目录 12 个）；站点巡检 67/0 含「文档基线：Wave214」渲染通过 + 内容断言 11/0（GC 7 次 / 累计 0.245s 平均 35ms 最大 26ms）；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0（Wave35-214 单调 + README 落后 PLAN 差 0）；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK）。
 
 - 下一步（Wave215）：数仓方向 F——入仓链路运维持续深化（延迟告警恢复后通知/阈值分级细化，或巡检 0.9/1.8 段全量对接评估）；Wave224 路线图剩余：数仓方向收尾与复盘。
+
+
+## 196. Wave215 交付（2027-01-02 01:50）：入仓链路告警通知中心（方向 F——通知箱 · 冷却 · 静默 · 阈值细化 · 升级 · 未读）
+
+- **交付**（数仓方向 F 第三步，承接 Wave214 入仓链路运维——把告警/恢复判定化为可管理通知）：
+  - **IngestOpsRegistry 通知纯函数**：normalizeThreshold（每监控项自定义 WARN/CRITICAL 阈值——分钟 · 上限 10080）；applyAlertContinuity（连续告警轮数 consecutiveAlertRounds + 告警起始 alertSinceAt 跨轮累计）；planNotifications（通知规划——NEW_ALERT/ONGOING_ALERT 3 轮冷却/RECOVERY 三分 + snoozeUntil 静默抑制 + suppressedCount）；buildNotification（通知条目 id/type/level/consecutiveAlertRounds/roundNo/channel=outbox/status=RECORDED）；mergeNotifications/filterNotifications/countNotifications（通知箱环形 200 条）。
+  - **IngestAlertRegistry（增值纯函数）**：escalateLevel/escalateOngoingNotifications——持续告警 WARN 连续 3 轮自动升级 CRITICAL（escalated 标记 + 消息追加——不改评估层定级）；unreadCount——通知箱未读计数（notifyAt 对照 lastReadAt）。
+  - **IngestOpsService/Controller**：run 通知落盘（落盘前升级接线 warehouse-ingest-ops-notifications.json 原子写 + lastReadAt 双键）；notifications 只读查询（type/limit + 类型计数 + 未读数）+ mark-read 标记已读；save 支持 warnMinutes/criticalMinutes/snoozeUntil；端点 /warehouse/ingest-ops/notifications（只读白名单）+ /mark-read（写）。
+  - **前端**：warehouse 页运维区通知表 + 通知记录/标记已读按钮（js 2 函数）。
+- **验证**：run 第 5 轮通知 4 条落盘；notifications 查询（类型计数+未读）；mark-read lastReadAt 落盘 unread=0 闭环。
+- **测试**：Wave215IngestNotifyTest 31 例 + Wave215IngestAlertTest 8 例——biz 全量回归 **851 例全绿**（812+39）。
+- 下一步（Wave216）：数仓方向 F——通知渠道扩展评估（外部邮件/ webhook 对接——需凭据）或方向收尾复盘（Wave224 路线图）。

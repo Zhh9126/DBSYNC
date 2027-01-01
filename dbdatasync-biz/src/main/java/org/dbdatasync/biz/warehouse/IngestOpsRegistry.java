@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
@@ -26,6 +27,10 @@ import java.util.regex.Pattern;
  * 无入仓成功记录 UNKNOWN · 停用 DISABLED），并与上一轮巡检快照对照判定「新增告警 / 持续告警 /
  * 异常恢复」；巡检播报行对接 all_check.sh 0.85 段（仿 0.8 段质量播报风格）——
  * 全部静态纯函数（可单测）。</p>
+ *
+ * <p>Wave215 深化：自定义延迟阈值（warnMinutes / criticalMinutes）分级定级 + 监控项静默窗口
+ * snoozeUntil + 告警连续性（consecutiveAlertRounds / alertSinceAt）+ 告警/恢复通知规划
+ * （新增告警立即通知 · 持续告警按冷却轮数提醒 · 恢复通知 · 静默期内抑制——站内通知箱 outbox）。</p>
  *
  * @author DBDataSync
  * @version 2.2.1
@@ -86,6 +91,37 @@ public final class IngestOpsRegistry {
     /** 巡检历史默认条数 */
     public static final int DEFAULT_HISTORY_LIMIT = 20;
 
+    /** Wave215：告警通知类型——新增告警 */
+    public static final String NOTIFY_NEW_ALERT = "NEW_ALERT";
+
+    /** Wave215：告警通知类型——持续告警提醒（冷却期外的重复提醒） */
+    public static final String NOTIFY_ONGOING_ALERT = "ONGOING_ALERT";
+
+    /** Wave215：告警通知类型——异常恢复 */
+    public static final String NOTIFY_RECOVERY = "RECOVERY";
+
+    /** Wave215：通知类型清单（顺序固定） */
+    public static final List<String> NOTIFY_TYPES = Collections.unmodifiableList(
+            Arrays.asList(NOTIFY_NEW_ALERT, NOTIFY_ONGOING_ALERT, NOTIFY_RECOVERY));
+
+    /** Wave215：持续告警冷却轮数（每 N 轮提醒一次——缺省 3） */
+    public static final int DEFAULT_COOLDOWN_ROUNDS = 3;
+
+    /** Wave215：通知历史环形保留条数 */
+    public static final int MAX_NOTIFICATIONS = 200;
+
+    /** Wave215：通知历史筛选默认条数 */
+    public static final int DEFAULT_NOTIFY_LIMIT = 20;
+
+    /** Wave215：通知历史筛选上限条数 */
+    public static final int MAX_NOTIFY_FILTER = 100;
+
+    /** Wave215：通知渠道——站内通知箱（本地落盘，不外发） */
+    public static final String CHANNEL_OUTBOX = "outbox";
+
+    /** Wave215：自定义延迟阈值上限（分钟——7 天） */
+    public static final int MAX_THRESHOLD_MINUTES = 10080;
+
     /** 时间格式：yyyy-MM-dd HH:mm:ss */
     private static final Pattern DATETIME = Pattern.compile("^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$");
 
@@ -110,6 +146,71 @@ public final class IngestOpsRegistry {
             throw new IllegalArgumentException("期望入仓周期须在 1~1440 分钟之间: " + raw);
         }
         return v;
+    }
+
+    /**
+     * Wave215：自定义延迟阈值归一（静态纯函数，可单测）：空 → null（未配置——按期望周期倍数定级）；
+     * 非数字 → 拒绝；须在 1~MAX_THRESHOLD_MINUTES 分钟之间。
+     */
+    public static Integer normalizeThreshold(String raw, String label) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return null;
+        }
+        int v;
+        try {
+            v = Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(label + "必须为正整数（分钟）: " + raw);
+        }
+        if (v < MIN_INTERVAL_MINUTES || v > MAX_THRESHOLD_MINUTES) {
+            throw new IllegalArgumentException(label + "须在 1~" + MAX_THRESHOLD_MINUTES + " 分钟之间: " + raw);
+        }
+        return Integer.valueOf(v);
+    }
+
+    /**
+     * Wave215：阈值对归一（静态纯函数，可单测）：二者皆空 → null（不启用自定义阈值）；
+     * 仅填一个 → 拒绝「须成对填写」；严重阈值必须大于告警阈值。
+     *
+     * @return int[]{warnMinutes, criticalMinutes} 或 null
+     */
+    public static int[] normalizeThresholds(String warnRaw, String critRaw) {
+        Integer warn = normalizeThreshold(warnRaw, "告警阈值（warnMinutes）");
+        Integer crit = normalizeThreshold(critRaw, "严重阈值（criticalMinutes）");
+        if (warn == null && crit == null) {
+            return null;
+        }
+        if (warn == null || crit == null) {
+            throw new IllegalArgumentException("告警阈值（warnMinutes）与严重阈值（criticalMinutes）须成对填写");
+        }
+        if (crit.intValue() <= warn.intValue()) {
+            throw new IllegalArgumentException("严重阈值（criticalMinutes）必须大于告警阈值（warnMinutes）: "
+                    + warn + " / " + crit);
+        }
+        return new int[]{warn.intValue(), crit.intValue()};
+    }
+
+    /**
+     * Wave215：阈值分级定级（静态纯函数，可单测）：自定义阈值成对生效时——
+     * 延迟 ≤ 告警阈值 → OK；告警阈值 < 延迟 ≤ 严重阈值 → WARN；延迟 > 严重阈值 → CRITICAL；
+     * 无记录 → UNKNOWN；未配置自定义阈值 → 回退既有 delayLevel（按期望周期倍数定级）。
+     */
+    public static String resolveLevel(Long delayMs, long intervalMs, Integer warnMinutes, Integer criticalMinutes) {
+        if (delayMs == null) {
+            return LEVEL_UNKNOWN;
+        }
+        if (warnMinutes != null && criticalMinutes != null) {
+            long warnMs = warnMinutes.longValue() * 60000L;
+            long critMs = criticalMinutes.longValue() * 60000L;
+            if (delayMs.longValue() <= warnMs) {
+                return LEVEL_OK;
+            }
+            if (delayMs.longValue() <= critMs) {
+                return LEVEL_WARN;
+            }
+            return LEVEL_CRITICAL;
+        }
+        return delayLevel(delayMs, intervalMs);
     }
 
     /**
@@ -267,6 +368,12 @@ public final class IngestOpsRegistry {
         }
         String taskType = normalizeType(firstNonEmpty(m.getString("taskType"), t.getString("type")));
         int intervalMinutes = parseIntDefault(m.get("expectedIntervalMinutes"), DEFAULT_INTERVAL_MINUTES);
+        Integer warnMinutes = parseThreshold(m.get("warnMinutes"));
+        Integer criticalMinutes = parseThreshold(m.get("criticalMinutes"));
+        Long snoozeUntil = parseLongValue(m.get("snoozeUntil"));
+        if (snoozeUntil != null && snoozeUntil.longValue() <= 0L) {
+            snoozeUntil = null;
+        }
         boolean enabled = !isFalse(m.get("enabled"));
         String source = SOURCE_NONE;
         Long lastSuccessAt = parseLongValue(m.get("lastSuccessAt"));
@@ -283,7 +390,7 @@ public final class IngestOpsRegistry {
         }
         long intervalMs = intervalMinutes * 60000L;
         Long delayMs = enabled ? computeDelayMs(now, lastSuccessAt) : null;
-        String level = enabled ? delayLevel(delayMs, intervalMs) : LEVEL_DISABLED;
+        String level = enabled ? resolveLevel(delayMs, intervalMs, warnMinutes, criticalMinutes) : LEVEL_DISABLED;
         JSONObject out = new JSONObject();
         out.put("monitorId", trim(m.getString("id")));
         out.put("taskId", taskId);
@@ -297,6 +404,9 @@ public final class IngestOpsRegistry {
         out.put("delayMs", delayMs);
         out.put("delayText", delayMs == null ? "" : formatDelay(delayMs.longValue()));
         out.put("delayLevel", level);
+        out.put("warnMinutes", warnMinutes);
+        out.put("criticalMinutes", criticalMinutes);
+        out.put("snoozeUntil", snoozeUntil);
         out.put("enabled", enabled);
         out.put("alert", LEVEL_WARN.equals(level) || LEVEL_CRITICAL.equals(level));
         out.put("inCatalog", !t.isEmpty());
@@ -394,6 +504,336 @@ public final class IngestOpsRegistry {
         out.put("newAlertCount", newAlerts.size());
         out.put("ongoingAlertCount", ongoingAlerts.size());
         return out;
+    }
+
+    /**
+     * Wave215：告警连续性标记（静态纯函数，可单测）：为本轮评估副本写入连续告警轮数
+     * consecutiveAlertRounds 与首次告警时间 alertSinceAt（对照上一轮快照 evaluations 的连续性延续；
+     * 本轮非告警 → 0 / null；上一轮同 key 告警 → 上一轮轮数 + 1 且继承首次告警时间）。
+     */
+    public static List<JSONObject> applyAlertContinuity(List<JSONObject> evaluations,
+                                                        JSONObject previousRound, long now) {
+        Map<String, Integer> prevConsecutive = new LinkedHashMap<>();
+        Map<String, Long> prevSince = new LinkedHashMap<>();
+        if (previousRound != null) {
+            JSONArray arr = previousRound.getJSONArray("evaluations");
+            if (arr != null) {
+                for (int i = 0; i < arr.size(); i++) {
+                    JSONObject e = arr.getJSONObject(i);
+                    if (e == null) {
+                        continue;
+                    }
+                    String key = monitorKey(e);
+                    if (key.isEmpty()) {
+                        continue;
+                    }
+                    int c = parseIntDefault(e.get("consecutiveAlertRounds"), 0);
+                    if (c > 0) {
+                        prevConsecutive.put(key, Integer.valueOf(c));
+                        Long since = parseLongValue(e.get("alertSinceAt"));
+                        if (since != null && since.longValue() > 0L) {
+                            prevSince.put(key, since);
+                        }
+                    }
+                }
+            }
+        }
+        List<JSONObject> out = new ArrayList<>();
+        if (evaluations == null) {
+            return out;
+        }
+        for (JSONObject e : evaluations) {
+            if (e == null) {
+                continue;
+            }
+            JSONObject copy = new JSONObject();
+            copy.putAll(e);
+            String key = monitorKey(e);
+            String level = trim(e.getString("delayLevel"));
+            boolean alert = LEVEL_WARN.equals(level) || LEVEL_CRITICAL.equals(level);
+            if (alert) {
+                Integer prev = key.isEmpty() ? null : prevConsecutive.get(key);
+                int consecutive = (prev == null ? 0 : prev.intValue()) + 1;
+                copy.put("consecutiveAlertRounds", consecutive);
+                Long since = key.isEmpty() ? null : prevSince.get(key);
+                copy.put("alertSinceAt", Long.valueOf(since != null ? since.longValue() : now));
+            } else {
+                copy.put("consecutiveAlertRounds", 0);
+                copy.remove("alertSinceAt");
+            }
+            out.add(copy);
+        }
+        return out;
+    }
+
+    /**
+     * Wave215：告警/恢复通知规划（静态纯函数，可单测）——对照上一轮快照 evaluations：
+     * ① 本轮告警（WARN / CRITICAL）：静默期内（snoozeUntil > now）抑制；连续告警第 1 轮 → 新增告警通知；
+     *    连续告警第 n 轮且 (n - 1) 为冷却轮数 cooldown 的整数倍 → 持续告警提醒；其余冷却期内抑制；
+     * ② 本轮 OK 且上一轮 WARN / CRITICAL / UNKNOWN → 异常恢复通知（静默不影响恢复通知）；
+     * ③ 其余（UNKNOWN / DISABLED）不通知。
+     *
+     * @return {notifications, notifyCount, newAlertNotifyCount, ongoingAlertNotifyCount,
+     *          recoveryNotifyCount, suppressedCount, cooldownRounds, summaryLine}
+     */
+    public static JSONObject planNotifications(List<JSONObject> evaluations, JSONObject previousRound,
+                                               long now, int roundNo, Integer cooldownRounds) {
+        int cooldown = cooldownRounds == null || cooldownRounds.intValue() <= 0
+                ? DEFAULT_COOLDOWN_ROUNDS : cooldownRounds.intValue();
+        Map<String, String> prevLevels = new LinkedHashMap<>();
+        if (previousRound != null) {
+            JSONArray arr = previousRound.getJSONArray("evaluations");
+            if (arr != null) {
+                for (int i = 0; i < arr.size(); i++) {
+                    JSONObject e = arr.getJSONObject(i);
+                    if (e == null) {
+                        continue;
+                    }
+                    String key = monitorKey(e);
+                    if (!key.isEmpty()) {
+                        prevLevels.put(key, trim(e.getString("delayLevel")));
+                    }
+                }
+            }
+        }
+        List<JSONObject> notifications = new ArrayList<>();
+        int suppressed = 0;
+        int newAlertNotify = 0;
+        int ongoingNotify = 0;
+        int recoveryNotify = 0;
+        if (evaluations != null) {
+            for (JSONObject e : evaluations) {
+                if (e == null) {
+                    continue;
+                }
+                String key = monitorKey(e);
+                String level = trim(e.getString("delayLevel"));
+                String prev = key.isEmpty() ? null : prevLevels.get(key);
+                boolean prevAlert = LEVEL_WARN.equals(prev) || LEVEL_CRITICAL.equals(prev);
+                boolean prevBad = prevAlert || LEVEL_UNKNOWN.equals(prev);
+                boolean alert = LEVEL_WARN.equals(level) || LEVEL_CRITICAL.equals(level);
+                if (alert) {
+                    int consecutive = parseIntDefault(e.get("consecutiveAlertRounds"), 1);
+                    if (consecutive <= 0) {
+                        consecutive = 1;
+                    }
+                    Long snoozeUntil = parseLongValue(e.get("snoozeUntil"));
+                    if (snoozeUntil != null && snoozeUntil.longValue() > now) {
+                        suppressed++;
+                        continue;
+                    }
+                    String type;
+                    if (consecutive <= 1) {
+                        type = NOTIFY_NEW_ALERT;
+                        newAlertNotify++;
+                    } else if ((consecutive - 1) % cooldown == 0) {
+                        type = NOTIFY_ONGOING_ALERT;
+                        ongoingNotify++;
+                    } else {
+                        suppressed++;
+                        continue;
+                    }
+                    notifications.add(buildNotification(e, type, level, consecutive, "", now, roundNo));
+                } else if (LEVEL_OK.equals(level) && prevBad) {
+                    recoveryNotify++;
+                    notifications.add(buildNotification(e, NOTIFY_RECOVERY, "INFO", 0, prev, now, roundNo));
+                }
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("notifications", notifications);
+        out.put("notifyCount", notifications.size());
+        out.put("newAlertNotifyCount", newAlertNotify);
+        out.put("ongoingAlertNotifyCount", ongoingNotify);
+        out.put("recoveryNotifyCount", recoveryNotify);
+        out.put("suppressedCount", suppressed);
+        out.put("cooldownRounds", cooldown);
+        out.put("summaryLine", formatNotifySummary(notifications, suppressed));
+        return out;
+    }
+
+    /** Wave215：通知构造（字段 + 渲染消息；channel=outbox 站内通知箱，status=RECORDED） */
+    private static JSONObject buildNotification(JSONObject e, String type, String level, int consecutive,
+                                                String fromLevel, long now, int roundNo) {
+        int intervalMinutes = parseIntDefault(e.get("expectedIntervalMinutes"), DEFAULT_INTERVAL_MINUTES);
+        String taskName = trim(e.getString("taskName"));
+        String delayText = trim(e.getString("delayText"));
+        JSONObject n = new JSONObject();
+        n.put("id", UUID.randomUUID().toString());
+        n.put("monitorId", trim(e.getString("monitorId")));
+        n.put("taskId", trim(e.getString("taskId")));
+        n.put("taskName", taskName);
+        n.put("taskType", trim(e.getString("taskType")));
+        n.put("type", type);
+        n.put("level", level);
+        n.put("delayLevel", trim(e.getString("delayLevel")));
+        n.put("delayText", delayText);
+        n.put("expectedIntervalMinutes", intervalMinutes);
+        n.put("consecutiveAlertRounds", consecutive);
+        n.put("fromLevel", fromLevel == null ? "" : fromLevel);
+        n.put("notifyAt", now);
+        n.put("roundNo", roundNo);
+        n.put("channel", CHANNEL_OUTBOX);
+        n.put("status", "RECORDED");
+        n.put("message", renderNotifyMessage(type, taskName, level, delayText, intervalMinutes, fromLevel));
+        return n;
+    }
+
+    /**
+     * Wave215：延迟级别中文标签（静态纯函数，可单测）：OK 正常 / WARN 延迟告警 /
+     * CRITICAL 严重延迟 / UNKNOWN 无入仓记录 / DISABLED 已停用。
+     */
+    public static String levelLabel(String level) {
+        String l = trim(level).toUpperCase(Locale.ROOT);
+        if (LEVEL_OK.equals(l)) {
+            return "正常";
+        }
+        if (LEVEL_WARN.equals(l)) {
+            return "延迟告警";
+        }
+        if (LEVEL_CRITICAL.equals(l)) {
+            return "严重延迟";
+        }
+        if (LEVEL_UNKNOWN.equals(l)) {
+            return "无入仓记录";
+        }
+        if (LEVEL_DISABLED.equals(l)) {
+            return "已停用";
+        }
+        return trim(level);
+    }
+
+    /**
+     * Wave215：通知消息模板渲染（静态纯函数，可单测）：
+     * 新增告警「【延迟告警】入仓任务「x」延迟 1h30m（期望周期 15 分钟）——请及时处理」；
+     * 持续提醒「【持续严重延迟】入仓任务「x」仍延迟 2h（期望周期 15 分钟）——告警尚未恢复」；
+     * 恢复「【告警恢复】入仓任务「x」已恢复正常（前值 严重延迟 · 当前延迟 1m）」。
+     */
+    public static String renderNotifyMessage(String type, String taskName, String level, String delayText,
+                                             int expectedIntervalMinutes, String fromLevel) {
+        String name = trim(taskName);
+        String delay = trim(delayText);
+        if (delay.isEmpty()) {
+            delay = "—";
+        }
+        if (NOTIFY_RECOVERY.equals(type)) {
+            String from = trim(fromLevel);
+            return "【告警恢复】入仓任务「" + name + "」已恢复正常（前值 "
+                    + (from.isEmpty() ? "—" : levelLabel(from)) + " · 当前延迟 " + delay + "）";
+        }
+        if (NOTIFY_ONGOING_ALERT.equals(type)) {
+            return "【持续" + levelLabel(level) + "】入仓任务「" + name + "」仍延迟 " + delay
+                    + "（期望周期 " + expectedIntervalMinutes + " 分钟）——告警尚未恢复";
+        }
+        return "【" + levelLabel(level) + "】入仓任务「" + name + "」延迟 " + delay
+                + "（期望周期 " + expectedIntervalMinutes + " 分钟）——请及时处理";
+    }
+
+    /**
+     * Wave215：通知汇总行（静态纯函数，可单测）：
+     * 「通知 2 条（新增 1 · 持续提醒 0 · 恢复 1）· 冷却/静默抑制 1 条」。
+     */
+    public static String formatNotifySummary(List<JSONObject> notifications, int suppressedCount) {
+        int n = 0;
+        int newAlert = 0;
+        int ongoing = 0;
+        int recovery = 0;
+        if (notifications != null) {
+            for (JSONObject x : notifications) {
+                if (x == null) {
+                    continue;
+                }
+                n++;
+                String t = trim(x.getString("type"));
+                if (NOTIFY_NEW_ALERT.equals(t)) {
+                    newAlert++;
+                } else if (NOTIFY_ONGOING_ALERT.equals(t)) {
+                    ongoing++;
+                } else if (NOTIFY_RECOVERY.equals(t)) {
+                    recovery++;
+                }
+            }
+        }
+        return "通知 " + n + " 条（新增 " + newAlert + " · 持续提醒 " + ongoing + " · 恢复 " + recovery
+                + "）· 冷却/静默抑制 " + suppressedCount + " 条";
+    }
+
+    /**
+     * Wave215：通知历史环形合并（静态纯函数，可单测）：追加本轮通知并淘汰超限最老条（默认保留 MAX_NOTIFICATIONS）。
+     */
+    public static List<JSONObject> mergeNotifications(List<JSONObject> history, List<JSONObject> additions,
+                                                      int maxKeep) {
+        List<JSONObject> out = new ArrayList<JSONObject>(history == null ? new ArrayList<JSONObject>() : history);
+        if (additions != null) {
+            for (JSONObject n : additions) {
+                if (n != null) {
+                    out.add(n);
+                }
+            }
+        }
+        int limit = maxKeep <= 0 ? MAX_NOTIFICATIONS : maxKeep;
+        while (out.size() > limit) {
+            out.remove(0);
+        }
+        return out;
+    }
+
+    /**
+     * Wave215：通知历史筛选（静态纯函数，可单测）：新 → 旧；type 可选过滤（忽略大小写，ALL / 空 = 不过滤）；
+     * limit 缺省 DEFAULT_NOTIFY_LIMIT、上限 MAX_NOTIFY_FILTER。
+     */
+    public static List<JSONObject> filterNotifications(List<JSONObject> history, String type, Integer limit) {
+        int size = limit == null || limit.intValue() <= 0
+                ? DEFAULT_NOTIFY_LIMIT : Math.min(limit.intValue(), MAX_NOTIFY_FILTER);
+        List<JSONObject> out = new ArrayList<>();
+        if (history == null) {
+            return out;
+        }
+        String filter = trim(type);
+        boolean all = filter.isEmpty() || "ALL".equalsIgnoreCase(filter);
+        for (int i = history.size() - 1; i >= 0 && out.size() < size; i--) {
+            JSONObject n = history.get(i);
+            if (n == null) {
+                continue;
+            }
+            if (!all && !filter.equalsIgnoreCase(trim(n.getString("type")))) {
+                continue;
+            }
+            out.add(n);
+        }
+        return out;
+    }
+
+    /** Wave215：通知历史总数（静态纯函数）：全量条数 */
+    public static int countNotifications(List<JSONObject> history) {
+        return history == null ? 0 : history.size();
+    }
+
+    /** 评估条目关联键（monitorId 优先，落空回退 taskName——与 detectRecovery 一致） */
+    private static String monitorKey(JSONObject e) {
+        return firstNonEmpty(e.getString("monitorId"), e.getString("taskName"));
+    }
+
+    /** 阈值字段解析（0 / 空 / 非法 → null——未配置） */
+    private static Integer parseThreshold(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        int v;
+        if (raw instanceof Number) {
+            v = ((Number) raw).intValue();
+        } else {
+            String s = String.valueOf(raw).trim();
+            if (s.isEmpty()) {
+                return null;
+            }
+            try {
+                v = Integer.parseInt(s);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return v > 0 ? Integer.valueOf(v) : null;
     }
 
     /**

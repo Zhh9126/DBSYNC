@@ -2399,3 +2399,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：warehouse 页新增「入仓链路运维（入仓任务延迟监控 · 告警 · 异常恢复——对接巡检）」区块（表单 + 保存监控项 / 状态评估 / 执行巡检 / 巡检历史 四按钮 + 结果区 + 监控项表 + 巡检历史表）；warehouse.js 新增 9 函数 + 初始化加载；**手册第 26 章 入仓链路运维对接巡检**。
 - **Oracle 171 真机**（连接器 1570390719229726720 · 常驻 ODS_USER 未改动）：保存 4 监控项（用户入仓监控 / 延迟任务B / 严重延迟监控C / 任务目录回退项 ALL-MongoDB同步-MongoDB-170）→ status 正常 2 · 严重 2 · 新增告警 2 → run 第 3 轮落盘 → 更新严重延迟监控C 回填 -1min → status 恢复 1（CRITICAL→OK）+ 持续告警 1（ALL-MongoDB同步-MongoDB-170）→ run 第 4 轮记录恢复；history total=4、过滤与 limit 正常；负例 7 项拒绝；页面锚点 16 处 + JS 8 函数全命中。
 - **Wave214IngestOpsTest 31 例**——biz **1075 例**全绿（1044+31）。
+
+
+## 231. Wave215：入仓链路告警通知中心（2027-01-02）
+
+- **通知纯函数**（IngestOpsRegistry）：自定义阈值/连续轮数累计/通知规划（NEW/ONGOING 3 轮冷却/RECOVERY + 静默抑制）/通知箱环形 200 条。
+- **增值**（IngestAlertRegistry）：持续告警 WARN 连续 3 轮升级 CRITICAL（escalated）+ 通知箱未读管理（/notifications unread + /mark-read）。
+- 真机闭环：run 通知落盘 4 条 → 查询（类型计数+未读）→ 标记已读 unread=0。
+- 测试 39 例（31+8）——biz **851 例**全绿（812+39）。前端通知表+标记已读按钮。

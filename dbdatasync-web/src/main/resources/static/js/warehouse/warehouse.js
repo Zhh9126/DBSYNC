@@ -916,6 +916,9 @@
             targetTable: val('whIngestTargetTable'),
             expectedIntervalMinutes: val('whIngestInterval'),
             lastSuccessAt: val('whIngestLastSuccess'),
+            warnMinutes: val('whIngestWarnMinutes'),
+            criticalMinutes: val('whIngestCriticalMinutes'),
+            snoozeUntil: val('whIngestSnoozeUntil'),
             enabled: val('whIngestEnabled') || 'true'
         };
     }
@@ -953,7 +956,11 @@
         (d.evaluations || []).forEach(function (e) {
             lines.push('  · ' + (e.taskName || e.taskId || '—') + ' [' + (e.taskType || 'SYNC') + '] '
                 + ingestLevelLine(e.delayLevel) + '（延迟 ' + (e.delayText || '—')
-                + ' / 期望 ' + (e.expectedIntervalMinutes || 0) + ' 分钟 · 来源 ' + (e.lastSuccessSource || 'none') + '）');
+                + ' / 期望 ' + (e.expectedIntervalMinutes || 0) + ' 分钟 · 来源 ' + (e.lastSuccessSource || 'none')
+                + (e.warnMinutes ? ' · 阈值 ' + e.warnMinutes + '/' + e.criticalMinutes + ' 分钟' : '')
+                + (e.consecutiveAlertRounds ? ' · 连续告警 ' + e.consecutiveAlertRounds + ' 轮' : '')
+                + (e.snoozeUntil && e.snoozeUntil > (d.now || Date.now()) ? ' · 静默至 ' + fmtTime(e.snoozeUntil) : '')
+                + '）');
         });
         (d.newAlerts || []).forEach(function (a) {
             lines.push('  [新增告警] ' + (a.taskName || '') + ' · ' + ingestLevelLine(a.level)
@@ -967,7 +974,28 @@
             lines.push('  [异常恢复] ' + (r.taskName || '') + ' · ' + (r.fromLevel || '') + ' → '
                 + (r.toLevel || '') + ' · 延迟 ' + (r.delayText || ''));
         });
+        if (d.notifySummaryLine) {
+            lines.push('通知规划（下一轮巡检落盘）：' + d.notifySummaryLine);
+        }
+        var planned = d.plannedNotifications || d.notifications || [];
+        planned.forEach(function (n) {
+            lines.push('  [通知·' + ingestNotifyTypeName(n.type) + '] ' + (n.message || ''));
+        });
         return lines.join('\n');
+    }
+
+    /** Wave215：通知类型中文名（NEW_ALERT / ONGOING_ALERT / RECOVERY） */
+    function ingestNotifyTypeName(type) {
+        if (type === 'NEW_ALERT') {
+            return '新增告警';
+        }
+        if (type === 'ONGOING_ALERT') {
+            return '持续提醒';
+        }
+        if (type === 'RECOVERY') {
+            return '异常恢复';
+        }
+        return String(type || '—');
     }
 
     /** Wave214：入仓监控项目录 */
@@ -979,25 +1007,31 @@
                 return;
             }
             if (!response || !response.success) {
-                body.innerHTML = '<tr><td colspan="7" class="text-tertiary">入仓监控项加载失败</td></tr>';
+                body.innerHTML = '<tr><td colspan="8" class="text-tertiary">入仓监控项加载失败</td></tr>';
                 return;
             }
             var d = response.data || {};
             var list = d.monitors || [];
             var html = '';
             list.forEach(function (m) {
+                var thresholdText = (m.warnMinutes && m.criticalMinutes)
+                    ? (m.warnMinutes + ' / ' + m.criticalMinutes) : '按周期倍数';
+                if (m.snoozeUntil && m.snoozeUntil > Date.now()) {
+                    thresholdText += ' · 静默至 ' + fmtTime(m.snoozeUntil);
+                }
                 html += '<tr>'
                     + '<td><b>' + esc(m.taskName) + '</b></td>'
                     + '<td><code>' + esc(m.taskId || '—') + '</code></td>'
                     + '<td><span class="badge badge-outline">' + esc(m.taskType || 'SYNC') + '</span></td>'
                     + '<td>' + esc(m.expectedIntervalMinutes == null ? 0 : m.expectedIntervalMinutes) + ' 分钟</td>'
+                    + '<td>' + esc(thresholdText) + '</td>'
                     + '<td class="text-tertiary" style="font-size:12px;">' + esc(m.lastSuccessAt ? fmtTime(m.lastSuccessAt) : '回退任务目录') + '</td>'
                     + '<td>' + (m.enabled === false ? '停用' : '启用') + '</td>'
                     + '<td><button type="button" class="btn btn-sm btn-default" title="删除监控项" onclick="window.whRemoveIngestMonitor(\'' + esc(m.id) + '\', \'' + esc(m.taskName) + '\')"><i class="fa fa-trash"></i></button></td>'
                     + '</tr>';
             });
             if (!html) {
-                html = '<tr><td colspan="7" class="text-tertiary">暂无入仓监控项（上方填写并保存）</td></tr>';
+                html = '<tr><td colspan="8" class="text-tertiary">暂无入仓监控项（上方填写并保存）</td></tr>';
             }
             body.innerHTML = html;
             if (sum) {
@@ -1108,6 +1142,55 @@
         });
     };
 
+    /** Wave215：入仓告警通知记录（站内通知箱——新 → 旧） */
+    window.whLoadIngestNotifications = function () {
+        doPoster('/warehouse/ingest-ops/notifications', { limit: '50' }, function (response) {
+            var body = document.getElementById('whIngestNotifyBody');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="7" class="text-tertiary">通知记录加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var list = d.notifications || [];
+            var html = '';
+            list.forEach(function (n) {
+                html += '<tr>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(fmtTime(n.notifyAt)) + '</td>'
+                    + '<td><span class="badge badge-outline">' + esc(ingestNotifyTypeName(n.type)) + '</span></td>'
+                    + '<td>' + esc(ingestLevelLine(n.level)) + '</td>'
+                    + '<td>' + esc(n.taskName || '—') + '</td>'
+                    + '<td>' + esc(n.delayText || '—') + '</td>'
+                    + '<td style="font-size:12px;">' + esc(n.message || '') + '</td>'
+                    + '<td class="text-tertiary">' + esc(n.channel || 'outbox') + '</td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="7" class="text-tertiary">暂无入仓告警通知（执行巡检产生告警/恢复通知后落盘）</td></tr>';
+            }
+            body.innerHTML = html;
+        });
+    };
+
+    /** Wave215 增值：标记通知箱全部已读（lastReadAt 落盘——之后新通知计未读） */
+    window.whMarkIngestRead = function () {
+        doPoster('/warehouse/ingest-ops/mark-read', {}, function (response) {
+            var pre = document.getElementById('whIngestResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (pre) {
+                    pre.textContent = '通知已全部标记已读：共 ' + (d.total || 0) + ' 条 · 未读 '
+                        + (d.unread || 0) + ' 条';
+                }
+                window.whLoadIngestNotifications();
+            } else if (pre) {
+                pre.textContent = '标记已读失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
     function fmtTime(ms) {
         if (!ms) {
             return '—';
@@ -1133,6 +1216,7 @@
         window.whLoadScd2History();
         window.whLoadIngestMonitors();
         window.whLoadIngestHistory();
+        window.whLoadIngestNotifications();
         var searchInput = document.getElementById('whSearchKey');
         if (searchInput) {
             searchInput.addEventListener('keydown', function (e) {

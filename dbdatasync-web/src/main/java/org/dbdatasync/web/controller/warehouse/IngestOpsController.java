@@ -101,6 +101,29 @@ public class IngestOpsController {
         }
     }
 
+    /**
+     * 标记全部通知已读（写——Wave215）：lastReadAt = 当前时间戳。
+     */
+    @PostMapping("/mark-read")
+    public RestResult markRead() {
+        try {
+            return RestResult.restSuccess(ingestOpsService.markRead());
+        } catch (Exception e) {
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave215：入仓告警通知记录（只读——新 → 旧 + type 可选过滤 + 类型计数） */
+    @PostMapping("/notifications")
+    public RestResult notifications(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(ingestOpsService.notifications(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("入仓告警通知记录查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** 请求参数提取 */
     private Map<String, String> getParams(HttpServletRequest request) {
         Map<String, String> params = new LinkedHashMap<>();

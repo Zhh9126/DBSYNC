@@ -29,6 +29,8 @@ import java.util.UUID;
  * 否则任务名忽略大小写 upsert）；status 只读评估（监控项 + 既有任务目录 DataCatalogService.tasks
  * 回退最近入仓时间 → 延迟定级 → 对照最近一轮历史判定新增/持续告警与异常恢复，不落盘）；
  * run 执行一轮入仓链路运维巡检并落盘 warehouse-ingest-ops-runs.json（环形保留 50 轮）；
+ * Wave215：巡检告警通知中心——run 时把新增/持续/恢复事件化为通知落盘 warehouse-ingest-alerts.json（环形 100 条 + 已读时间戳）；持续告警 WARN 连续 3 轮自动升级 CRITICAL（escalated 标记）；
+ * alerts 只读查询（type/level/limit + 未读计数）/ markRead 标记已读；
  * 巡检脚本 all_check.sh 0.85 段调用 status 播报摘要（不计入平台失败——与 0.8 段质量播报一致）。</p>
  *
  * @author DBDataSync
@@ -45,6 +47,9 @@ public class IngestOpsService {
 
     /** 入仓运维巡检历史落盘文件 */
     private static final File RUN_STORE = new File("/datasync/run-wave32/data/warehouse-ingest-ops-runs.json");
+
+    /** Wave215：入仓告警通知记录落盘文件（站内通知箱——环形保留 200 条） */
+    private static final File NOTIFY_STORE = new File("/datasync/run-wave32/data/warehouse-ingest-ops-notifications.json");
 
     @Resource
     private DataCatalogService dataCatalogService;
@@ -65,6 +70,12 @@ public class IngestOpsService {
         Long lastSuccessAt = rawLast == null ? null : IngestOpsRegistry.parseTime(rawLast);
         if (rawLast != null && lastSuccessAt == null) {
             throw new IllegalArgumentException("最近成功入仓时间格式非法（支持 yyyy-MM-dd HH:mm:ss 或毫秒时间戳）: " + rawLast);
+        }
+        int[] thresholds = IngestOpsRegistry.normalizeThresholds(p.get("warnMinutes"), p.get("criticalMinutes"));
+        String rawSnooze = trimToNull(p.get("snoozeUntil"));
+        Long snoozeUntil = rawSnooze == null ? null : IngestOpsRegistry.parseTime(rawSnooze);
+        if (rawSnooze != null && snoozeUntil == null) {
+            throw new IllegalArgumentException("静默截止时间格式非法（支持 yyyy-MM-dd HH:mm:ss 或毫秒时间戳）: " + rawSnooze);
         }
         if (taskName == null && taskId != null) {
             JSONObject meta = taskIndex().get(taskId);
@@ -113,6 +124,9 @@ public class IngestOpsService {
         entry.put("targetTable", trimOrEmpty(p.get("targetTable")));
         entry.put("expectedIntervalMinutes", intervalMinutes);
         entry.put("lastSuccessAt", lastSuccessAt == null ? 0L : lastSuccessAt);
+        entry.put("warnMinutes", thresholds == null ? 0 : thresholds[0]);
+        entry.put("criticalMinutes", thresholds == null ? 0 : thresholds[1]);
+        entry.put("snoozeUntil", snoozeUntil == null ? 0L : snoozeUntil);
         entry.put("enabled", enabled);
         entry.put("updateTime", System.currentTimeMillis());
         persistMonitors(monitors);
@@ -168,12 +182,14 @@ public class IngestOpsService {
         String keyword = trimToNull(params == null ? null : params.get("keyword"));
         List<JSONObject> matched = filterMonitors(loadMonitors(), keyword);
         Map<String, JSONObject> index = taskIndex();
-        List<JSONObject> evaluations = IngestOpsRegistry.evaluateAll(now, matched, index);
-        JSONObject summary = IngestOpsRegistry.summarize(evaluations);
         List<JSONObject> history = loadRuns();
         JSONObject previous = history.isEmpty() ? null : history.get(history.size() - 1);
+        List<JSONObject> evaluations = IngestOpsRegistry.applyAlertContinuity(
+                IngestOpsRegistry.evaluateAll(now, matched, index), previous, now);
+        JSONObject summary = IngestOpsRegistry.summarize(evaluations);
         JSONObject alerts = IngestOpsRegistry.detectRecovery(previous, evaluations, now);
         int recoveredCount = alerts.getIntValue("recoveredCount");
+        JSONObject planned = IngestOpsRegistry.planNotifications(evaluations, previous, now, history.size() + 1, null);
         JSONObject out = new JSONObject();
         out.put("now", now);
         out.put("monitors", matched);
@@ -185,6 +201,11 @@ public class IngestOpsService {
         out.put("recoveredCount", recoveredCount);
         out.put("newAlertCount", alerts.getIntValue("newAlertCount"));
         out.put("ongoingAlertCount", alerts.getIntValue("ongoingAlertCount"));
+        out.put("plannedNotifications", planned.get("notifications"));
+        out.put("plannedNotifyCount", planned.getIntValue("notifyCount"));
+        out.put("plannedSuppressedCount", planned.getIntValue("suppressedCount"));
+        out.put("cooldownRounds", planned.getIntValue("cooldownRounds"));
+        out.put("notifySummaryLine", planned.getString("summaryLine"));
         out.put("historyTotal", history.size());
         out.put("latestRunAt", previous == null ? null : previous.get("runAt"));
         out.put("catalogTaskCount", index.size());
@@ -200,15 +221,33 @@ public class IngestOpsService {
         long start = System.currentTimeMillis();
         List<JSONObject> monitors = loadMonitors();
         Map<String, JSONObject> index = taskIndex();
-        List<JSONObject> evaluations = IngestOpsRegistry.evaluateAll(start, monitors, index);
-        JSONObject summary = IngestOpsRegistry.summarize(evaluations);
         List<JSONObject> history = loadRuns();
         JSONObject previous = history.isEmpty() ? null : history.get(history.size() - 1);
+        int roundNo = history.size() + 1;
+        List<JSONObject> evaluations = IngestOpsRegistry.applyAlertContinuity(
+                IngestOpsRegistry.evaluateAll(start, monitors, index), previous, start);
+        JSONObject summary = IngestOpsRegistry.summarize(evaluations);
         JSONObject alerts = IngestOpsRegistry.detectRecovery(previous, evaluations, start);
         int recoveredCount = alerts.getIntValue("recoveredCount");
+        JSONObject planned = IngestOpsRegistry.planNotifications(evaluations, previous, start, roundNo, null);
+        List<JSONObject> notifications = new ArrayList<>();
+        JSONArray plannedArr = planned.getJSONArray("notifications");
+        if (plannedArr != null) {
+            for (int i = 0; i < plannedArr.size(); i++) {
+                notifications.add(plannedArr.getJSONObject(i));
+            }
+        }
+        // Wave215 增值：持续告警升级——ONGOING 且 WARN 连续轮数达阈值（3）自动升级 CRITICAL（escalated 标记）
+        IngestAlertRegistry.escalateOngoingNotifications(notifications);
+        if (!notifications.isEmpty()) {
+            List<JSONObject> mergedNotifications = IngestOpsRegistry.mergeNotifications(
+                    loadNotifications(), notifications, IngestOpsRegistry.MAX_NOTIFICATIONS);
+            persistNotifications(mergedNotifications);
+        }
         JSONObject round = new JSONObject();
         round.put("runId", UUID.randomUUID().toString());
         round.put("runAt", start);
+        round.put("roundNo", roundNo);
         round.put("evaluations", evaluations);
         round.put("summary", summary);
         round.put("newAlerts", alerts.get("newAlerts"));
@@ -217,7 +256,11 @@ public class IngestOpsService {
         round.put("recoveredCount", recoveredCount);
         round.put("newAlertCount", alerts.getIntValue("newAlertCount"));
         round.put("ongoingAlertCount", alerts.getIntValue("ongoingAlertCount"));
-        round.put("summaryLine", IngestOpsRegistry.formatCheckLine(summary, recoveredCount, history.size() + 1));
+        round.put("notifications", notifications);
+        round.put("notifyCount", notifications.size());
+        round.put("suppressedCount", planned.getIntValue("suppressedCount"));
+        round.put("notifySummaryLine", planned.getString("summaryLine"));
+        round.put("summaryLine", IngestOpsRegistry.formatCheckLine(summary, recoveredCount, roundNo));
         round.put("durationMs", System.currentTimeMillis() - start);
         List<JSONObject> merged = IngestOpsRegistry.mergeHistory(history, round, IngestOpsRegistry.MAX_HISTORY);
         persistRuns(merged);
@@ -235,6 +278,61 @@ public class IngestOpsService {
         JSONObject out = new JSONObject();
         out.put("total", IngestOpsRegistry.countHistory(all));
         out.put("runs", runs);
+        out.put("latest", all.isEmpty() ? null : all.get(all.size() - 1));
+        Long notifyReadAt = loadNotifyReadAt();
+        out.put("unread", IngestAlertRegistry.unreadCount(all, notifyReadAt));
+        out.put("lastReadAt", notifyReadAt);
+        return out;
+    }
+
+    /**
+     * 标记全部通知已读（写——Wave215 增值：通知箱未读管理）：lastReadAt = 当前时间戳写入
+     * 通知箱落盘文件（notifications 数组 + lastReadAt 双键）；返回新未读计数。
+     */
+    public synchronized JSONObject markRead() {
+        long now = System.currentTimeMillis();
+        List<JSONObject> all = loadNotifications();
+        persistNotificationsWithReadAt(all, Long.valueOf(now));
+        JSONObject out = new JSONObject();
+        out.put("lastReadAt", now);
+        out.put("unread", IngestAlertRegistry.unreadCount(all, Long.valueOf(now)));
+        out.put("total", all.size());
+        return out;
+    }
+
+    /**
+     * Wave215：入仓告警通知记录（只读）：新 → 旧；type 可选过滤（NEW_ALERT / ONGOING_ALERT / RECOVERY /
+     * ALL 或空=全部，忽略大小写）；limit 缺省 20 / 上限 100；附类型计数汇总与最新一条。
+     */
+    public JSONObject notifications(Map<String, String> params) {
+        String type = trimToNull(params == null ? null : params.get("type"));
+        Integer limit = parseInt(params == null ? null : params.get("limit"));
+        List<JSONObject> all = loadNotifications();
+        List<JSONObject> list = IngestOpsRegistry.filterNotifications(all, type, limit);
+        int newAlert = 0;
+        int ongoing = 0;
+        int recovery = 0;
+        for (JSONObject n : all) {
+            if (n == null) {
+                continue;
+            }
+            String t = trim(n.getString("type"));
+            if (IngestOpsRegistry.NOTIFY_NEW_ALERT.equals(t)) {
+                newAlert++;
+            } else if (IngestOpsRegistry.NOTIFY_ONGOING_ALERT.equals(t)) {
+                ongoing++;
+            } else if (IngestOpsRegistry.NOTIFY_RECOVERY.equals(t)) {
+                recovery++;
+            }
+        }
+        JSONObject counts = new JSONObject();
+        counts.put("newAlert", newAlert);
+        counts.put("ongoingAlert", ongoing);
+        counts.put("recovery", recovery);
+        JSONObject out = new JSONObject();
+        out.put("total", IngestOpsRegistry.countNotifications(all));
+        out.put("notifications", list);
+        out.put("counts", counts);
         out.put("latest", all.isEmpty() ? null : all.get(all.size() - 1));
         return out;
     }
@@ -288,6 +386,11 @@ public class IngestOpsService {
         return loadList(RUN_STORE, "runs");
     }
 
+    /** Wave215：读通知记录（空文件容错） */
+    private List<JSONObject> loadNotifications() {
+        return loadList(NOTIFY_STORE, "notifications");
+    }
+
     private List<JSONObject> loadList(File store, String arrayKey) {
         try {
             if (!store.exists() || store.length() == 0) {
@@ -314,6 +417,47 @@ public class IngestOpsService {
 
     private void persistRuns(List<JSONObject> runs) {
         persistList(RUN_STORE, "runs", runs, "入仓运维巡检历史保存失败");
+    }
+
+    /** Wave215：通知记录落盘（原子写——先删目标再 move） */
+    private void persistNotifications(List<JSONObject> notifications) {
+        persistList(NOTIFY_STORE, "notifications", notifications, "入仓告警通知记录保存失败");
+    }
+
+    /** 读通知箱已读时间戳（无文件/无值为 null——Wave215 增值） */
+    private Long loadNotifyReadAt() {
+        try {
+            if (!NOTIFY_STORE.exists() || NOTIFY_STORE.length() == 0) {
+                return null;
+            }
+            JSONObject root = JSON.parseObject(FileUtils.readFileToString(NOTIFY_STORE, StandardCharsets.UTF_8));
+            Object raw = root == null ? null : root.get("lastReadAt");
+            if (raw == null) {
+                return null;
+            }
+            return Long.valueOf(String.valueOf(raw).trim());
+        } catch (Exception e) {
+            logger.warn("通知箱已读时间戳读取失败（回退未读）: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** 通知箱落盘（notifications 数组 + lastReadAt 双键——Wave215 增值未读管理） */
+    private void persistNotificationsWithReadAt(List<JSONObject> notifications, Long lastReadAt) {
+        try {
+            NOTIFY_STORE.getParentFile().mkdirs();
+            JSONObject root = new JSONObject();
+            root.put("notifications", notifications);
+            root.put("lastReadAt", lastReadAt);
+            File tmp = new File(NOTIFY_STORE.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, root.toJSONString(), StandardCharsets.UTF_8);
+            if (NOTIFY_STORE.exists()) {
+                FileUtils.deleteQuietly(NOTIFY_STORE);
+            }
+            FileUtils.moveFile(tmp, NOTIFY_STORE);
+        } catch (Exception e) {
+            logger.warn("通知箱保存失败: {}", e.getMessage());
+        }
     }
 
     /** 持久化（原子写——先删目标再 move，模式与 Wave209/210/213 落盘一致） */

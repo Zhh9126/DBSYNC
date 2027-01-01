@@ -438,6 +438,20 @@
                         <input id="whIngestLastSuccess" class="form-input" type="text" placeholder="如 2027-01-02 00:30:00"/>
                     </div>
                 </div>
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whIngestWarnMinutes">告警阈值（延迟超过分钟数即 WARN；与严重阈值成对；空=按周期倍数）</label>
+                        <input id="whIngestWarnMinutes" class="form-input" type="text" placeholder="如 30"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whIngestCriticalMinutes">严重阈值（延迟超过分钟数即 CRITICAL；须大于告警阈值）</label>
+                        <input id="whIngestCriticalMinutes" class="form-input" type="text" placeholder="如 90"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whIngestSnoozeUntil">静默截止时间（yyyy-MM-dd HH:mm:ss 或毫秒；静默期内告警通知抑制）</label>
+                        <input id="whIngestSnoozeUntil" class="form-input" type="text" placeholder="如 2027-01-02 03:00:00"/>
+                    </div>
+                </div>
                 <div class="etl-head-actions" style="margin-bottom:8px;">
                     <button type="button" class="btn btn-primary" onclick="window.whSaveIngestMonitor()">
                         <i class="fa fa-plus" aria-hidden="true"></i> 保存监控项
@@ -451,14 +465,20 @@
                     <button type="button" class="btn btn-default" onclick="window.whLoadIngestHistory()">
                         <i class="fa fa-history" aria-hidden="true"></i> 巡检历史
                     </button>
+                    <button type="button" class="btn btn-default" onclick="window.whLoadIngestNotifications()">
+                        <i class="fa fa-bell" aria-hidden="true"></i> 通知记录
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whMarkIngestRead()">
+                        <i class="fa fa-envelope-open-o" aria-hidden="true"></i> 标记已读
+                    </button>
                 </div>
-                <pre id="whIngestResult" class="text-tertiary" style="font-size:12px; max-height:220px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">状态评估与巡检结果将在此展示（延迟定级 / 新增告警 / 持续告警 / 异常恢复）</pre>
+                <pre id="whIngestResult" class="text-tertiary" style="font-size:12px; max-height:220px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">状态评估与巡检结果将在此展示（延迟定级 / 新增告警 / 持续告警 / 异常恢复 / 通知规划——新增·持续冷却·恢复·静默抑制）</pre>
                 <table class="table" style="margin-top:12px;">
                     <thead>
-                    <tr><th>任务名</th><th>任务ID</th><th>类型</th><th>期望周期</th><th>最近成功入仓</th><th>启用</th><th>操作</th></tr>
+                    <tr><th>任务名</th><th>任务ID</th><th>类型</th><th>期望周期</th><th>阈值（告警/严重分钟）</th><th>最近成功入仓</th><th>启用</th><th>操作</th></tr>
                     </thead>
                     <tbody id="whIngestBody">
-                    <tr><td colspan="7" class="text-tertiary">加载中…</td></tr>
+                    <tr><td colspan="8" class="text-tertiary">加载中…</td></tr>
                     </tbody>
                 </table>
                 <table class="table" style="margin-top:12px;">
@@ -466,6 +486,14 @@
                     <tr><th>巡检时间</th><th>摘要</th><th>摘要行</th><th>新增告警</th><th>持续告警</th><th>恢复</th><th>耗时</th></tr>
                     </thead>
                     <tbody id="whIngestHistoryBody">
+                    <tr><td colspan="7" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>通知时间</th><th>类型</th><th>级别</th><th>任务</th><th>延迟</th><th>消息</th><th>渠道</th></tr>
+                    </thead>
+                    <tbody id="whIngestNotifyBody">
                     <tr><td colspan="7" class="text-tertiary">加载中…</td></tr>
                     </tbody>
                 </table>
