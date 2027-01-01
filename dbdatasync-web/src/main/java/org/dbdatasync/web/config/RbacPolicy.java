@@ -88,6 +88,8 @@ public class RbacPolicy {
             "/warehouse/layers",
             "/warehouse/models/list",
             "/warehouse/sql-model/compile",
+            "/warehouse/quality/templates",
+            "/warehouse/quality/run",
             "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",

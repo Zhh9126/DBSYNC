@@ -2335,3 +2335,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **用户意见**：完成的开发要真实测试 170/171。三库探测：170 盘满（KB/MY 不可写）、**171 Oracle 可用**。
 - **SCD2 全链路真机闭环**：build 22 行全开链 → 源 UPDATE 3 → sync closed=3/opened=3 → **封链+新链+历史 25 行**——蜈蚣表语义实证。
 - **两处 Oracle 兼容修复**：VARCHAR→VARCHAR2（ORA-00902）+ 裸精度补 (255)（ORA-00906）。**671 例全绿**（665+6）。
+
+## 222. Wave206：数仓数据质量规则引擎（2027-01-01）
+
+- **QualityRuleRegistry** 四类规则（空值率/主键唯一/枚举合法/行数波动）+ 统计 SQL 构建；POST /warehouse/quality/templates|run（只读白名单）。
+- **Oracle 171 真机检出**：脏数据注入 → ENUM_VALID 95% 非法 FAIL 检出 ✓、其余三规则通过 ✓——语义正确。
+- **Wave206QualityRuleTest 15 例**——biz **686 例**全绿（671+15）。场景清理干净。

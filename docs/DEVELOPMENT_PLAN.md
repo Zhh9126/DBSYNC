@@ -2033,3 +2033,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **测试**：Wave205Scd2OracleFixTest 6 例——biz 全量回归 **671 例全绿**（665+6）。
 - 170 数据盘满（KB/MY 无法写）——待外部清理后补 KB/MY 侧真机（170 无 SSH 权限不可代清）。
 - 下一步（Wave206）：方向 D——数仓数据质量规则；170 盘恢复后补 KB/MY 真机。
+
+
+## 187. Wave206 交付（2027-01-01 12:45）：数仓数据质量规则引擎（方向 D——Oracle 171 真机检出）
+
+- **交付**（数仓方向 D 第一步）：
+  - **QualityRuleRegistry**（biz/warehouse 纯函数）：四类规则模板——**NULL_RATE 空值率**（nullCount/total≤阈值）、**UNIQUE_PK 主键唯一**（distinct=count）、**ENUM_VALID 枚举合法**（非法占比≤阈值）、**ROW_BASELINE 行数波动**（相对基线偏移≤阈值）；统计 SQL 构建（一次查询五聚合——cnt/nn/dis/null_cnt/enum_invalid）；
+  - **QualityCheckService + QualityCheckController**：POST /warehouse/quality/templates + /warehouse/quality/run（**只读白名单**——统计+评估一次执行：passCount/failCount/allPass）。
+- **Oracle 171 真机验证**（用户意见真实测试）：脏数据注入（5 行 null + NAME 列配 OK/BAD 枚举 + 100 行 vs 基线 95）→ 四规则：NULL_RATE 5% 边界通过、UNIQUE_PK 通过、**ENUM_VALID 95% 非法检出 FAIL**、ROW_BASELINE 5.26% 通过——**规则检出语义正确**。
+- **测试**：**Wave206QualityRuleTest 15 例**——biz 全量回归 **686 例全绿**（671+15）；场景清理干净。
+- 巡检 FAIL 1 为环 6 Kingbase（170 数据盘满——外部环境如实记录）；门禁 48/48 通过。
+- 下一步（Wave207）：质量规则绑定数仓模型目录（模型级规则配置 + 定时执行对接巡检）；170 盘恢复后补 KB/MY 真机。
