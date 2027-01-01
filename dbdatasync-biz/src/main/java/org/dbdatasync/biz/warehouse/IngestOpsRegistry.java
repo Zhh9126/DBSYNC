@@ -99,12 +99,10 @@ public final class IngestOpsRegistry {
 
     /** Wave215：告警通知类型——异常恢复 */
     public static final String NOTIFY_RECOVERY = "RECOVERY";
-    /** 通知事件类型：追踪重大变更（Wave220——表数据追踪 MAJOR 变更联动） */
-    public static final String NOTIFY_TRACKER_MAJOR = "TRACKER_MAJOR";
 
     /** Wave215：通知类型清单（顺序固定） */
     public static final List<String> NOTIFY_TYPES = Collections.unmodifiableList(
-            Arrays.asList(NOTIFY_NEW_ALERT, NOTIFY_ONGOING_ALERT, NOTIFY_RECOVERY, NOTIFY_TRACKER_MAJOR));
+            Arrays.asList(NOTIFY_NEW_ALERT, NOTIFY_ONGOING_ALERT, NOTIFY_RECOVERY));
 
     /** Wave215：持续告警冷却轮数（每 N 轮提醒一次——缺省 3） */
     public static final int DEFAULT_COOLDOWN_ROUNDS = 3;

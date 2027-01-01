@@ -2328,14 +2328,41 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 下一步（Wave220）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或追踪差异通知联动（MAJOR 变更接入告警通知箱/webhook——复用 Wave215/216 通知渠道）。
 
 
-## 201. Wave220 交付（2027-01-02 04:55）：追踪 MAJOR 变更通知联动（追踪与通知体系打通）
+## 201. Wave220 交付（2027-01-02 04:45）：表数据追踪变更通知（追踪差异通知联动——冷却抑制 · 连续升级 · 消退恢复 · webhook 投递）
 
-- **交付**：
-  - **IngestOpsRegistry**：NOTIFY_TRACKER_MAJOR 新类型（NOTIFY_TYPES 扩四——webhook 类型过滤自动支持）。
-  - **TrackerRegistry**：buildTrackerNotifications 纯函数（MAJOR → 通知条目——字段与通知箱兼容；基线/MINOR/NONE 不生成）。
-  - **IngestOpsService**：appendNotifications 公开追加（通知箱环形 200 + 保留已读 + deliverCurrent 抽取投递复用）。
-  - **TrackerService 接线**：scheduleRun（轮询）与 snapshot（手动）→ MAJOR 通知追加投递（返回 notifyCount/notifyDelivery）；前端类型中文名「追踪变更」。
-- **真机双轮闭环**（Oracle 171 + echo server）：INSERT 1 → schedule-run（notifyCount=1 · 投递 SENT 200 · echo 收完整 TRACKER_MAJOR 载荷）→ 通知箱回写 SENT/webhook/roundNo=5 → DELETE 恢复 → 第二轮 -1 检出 MAJOR 第二条投递 SENT → 清理。
-- **回归修正**：Wave216WebhookTest 全类型断言 3→4。
-- **测试**：Wave220TrackerNotifyTest 4 例——biz 全量回归 **916 例全绿**（Wave*Test 口径 912+4）。
-- 下一步（Wave221）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或通知渠道邮件评估（需 SMTP 凭据——暂无）。
+- **交付**（数仓方向 F 延续，承接 Wave218/219 表数据追踪——MAJOR 重大变更接入通知箱与 webhook 渠道，复用 Wave215/216 通知体系）：
+  - **TrackerNotifyRegistry**（biz/warehouse 纯函数，可单测）：
+    - **normalizeNotifyEnabled**——通知开关归一（空 → 缺省启用；true/1/on/yes · false/0/off/no · 其余拒绝）；
+    - **normalizeCooldownRounds**——冷却轮数归一（空 → 缺省 3 轮；非负整数；0~20 超界拒绝；0 = 不抑制）；
+    - **parseTypes**——投递类型解析（DATA_CHANGE / CHANGE_SETTLED · 多分隔符 · 忽略大小写去重保序 · 空 = 全部 · 非法拒绝）；
+    - **buildNotification**——重大变更通知条目（结构变化 → CRITICAL；仅行数重大变化 → WARN；连续 3 轮 WARN 复用 IngestAlertRegistry.escalateLevel 升级 CRITICAL + escalated 标记 + 消息追加连续轮数/升级说明）；
+    - **buildSettledNotification**——重大变更消退恢复通知（CHANGE_SETTLED · INFO · 含此前连续 N 轮重大变更）；
+    - **planChangeNotifications**——通知计划（MAJOR → 连续轮数累计 + 冷却轮数内抑制（lastNotifyRound 不变）+ 否则通知并记录轮次；非 MAJOR 且此前连续 > 0 → 消退通知并归零；未参与本轮的目标状态保留 + 深拷贝）；返回 notifications / notifyCount / suppressedCount / states / summaryLine；
+    - **countTypes** 类型计数 / **buildPayload** 投递载荷（source=DBDataSync-tracker · eventCount / dataChange / changeSettled / summaryLine / events / generatedAt）/ **formatPlanLine** & **formatNotifyLine** 播报行（含未读计数，复用 IngestAlertRegistry.unreadCount）；
+  - **TrackerService**：scheduleRun 接线 **notifyChanges**（计划 → 通知箱环形 200 条合并（复用 IngestOpsRegistry.mergeNotifications）→ webhook 投递回写（复用 WebhookRegistry.applyDeliveryResult）→ 状态与通知箱原子落盘）；**notifyConfig**（只读——配置 + 未读 + 类型计数 + webhook 视图 + 播报行）/ **notifyHistory**（只读——type 过滤 + limit 缺省 20 · 上限 100）/ **notifyMarkRead**（写——lastReadAt 落盘）；**notifyWebhookList**（secret 脱敏——仅 secretSet/secretLength）/ **notifyWebhookSave**（URL/超时/重试复用 WebhookRegistry.normalizeConfig 校验 + 追踪类型集合 parseTypes）/ **notifyWebhookRemove** / **notifyWebhookTest**（绕过 types 过滤的连通性测试载荷）；postJson（HttpURLConnection 真实投递 + 超时重试——复用 Wave216 模式）；落盘 `/datasync/run-wave32/data/warehouse-tracker-notify.json`（enabled / cooldownRounds / states 按目标键 / notifications / lastReadAt——原子写：先删目标再 move）+ `warehouse-tracker-webhook.json`（独立配置——不影响入仓通知 webhook）；轮次记录附加 notifyCount / notifySummaryLine；scheduleRun 响应附加 changeNotifications / notifyCount / suppressedCount / notifyLine / webhookDelivery；
+  - **TrackerController**：POST /warehouse/tracker/notify-config|notify-history|notify-webhook/list（只读白名单 3 端点）+ /notify-save|notify-mark-read|notify-webhook/save|remove|test（写 5 端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 3 端点；
+  - **前端**：warehouse/index 表数据追踪区块通知配置行（启用/停用 + 冷却轮数 + 保存通知配置 / 变更通知 / 标记已读）+ webhook 配置行（URL / 密钥 / 类型 + 保存 webhook / 连通测试 / 删除 webhook）+ 状态播报行（whTrackerNotifyLine）；warehouse.js 新增 7 函数（whTrackerNotifyLoad / whTrackerNotifySave / whTrackerNotifyList / whTrackerNotifyRead / whTrackerNotifyWebhookSave / whTrackerNotifyWebhookTest / whTrackerNotifyWebhookRemove）+ DOMContentLoaded 加载；
+  - **巡检对接**：tools/all_check.sh 0.65 段追加「表数据追踪通知」摘要行（读 warehouse-tracker-notify.json 输出 state/cooldown/notices/dataChange/settled/unread/last——仅记录不计失败）；
+  - **手册**：新增 26.9 小节「表数据追踪变更通知（Wave220）」+ 26.7 边界补通知指引 + 变更记录 Wave220 行 + 文档基线 Wave220。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · SYSTEM.ODS_USER 常驻 20 行 · echo server 127.0.0.1:18999）：
+  - **初始 notify-config**：enabled=true · cooldownRounds=3 · total=0 · webhook configured=false → summaryLine=`变更通知 启用 · 冷却 3 轮 · 尚无通知`；
+  - **配置保存与负例**：notify-save enabled=true cooldownRounds=3 → saved；coolDownRounds=abc → 「冷却轮数必须为非负整数（轮）: abc」；-1 → 同上；25 → 「冷却轮数须在 0~20 之间: 25」；enabled=maybe → 「enabled 仅支持 true / false: maybe」；
+  - **webhook 配置**：notify-webhook/save（url=http://127.0.0.1:18999/hook · secret=wave220sec · types=DATA_CHANGE,CHANGE_SETTLED · timeoutMs=3000 · retry=1）→ configured=true · secretSet=true · secretLength=10；list 脱敏（不返回 secret 明文）；负例：url=ftp://x → 「webhook URL 必须以 http:// 或 https:// 开头: ftp://x」；types=NEW_ALERT → 「不支持的追踪通知投递类型: NEW_ALERT（可选 [DATA_CHANGE, CHANGE_SETTLED]）」；timeoutMs=100 → 「超时毫秒须在 1000~30000 之间: 100」；
+  - **连通测试**：notify-webhook/test → SENT · httpCode=200 · attempt=1 · 10ms（echo 收到 payload：source=DBDataSync-tracker · eventCount=1 · X-Webhook-Secret=wave220sec）；失败路径（url=http://127.0.0.1:1/hook）→ FAILED · ConnectException: Connection refused · attempts=2；
+  - **轮次闭环**（定时配置临时 1440 分钟防调度器自动 tick——后恢复 30 分钟）：
+    - 第 7 轮（INSERT 3 行 20→23 · +15% MAJOR）→ 通知 DATA_CHANGE · WARN · 连续 1 → webhook SENT 200；
+    - 第 8 轮（再 INSERT 3 行 23→26 · +13% MAJOR）→ 冷却抑制（notifyCount=0 · suppressedCount=1 · 连续 2）；
+    - 第 9 轮（DELETE 3 行 26→23 · -11.5% MAJOR）→ 冷却抑制（suppressedCount=1 · 连续 3）；
+    - 第 10 轮（DELETE 3 行 23→20 · -13% MAJOR · 轮次差 10-7=3 冷却期满）→ 通知 DATA_CHANGE · CRITICAL · escalated=true（连续第 4 轮 WARN 升级 CRITICAL）→ webhook SENT 200；
+    - 第 11 轮（无变化 20 行）→ 消退通知 CHANGE_SETTLED · INFO（此前连续 4 轮重大变更）→ webhook SENT 200；
+  - **通知查询**：notify-config total=3 · unread=3 · types（dataChange=2 · changeSettled=1）；notify-history total=3 returned=3（新 → 旧 11/10/7）；type=DATA_CHANGE limit=1 → returned=1（第 10 轮 CRITICAL）；limit=abc → 「limit 必须为正整数: abc」；notify-mark-read → unread 3→0（lastReadAt 落盘）；notify-config 复查 unread=0；
+  - **echo 载荷核对**：/hook 共 4 条（连通测试 + 第 7/10/11 轮）——source=DBDataSync-tracker · 类型计数 · events 摘要与轮次一致 · X-Webhook-Secret=wave220sec；
+  - **收尾恢复**：notify-webhook/remove → configured=false；schedule-save enabled=true · intervalMinutes=30 · targetKeys 空 → summaryLine=`定时采集 启用 · 周期 30 分钟 · 目标 全部 · 最近 01-02 04:39 采集 1 目标（重大 0 · 轻微 0 · 无变化 1 · 基线 0） · 历史 11 轮`；notify-save enabled=true cooldownRounds=3 → summaryLine=`变更通知 启用 · 冷却 3 轮 · 通知 3 条（重大变更 2 · 变化消退 1） · 未读 0 · 最近 01-02 04:39`；ODS_USER 最终 20 行（未改动）；通知箱 3 条常驻；`warehouse-quality-rules.json` 绑定未改动；
+  - 页面锚点 13 新增全命中（whTrackerNotifyEnabled / whTrackerNotifyCooldown / whTrackerWebhookUrl / whTrackerWebhookSecret / whTrackerWebhookTypes / whTrackerNotifyLine / whTrackerNotifySave / whTrackerNotifyList / whTrackerNotifyRead / whTrackerNotifyWebhookSave / whTrackerNotifyWebhookTest / whTrackerNotifyWebhookRemove / whTrackerResult）+ JS 7 函数全命中（/js/warehouse/warehouse.js）。
+
+- **测试**：**Wave220TrackerNotifyTest 18 例**（开关归一 / 冷却轮数归一 / 类型解析 / 通知条目（行数重大 WARN）/ 结构变化 CRITICAL / 连续升级 / 消退通知 / 首轮通知 / 冷却抑制+期满 / 冷却 0 不抑制 / 消退恢复 / 基线与空容错 / 未参与状态保留+深拷贝 / 混合目标 / 类型计数与载荷 / 计划播报行 / 通知播报行 / 端到端多轮链路）——biz 全量回归 **1179 例全绿**（surefire 实跑口径；1161 + 本轮 18）。环境修复：全量测试 testCompile 报 cannot find symbol（test-classes 陈旧产物增量编译——与 Wave219 同类）删 test-classes 强制重编恢复。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 96% 稳态；0.65 段：SCD2 物化 runs=2 / 质量报告 rounds=15 / 指标执行 runs=6 / 表数据追踪 enabled interval=30m targets=all rounds=11 last=01-02 04:39 collected=1 major=0 minor=0 none=1 baseline=0 / **表数据追踪通知 enabled cooldown=3 notices=3 dataChange=2 settled=1 unread=0 last=01-02 04:39**；0.8 段数仓质量播报；0.85 段入仓链路播报；数仓全景：分层建模 2 · 质量规则 2 · 指标管理 2 · 拉链物化 1 · 入仓运维 4 · 告警通知 11（合计 22 项）；站点巡检 67/0 含「手册基线：文档基线：Wave220」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK）。首次巡检五环 4 项瞬时失败（unifiedCompare 空响应——`回归场景` 就绪但响应体为空）→ 单独重跑 `bash tools/regression_five_ring.sh` 7/0 全绿 → 二次巡检 ALL_CHECK_PASS（瞬时抖动，非本轮改动引入）。
+
+- 下一步（Wave221）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或追踪通知深化（按目标键静默 snooze / 通知按类型分级推送）；或质量报告趋势告警（报告趋势/导出/阈值告警）。

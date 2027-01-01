@@ -25,7 +25,7 @@ public class Wave216WebhookTest {
         assertEquals("http://127.0.0.1:18999/hook", c.getString("url"));
         assertEquals(5000, c.getIntValue("timeoutMs"));
         assertEquals(1, c.getIntValue("retry"));
-        assertEquals(4, c.getJSONArray("types").size());
+        assertEquals(3, c.getJSONArray("types").size());
         assertTrue(c.getBooleanValue("enabled"));
         assertEquals("", c.getString("secret"));
     }
@@ -89,12 +89,12 @@ public class Wave216WebhookTest {
     @Test
     public void test04_parseTypes_emptyMeansAll() {
         List<String> all = WebhookRegistry.parseTypes(null);
-        assertEquals(4, all.size());
+        assertEquals(3, all.size());
         assertTrue(all.contains("NEW_ALERT"));
         assertTrue(all.contains("ONGOING_ALERT"));
         assertTrue(all.contains("RECOVERY"));
         // 全分隔符空串 → 也回退全类型
-        assertEquals(4, WebhookRegistry.parseTypes("，，;;").size());
+        assertEquals(3, WebhookRegistry.parseTypes("，，;;").size());
     }
 
     @Test

@@ -2443,9 +2443,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 测试 **Wave219TrackerPollTest 15 例**——biz 全量回归 **1161 例全绿**（1146+15 · surefire 实跑口径）；手册基线 Wave219 + 26.8 定时轮询小节。
 
 
-## 236. Wave220：追踪 MAJOR 变更通知联动（2027-01-02）
+## 236. Wave220：表数据追踪变更通知（2027-01-02）
 
-- **TRACKER_MAJOR 通知类型**（NOTIFY_TYPES 扩四）：MAJOR 变更自动生成通知进通知箱（未读管理 + webhook 投递复用）。
-- **appendNotifications** 公开追加 + deliverCurrent 投递抽取（run 与追加共用）；轮询与手动采集双接线。
-- 真机双轮闭环（Oracle 171 + echo server）：+1/-1 均检出 MAJOR → 两条通知投递 SENT 200 → 回写持久化。
-- 测试 4 例——biz **916 例**全绿（Wave*Test 口径 912+4）。
+- **TrackerNotifyRegistry 纯函数**：通知开关/冷却轮数归一（缺省 3 轮 · 0~20 · 0=不抑制）；投递类型解析（DATA_CHANGE / CHANGE_SETTLED）；重大变更通知条目（结构变化 CRITICAL · 行数重大 WARN · 连续 3 轮 WARN 升级 CRITICAL）；消退恢复通知（CHANGE_SETTLED · INFO）；通知计划 planChangeNotifications（冷却轮数内抑制 + 连续轮数累计 + 消退归零 + 状态深拷贝）；投递载荷 buildPayload（source=DBDataSync-tracker）；播报行 formatPlanLine / formatNotifyLine。
+- **TrackerService/Controller**：scheduleRun 接线 notifyChanges（计划 → 通知箱环形 200 条 → webhook 投递回写 → 原子落盘 warehouse-tracker-notify.json + warehouse-tracker-webhook.json）；notifyConfig/notifyHistory 只读 + notifySave/notifyMarkRead 写；notifyWebhookList（脱敏）/notifyWebhookSave/notifyWebhookRemove/notifyWebhookTest；端点 `/warehouse/tracker/notify-config|notify-history|notify-webhook/list`（只读白名单）+ `/notify-save|notify-mark-read|notify-webhook/save|remove|test`（写）。
+- **前端**：表数据追踪区块通知配置行 + webhook 配置行 + 状态播报行（js 7 函数）；巡检 0.65 段追加「表数据追踪通知」摘要行。
+- **Oracle 171 真机闭环**（echo server 18999 · 冷却 3 轮）：第 7 轮 +3 行 15% MAJOR → 通知 DATA_CHANGE WARN 投递 SENT → 第 8/9 轮 MAJOR 冷却抑制 → 第 10 轮 -3 行 13% MAJOR 冷却期满通知 CRITICAL 升级（连续第 4 轮）投递 SENT → 第 11 轮无变化 消退通知 CHANGE_SETTLED 投递 SENT；连通测试 SENT 200 · 失败路径 Connection refused attempts=2 · 负例 9 项；ODS_USER 恢复 20 行。
+- 测试 **Wave220TrackerNotifyTest 18 例**——biz 全量回归 **1179 例全绿**（1161+18 · surefire 实跑口径）；手册基线 Wave220 + 26.9 变更通知小节。

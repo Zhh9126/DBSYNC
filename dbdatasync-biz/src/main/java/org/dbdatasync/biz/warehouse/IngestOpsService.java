@@ -313,65 +313,6 @@ public class IngestOpsService {
     }
 
     /**
-     * 外部通知追加（公开写——Wave220 追踪 MAJOR 变更联动）：合并进通知箱（环形 200 条、保留已读时间戳）；
-     * webhook 配置启用时同步投递这些通知（类型过滤 + 结果回写重新落盘）；返回追加与投递摘要。
-     */
-    public synchronized JSONObject appendNotifications(List<JSONObject> notifications) {
-        if (notifications == null || notifications.isEmpty()) {
-            JSONObject none = new JSONObject();
-            none.put("appendedCount", 0);
-            return none;
-        }
-        List<JSONObject> merged = IngestOpsRegistry.mergeNotifications(
-                loadNotifications(), notifications, IngestOpsRegistry.MAX_NOTIFICATIONS);
-        persistNotificationsWithReadAt(merged, loadNotifyReadAt());
-        JSONObject delivery = deliverCurrent(merged, notifications);
-        JSONObject out = new JSONObject();
-        out.put("appendedCount", notifications.size());
-        out.put("webhookDelivery", delivery);
-        return out;
-    }
-
-    /**
-     * webhook 投递当前批通知（私有——Wave220 抽取：run 与 appendNotifications 共用）：
-     * 按配置过滤类型 → 投递 → 结果回写（merged 内同一对象引用）→ merged 落盘。
-     */
-    private JSONObject deliverCurrent(List<JSONObject> mergedNotifications, List<JSONObject> currentNotifications) {
-        JSONObject out = new JSONObject();
-        JSONObject config = loadWebhookConfig();
-        if (config == null || isFalse(config.get("enabled"))) {
-            out.put("status", "SKIPPED");
-            out.put("reason", "webhook 未配置或已停用");
-            return out;
-        }
-        long now = System.currentTimeMillis();
-        List<String> types = new ArrayList<>();
-        Object rawTypes = config.get("types");
-        if (rawTypes instanceof java.util.List) {
-            for (Object t : (java.util.List<?>) rawTypes) {
-                types.add(String.valueOf(t));
-            }
-        }
-        List<JSONObject> matched = WebhookRegistry.filterByTypes(currentNotifications, types);
-        if (matched.isEmpty()) {
-            out.put("status", "SKIPPED");
-            out.put("reason", "本轮通知无匹配投递类型");
-            return out;
-        }
-        JSONObject payload = WebhookRegistry.buildPayload(matched, now);
-        JSONObject result = postJson(config, payload, now);
-        boolean sent = "SENT".equals(result.getString("status"));
-        WebhookRegistry.applyDeliveryResult(matched, sent, result.getString("error"), now);
-        persistNotifications(mergedNotifications);
-        out.put("status", result.getString("status"));
-        out.put("httpCode", result.get("httpCode"));
-        out.put("deliveredCount", matched.size());
-        out.put("error", result.get("error"));
-        out.put("durationMs", result.get("durationMs"));
-        return out;
-    }
-
-    /**
      * webhook 配置查询（只读——Wave216）：secret 脱敏（仅返回是否已设置与长度）。
      */
     public JSONObject webhookList() {
