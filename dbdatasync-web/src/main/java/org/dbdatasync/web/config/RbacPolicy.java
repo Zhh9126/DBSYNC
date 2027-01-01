@@ -109,6 +109,7 @@ public class RbacPolicy {
             "/warehouse/ingest-ops/history",
             "/warehouse/ingest-ops/notifications",
             "/warehouse/ingest-ops/webhook/list",
+            "/warehouse/landscape/summary",
             "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",

@@ -2270,3 +2270,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机闭环**（本机 echo server）：save → test（SENT 200 耗时 9ms——echo 收到完整 JSON 载荷）→ run ONGOING 4 条投递（escalated CRITICAL 同投）→ RECOVERY 1 条投递 + 回写持久化 → 失败路径（Connection refused attempts=2 重试验证）→ remove 清理。
 - **测试**：Wave216WebhookTest 12 例——biz 全量回归 **863 例全绿**（851+12）。
 - 下一步（Wave217）：数仓方向 F——收尾复盘（能力全景 + 巡检段梳理）或通知渠道再扩展（邮件——需 SMTP 凭据）；Wave224 路线图剩余评估。
+
+
+## 198. Wave217 交付（2027-01-02 02:55）：数仓能力全景（方向 F——收尾复盘·六域聚合视图）
+
+- **交付**（数仓方向 F 收尾复盘——把六域交付能力聚合为统一视图）：
+  - **LandscapeRegistry**（纯函数）：六域摘要（modelsDomain 按层计数 / qualityDomain 最近报告结论双键容错 / metricsDomain 最近执行 / scd2Domain 最近执行策略 / ingestDomain 最近巡检 / notifyDomain 类型分布）+ buildLandscape 聚合 + formatLandscapeLine 播报行——sources Map 传入不碰 IO。
+  - **LandscapeService/Controller**：单域读取失败回退空；端点 /warehouse/landscape/summary（只读白名单）。
+  - **前端**：数仓分层页顶部全景卡（六域 chips + 播报行）；**巡检**：0.65 段末尾追加全景播报行。
+- **真机验证**：端点六域真实数据（合计 20 项：建模 2 · 质量 2 PASS · 指标 2 · 拉链 1 · 入仓 4 · 通知 9）。
+- **测试**：Wave217LandscapeTest 10 例——biz 全量回归 **873 例全绿**（863+10）。
+- 下一步（Wave218）：数仓方向 F 收尾（Wave224 路线图对照复盘——PLAN 修订）；或回补对标差距（SSO 已有配置框架 / 数据追踪评估）。

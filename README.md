@@ -2415,3 +2415,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **真实投递**：HttpURLConnection POST JSON + 重试 + 密钥头（无新依赖）；run 通知落盘后投递，结果回写条目并持久化。
 - 真机闭环（echo server）：test SENT 200（载荷完整）→ run 投递 4+1 条 → 失败路径 Connection refused 重试 2 次 → remove。
 - 测试 12 例——biz **863 例**全绿（851+12）。前端 webhook 配置行（保存/连通测试/删除）。
+
+
+## 233. Wave217：数仓能力全景（2027-01-02）
+
+- **LandscapeRegistry 纯函数**：六域聚合（分层建模/质量规则/指标/拉链物化/入仓运维/告警通知）+ 播报行。
+- **/warehouse/landscape/summary**（只读白名单）：单域故障回退空；数仓分层页顶部全景卡 + 巡检 0.65 段播报行。
+- 真机验证：六域真实数据（合计 20 项）。
+- 测试 10 例——biz **873 例**全绿（863+10）。

@@ -140,6 +140,23 @@ else
   echo "  指标执行: 尚无历史"
 fi
 
+# Wave217：数仓能力全景（六域聚合播报——调用 /warehouse/landscape/summary）
+LS_COOKIE=/tmp/.whls.$$
+curl -s -c "$LS_COOKIE" -o /dev/null -d "username=admin&password=admin" http://127.0.0.1:18686/login 2>/dev/null
+LS_RESP=$(curl -s -b "$LS_COOKIE" --max-time 10 -d "" http://127.0.0.1:18686/warehouse/landscape/summary 2>/dev/null)
+rm -f "$LS_COOKIE"
+LS_LINE=$(echo "$LS_RESP" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    if d.get('success'):
+        print((d.get('data') or {}).get('summaryLine') or '数仓全景：暂无数据')
+    else:
+        print('WARN 全景端点返回异常')
+except Exception:
+    print('WARN 全景端点返回异常')" 2>/dev/null)
+echo "  $LS_LINE"
+
 echo ""
 echo "######## 0.6/5 性能基线状态（Wave173——基线摘要 + 新鲜度护栏，不计入失败） ########"
 # perf_baseline.log（Wave168 工具）最后一条：吞吐摘要 + 距今超过 7 天提示重跑（STALE 不计 FAIL——信息护栏）

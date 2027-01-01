@@ -1226,6 +1226,31 @@
         });
     };
 
+    /** Wave217：数仓能力全景（六域 chips + 播报行） */
+    window.whLoadLandscape = function () {
+        doPoster('/warehouse/landscape/summary', {}, function (response) {
+            var chips = document.getElementById('whLandscapeChips');
+            var line = document.getElementById('whLandscapeLine');
+            if (!chips || !line) {
+                return;
+            }
+            if (!response || !response.success) {
+                line.textContent = '数仓全景加载失败：' + ((response && response.message) || '未知错误');
+                return;
+            }
+            var d = response.data || {};
+            var domains = d.domains || [];
+            var html = '';
+            domains.forEach(function (dm) {
+                html += '<span style="display:inline-block; padding:3px 10px; border:1px solid #d0d7de; border-radius:12px; background:#fff; font-size:12px;">'
+                    + esc(dm.name || '—') + ' <b>' + (dm.count || 0) + '</b>'
+                    + ' <span class="text-tertiary">· ' + esc(dm.detail || '—') + '</span></span>';
+            });
+            chips.innerHTML = html || '<span class="text-tertiary">暂无数据</span>';
+            line.textContent = d.summaryLine || '';
+        });
+    };
+
     /** Wave216：输入框取值 */
     function val(id) {
         var el = document.getElementById(id);
@@ -1263,6 +1288,7 @@
 
     // 页面初始化
     document.addEventListener('DOMContentLoaded', function () {
+        window.whLoadLandscape();
         window.whLoadLayers();
         window.whLoadModels();
         window.whLoadQualityTemplates();
