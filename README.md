@@ -2377,3 +2377,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：指标管理区块「目录视图」按钮 + 执行摘要「上游血缘」行。
 - **Oracle 171 真机**（常驻两指标）：catalog → 用户域分组 + 维度索引（日期→[用户数,用户数占比]）；lineage 单指标子图（upstream/depth/边/拓扑序）；execute 派生指标 upstream=[用户数]、原子 upstream=[]；负例（不存在指标）拒绝。
 - **Wave211MetricCatalogTest 11 例**——biz **1013 例**全绿（1002+11）。
+
+## 228. Wave212：SCD2 物化选项整合·计划层（2027-01-02）
+
+- **Scd2MaterializeRegistry**：三步计划（CTAS 中间表 → scd2 build keyColumns 透传 → DROP 清理）+ CTAS 三方言 + 标识符防注入。
+- Wave212Scd2MaterializeTest 7 例——biz **757 例**全绿（750+7）。计划层先行（执行层后续）。

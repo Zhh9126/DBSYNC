@@ -2166,3 +2166,15 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 
 - 下一步（Wave212）：数仓方向 F——SCD2 物化选项整合（DWD 层 SCD2 物化——SQL 建模物化策略与拉链引擎对接）；Wave224 路线图剩余：入仓链路运维对接巡检。
 
+
+
+## 193. Wave212 交付（2027-01-02 00:20）：SCD2 物化选项整合（方向 F——SQL 建模与拉链引擎桥接·计划层）
+
+- **交付**（数仓方向 F 第一步）：
+  - **Scd2MaterializeRegistry**（biz/warehouse 纯函数）：
+    - parseScd2Options——SCD2 物化选项解析（keyColumns 必填 + 标识符合法性校验——防注入）；
+    - buildStagingSql——CTAS 中间表 SQL（三方言：MySQL 反引号 / Oracle 无引号 / 其他双引号）；
+    - **buildScd2MaterializePlan——三步计划**：① CTAS 中间表 → ② scd2 build（keyColumns 透传——分析端 UNIQUE 建模型 / 关系端封开链主键，/scd2/build 端点参数） → ③ DROP 中间表清理。
+  - 计划层先行（执行层后续消费——步骤可审阅）。
+- **测试**：Wave212Scd2MaterializeTest 7 例——biz 全量回归 **757 例全绿**（750+7）。
+- 下一步（Wave213）：SCD2 物化执行层（计划 → 真机执行——Oracle 171 闭环）；入仓链路运维对接巡检。
