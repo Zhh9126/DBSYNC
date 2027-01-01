@@ -2460,9 +2460,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 文档轮——无代码改动；手册基线 Wave221。
 
 
-## 238. Wave222：质量报告趋势告警（2027-01-02）
+## 238. Wave222：质量报告趋势与阈值告警（2027-01-02）
 
-- **QualityTrendRegistry 纯函数**：趋势点序列/窗口统计/方向判定 + 五类告警（通过率低/连续失败/条件失败/恢复）+ 环形 100 + 未读。
-- **五端点**：trend/alerts/alert-config|save/export（三只读白名单）；巡检 0.65 段质量趋势摘要。
-- 真机验证：trend 29 轮窗口 10 点（通过率 100%）/ alerts 五类统计 / config 三参数。
+- **QualityTrendRegistry 纯函数**：通过率阈值（缺省 95%·0~100）/ 连续失败轮数阈值（缺省 3·1~20）/ 趋势窗口（缺省 10·1~100）归一；趋势点序列 + 窗口统计（平均 / 最低 / 最高 / 最近通过率 · 通过轮数 / 失败轮数 / 连续失败）+ 方向判定（IMPROVING 向好 / WORSENING 走弱 / STABLE 稳定 / NONE 样本不足）；四类告警（PASS_RATE_LOW / CONSECUTIVE_FAIL / CONDITION_FAILED / CONDITION_RECOVERED）+ 告警箱环形 100 条 + 未读计数（lastReadAt）。
+- **六端点**：/warehouse/quality/reports/trend|alerts|alert-config|export（只读白名单）+ /reports/alert-save + /reports/alerts/mark-read（写）；runAll 每轮落盘后评估告警并落盘 warehouse-quality-alerts.json；巡检 0.65 段「质量报告告警」摘要行。
+- 真机验证（Oracle 171 ODS_USER 20 行）：注入 3 行 NULL NAME → 第 1 轮 3 告警 CRITICAL（PASS_RATE_LOW · CONSECUTIVE_FAIL · CONDITION_FAILED）→ 第 2 轮 2 告警（CONSECUTIVE_FAIL consec 2）→ 恢复 20 行第 3 轮 1 告警（CONDITION_RECOVERED INFO）；告警箱 6 条 mark-read 未读 6→0；trend window=5 平均 80.0% 最低 50.0% 方向 WORSENING；export limit=5 含 2 行 FAIL；负例 12 项；配置恢复 95/3/10。
 - 测试 20 例——biz **1199 例**全绿（1179+20）。

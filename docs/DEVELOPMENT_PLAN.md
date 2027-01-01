@@ -2384,13 +2384,42 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 下一步（Wave222）：按本轮建议择一执行——优先 SQL 建模调度执行（方向 C 收口·无外部依赖）。
 
 
-## 203. Wave222 交付（2027-01-02 05:35）：质量报告趋势告警（趋势分析 · 阈值告警 · 未读管理 · 导出）
+## 203. Wave222 交付（2027-01-02 05:35）：质量报告趋势与阈值告警（趋势分析 · 阈值告警 · 未读管理 · CSV 导出）
 
-- **交付**（数仓质量运维深化——承接 Wave208 质量报告轮询）：
-  - **QualityTrendRegistry**（纯函数）：通过率阈值（缺省 95%）/连续失败阈值（缺省 3）/趋势窗口（缺省 10）归一；趋势点序列 + 窗口统计（均值/波动）+ 趋势方向（UP/DOWN/FLAT）；五类告警判定（PASS_RATE_LOW/CONSECUTIVE_FAIL/CONDITION_FAILED/CONDITION_RECOVERED）+ 环形 100 条 + 未读计数。
-  - **QualityReportService/Controller**：/warehouse/quality/reports/trend|alerts|alert-config|alert-save|export 五端点（trend/alerts/alert-config 只读白名单）；报告轮询后告警判定。
-  - **前端**：warehouse 页质量区块趋势与告警行；巡检 0.65 段质量趋势摘要。
-- **真机验证**：trend 29 轮报告窗口 10 点（通过率 100%）；alerts 五类统计 + 未读 0；alert-config 三参数。
-- **测试**：Wave222QualityTrendTest 20 例——biz 全量回归 **1199 例全绿**（1179+20·surefire 实跑口径）。
-- **收尾说明**：本轮为并发自动化会话实现的接管收尾（其完成代码与部署后停摆——本会话补齐测试验证/静态资源同步/文档三件套/提交推送）。
+- **交付**（数仓质量运维深化——承接 Wave208 质量报告轮询，补齐趋势分析 / CSV 导出 / 阈值告警）：
+  - **QualityTrendRegistry**（biz/warehouse 纯函数，可单测）：
+    - **配置归一**——normalizePassRateThreshold 通过率阈值（缺省 95.0 · 0~100）/ normalizeConsecutiveFailThreshold 连续失败轮数阈值（缺省 3 · 1~20）/ normalizeTrendWindow 趋势窗口（缺省 10 · 1~100）；
+    - **趋势分析**——passRateOf 通过率（passCount / checkCount × 100 保留 1 位小数）/ buildTrendPoint 趋势点（runAt/modelCount/checkCount/passCount/failCount/passRate/allPass/conclusion）/ buildTrendSeries 窗口序列（最近 N 轮 · 平均/最低/最高/最近通过率 · 通过轮数/失败轮数/连续失败 · 方向 **IMPROVING 向好 / WORSENING 走弱 / STABLE 稳定（前后半窗均值差 < 1 个百分点）/ NONE 样本不足**）+ formatTrendLine 播报行；
+    - **阈值告警**——evaluateAlerts **四类告警**（PASS_RATE_LOW 通过率低于阈值——低于阈值 10 个百分点以上 CRITICAL 否则 WARN · CONSECUTIVE_FAIL 连续失败轮数达阈值 CRITICAL · CONDITION_FAILED 上轮 PASS 本轮 FAIL CRITICAL · CONDITION_RECOVERED 上轮 FAIL 本轮 PASS INFO）/ buildAlert 告警条目（id=qa-{runAt}-{type} · notifyAt 评估时间）/ mergeAlerts 告警箱环形 100 条（旧 → 新）/ filterAlerts 类型过滤（ALL 或四类，忽略大小写）+ limit（缺省 20 · 上限 100，新 → 旧）/ countAlertTypes 类型计数；
+    - **导出与播报**——buildExport CSV（runAt,time,modelCount,checkCount,passCount,failCount,passRate,allPass · 最近 limit 轮缺省 100 · 旧 → 新）/ csvField 转义 / classifyPassRate 通过率分级 / consecutiveFailRounds 连续失败轮数 / formatAlertLine·formatAlertSummary 播报行（复用 IngestAlertRegistry.unreadCount 未读计数）；
+  - **QualityReportService**：runAll 每轮落盘后 **evaluateAndPersistAlerts**（按落盘阈值评估 → 新告警合并告警箱环形 100 → lastEvalAt 落盘），轮次附加 alertCount/alertLine；**trend**（只读——window 空取落盘配置窗口）/ **alerts**（只读——type + limit + 类型计数 + 未读 + 播报行）/ **alertConfig**（只读）/ **alertConfigSave**（写——三参数校验归一，非法拒绝不落盘）/ **alertsMarkRead**（写——lastReadAt）/ **export**（只读 CSV）；落盘 `/datasync/run-wave32/data/warehouse-quality-alerts.json`（config / alerts / lastReadAt / lastEvalAt——原子写：先删目标再 move）；
+  - **QualityReportController**：POST /warehouse/quality/reports/trend|alerts|alert-config|export（只读白名单 4 端点）+ /reports/alert-save|/reports/alerts/mark-read（写 2 端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 4 端点；
+  - **前端**：warehouse 页质量区块阈值配置行（通过率阈值 / 连续失败轮数阈值 / 趋势窗口 + 保存阈值）+ 四按钮（趋势分析 / 告警列表 / 标记已读 / 导出 CSV）+ 趋势播报行 + 告警播报行 + 告警列表（告警时间/类型/级别/通过率/连续失败/说明）+ 导出结果区；warehouse.js 新增 6 函数（whQualityTrendLoad / whQualityAlertConfigLoad / whQualityAlertLoad / whQualityAlertSave / whQualityAlertRead / whQualityExport）+ DOMContentLoaded 加载；
+  - **巡检对接**：tools/all_check.sh 0.65 段追加「质量报告告警」摘要行（读 warehouse-quality-alerts.json 输出 alerts/unread/threshold/consecutiveFail/window/last 类型 级别——仅记录不计失败）；
+  - **手册**：新增 26.10 质量报告趋势与阈值告警小节 + 变更记录 Wave222 行 + 文档基线 Wave222。
+
+- **Oracle 171 真机闭环一（基线 · 连接器 1570390719229726720 · SYSTEM.ODS_USER 常驻 20 行 · 绑定 NULL_RATE(NAME, 阈值 12) + UNIQUE_PK(ID)）**：
+  - **初始 alert-config**：config=95.0/3/10 · total=0 · unread=0 · summaryLine=`尚无质量告警`；
+  - **trend**：window=10 · totalRounds=29 · pointCount=10 · 平均/最近/最低/最高通过率 100.0% · 方向 STABLE · 失败 0 轮；window=5 参数生效（pointCount=5）；
+  - **alert-save**：passRateThreshold=97 · consecutiveFailThreshold=1 · window=5 → saved=true（配置落盘 updateTime）；
+  - **负例 12 项**：passRateThreshold=abc → 「通过率阈值必须为数值（%）: abc」；=101 → 「通过率阈值须在 0~100 之间: 101」；consecutiveFailThreshold=0 → 「连续失败轮数阈值必须为正整数: 0」；=25 → 「连续失败轮数阈值须在 1~20 之间: 25」；window=0 → 「趋势窗口必须为正整数: 0」；window=101 → 「趋势窗口须在 1~100 之间: 101」；trend window=abc → 「趋势窗口必须为正整数: abc」；alerts type=NEW → 「不支持的质量告警类型: NEW（可选 [PASS_RATE_LOW, CONSECUTIVE_FAIL, CONDITION_FAILED, CONDITION_RECOVERED]）」；alerts limit=abc / limit=-1 → 「limit 必须为正整数: ...」；export limit=0 → 「limit 必须为正整数: 0」；
+  - **export**：fileName=warehouse-quality-trend-20270102-053508.csv · rowCount=29 · total=29（表头 runAt,time,modelCount,checkCount,passCount,failCount,passRate,allPass · 旧 → 新）。
+
+- **Oracle 171 真机闭环二（阈值告警全链路——脏数据注入 → 触发 → 持续 → 恢复）**：
+  - **第 1 轮**（INSERT 3 行 NULL NAME：ID 1002/1003/1004 → 23 行 · NULL_RATE 3/23=13.0% > 12 → FAIL）→ reports/run：allPass=false · check=2 · pass=1 · fail=1 · passRate=50.0% · **alertCount=3**（PASS_RATE_LOW CRITICAL · CONSECUTIVE_FAIL CRITICAL consecutiveFail=1 · CONDITION_FAILED CRITICAL）；
+  - **第 2 轮**（FAIL 持续）→ **alertCount=2**（PASS_RATE_LOW CRITICAL · CONSECUTIVE_FAIL CRITICAL consecutiveFail=2 · 无 CONDITION_FAILED）；
+  - 恢复数据（DELETE ID 1002/1003/1004 → 20 行）→ **第 3 轮**（PASS · check=2 · pass=2）→ **alertCount=1**（CONDITION_RECOVERED INFO · 通过率 100.0%）；
+  - **alerts 查询**：total=6 · returned=6 · 未读 6 · types（passRateLow=2 · consecutiveFail=2 · conditionFailed=1 · conditionRecovered=1）· 新 → 旧：CONDITION_RECOVERED INFO / CONSECUTIVE_FAIL CRITICAL consec 2 / PASS_RATE_LOW CRITICAL consec 2 / CONDITION_FAILED CRITICAL consec 1 / CONSECUTIVE_FAIL CRITICAL consec 1 / PASS_RATE_LOW CRITICAL consec 1；type=CONSECUTIVE_FAIL&limit=2 → returned=2（consec 2 / consec 1）；
+  - **trend window=5**（含 2 轮 FAIL）：平均通过率 80.0% · 最近 100.0% · 最低 50.0% · 方向 **WORSENING 走弱** · 通过 3 轮 / 失败 2 轮 · 连续失败 0；点位序列 PASS/PASS/FAIL(50.0)/FAIL(50.0)/PASS；
+  - **export limit=5**：rowCount=5 · total=32（含 2 行 FAIL：2027-01-02 05:35:30 / 05:35:38 · 50.0 · FAIL）；
+  - **alerts/mark-read** → unread 6→0（lastReadAt 落盘）；alert-config 复查 unread=0 · summaryLine=`告警 6 条 · 未读 0 · 最近 [INFO] CONDITION_RECOVERED`；
+  - **收尾恢复**：alert-save passRateThreshold=95 · consecutiveFailThreshold=3 · window=10 → 配置恢复缺省；ODS_USER 20 行（未改动）；落盘 warehouse-quality-alerts.json（config / alerts 6 条 / lastReadAt / lastEvalAt）；
+  - 页面锚点 7 新增全命中（whQPassRateThreshold / whQConsecutiveFail / whQTrendWindow / whQualityTrendLine / whQualityAlertLine / whQualityAlertBody / whQualityExportResult）+ JS 6 函数全命中（/js/warehouse/warehouse.js）。
+
+- **测试**：**Wave222QualityTrendTest 20 例**（配置归一 3 例 / 通过率 2 例 / 趋势点与序列 2 例 / 方向 1 例 / 连续失败 1 例 / 告警评估 5 例 / 环形合并 1 例 / 筛选 1 例 / 类型计数 1 例 / CSV 导出 1 例 / 播报行 1 例 / 端到端链路 1 例）——biz 全量回归 **1199 例全绿**（1179 + 本轮 20 · surefire 实跑口径；删 test-classes 强制重编后实跑）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 95% 稳态；0.65 段 质量报告 rounds=33 last=01-02 05:36 models=1 fail=0 / **质量报告告警 alerts=6 unread=0 threshold=95.0 consecutiveFail=3 window=10 last=01-02 05:35 CONDITION_RECOVERED [INFO]**；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS；0.85 段 入仓链路 监控 4 项；站点巡检 67/0 含「手册基线：文档基线：Wave222」；五环 7/0（环 6 Kingbase SKIP）；文档门禁 PASS；双索引 7/0（Wave 覆盖差 0 · PLAN 单调性到 Wave222）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave222）。
+
+- **交付说明**：本轮实现由并发自动化会话于 05:35:58 提交推送（7481f31）；本会话完成接管收尾与深度验证——biz 全量回归 1199 例全绿 → biz install → 服务重启 → 真机全链路闭环（注入脏数据触发 6 条告警 · 恢复 · 已读 · 趋势/导出/负例 12 项）→ 文档描述更正（四类告警 · 方向枚举 IMPROVING/WORSENING/STABLE/NONE · 26.10 小节）。
+
 - 下一步（Wave223）：SQL 建模调度执行（方向 C 收口——无外部依赖）；或按真机窗口补齐。
