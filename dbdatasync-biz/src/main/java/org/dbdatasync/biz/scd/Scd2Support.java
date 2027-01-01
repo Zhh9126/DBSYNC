@@ -70,7 +70,7 @@ public final class Scd2Support {
      *
      * @param keyColumns 业务主键列名（Doris/StarRocks Unique Key 用——可空）
      */
-    static String buildScd2Ddl(String connectorType, String targetTable, List<String> columnDefs, List<String> keyColumns) {
+    public static String buildScd2Ddl(String connectorType, String targetTable, List<String> columnDefs, List<String> keyColumns) {
         List<String> defs = new ArrayList<>();
         if (columnDefs != null) {
             for (String def : columnDefs) {

@@ -6,6 +6,7 @@
 /* Wave209：指标管理区块——指标定义（口径 SQL/维度/派生）+ 编译预览 + 血缘视图 */
 /* Wave210：指标查询执行——口径编译取数（连接器/行数限制）+ 结果表 + 查询历史 */
 /* Wave211：指标目录与血缘收尾——目录视图（主题域分组/维度索引）+ 执行结果上游血缘标注 */
+/* Wave213：SCD2 物化选项——DWD 层拉链物化（SQL 模型 config → 拉链引擎计划/执行 + 执行历史） */
 (function () {
     'use strict';
 
@@ -709,6 +710,201 @@
             pre.textContent = text;
         }
     }
+    /* ===== Wave213：SCD2 物化选项（DWD 层拉链物化——SQL 建模 ↔ 拉链引擎） ===== */
+
+    function scd2FormParams() {
+        return {
+            modelName: val('whScd2ModelName'),
+            targetTable: val('whScd2TargetTable'),
+            sourceTable: val('whScd2SourceTable'),
+            strategy: val('whScd2Strategy') || 'fresh',
+            sourceConnectorId: val('whScd2SourceConnector'),
+            targetConnectorId: val('whScd2TargetConnector'),
+            keyColumns: val('whScd2KeyColumns'),
+            sourceSchema: val('whScd2Schema'),
+            targetSchema: val('whScd2Schema'),
+            modelSql: val('whScd2ModelSql')
+        };
+    }
+
+    function setScd2Result(text) {
+        var pre = document.getElementById('whScd2Result');
+        if (pre) {
+            pre.textContent = text;
+        }
+    }
+
+    /** Wave213：SCD2 物化选项目录 */
+    window.whLoadScd2Materials = function () {
+        doPoster('/warehouse/scd2-material/list', {}, function (response) {
+            var body = document.getElementById('whScd2Body');
+            var sum = document.getElementById('whScd2Summary');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="6" class="text-tertiary">物化选项加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var list = d.materials || [];
+            var html = '';
+            list.forEach(function (m) {
+                html += '<tr>'
+                    + '<td><b>' + esc(m.modelName) + '</b></td>'
+                    + '<td><code>' + esc(m.targetTable) + '</code></td>'
+                    + '<td>' + esc(m.sourceTable) + '</td>'
+                    + '<td><span class="badge badge-outline">' + esc(m.strategy) + '</span></td>'
+                    + '<td>' + esc((m.keyColumns || []).join(', ')) + '</td>'
+                    + '<td><button type="button" class="btn btn-sm btn-default" title="删除物化选项" onclick="window.whRemoveScd2Material(\'' + esc(m.id) + '\', \'' + esc(m.modelName) + '\')"><i class="fa fa-trash"></i></button></td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="6" class="text-tertiary">暂无 SCD2 物化选项（上方填写并保存）</td></tr>';
+            }
+            body.innerHTML = html;
+            if (sum) {
+                var by = d.byStrategy || {};
+                sum.textContent = '共 ' + (d.total || 0) + ' 个选项（fresh ' + (by.fresh || 0)
+                    + ' · rebuild ' + (by.rebuild || 0) + ' · sync ' + (by.sync || 0) + '）';
+            }
+        });
+    };
+
+    /** Wave213：SCD2 物化选项保存（upsert by 模型名） */
+    window.whSaveScd2Material = function () {
+        var p = scd2FormParams();
+        if (!p.modelName) {
+            growl('请填写模型名', 'warning');
+            return;
+        }
+        doPoster('/warehouse/scd2-material/save', p, function (response) {
+            if (response && response.success) {
+                growl('SCD2 物化选项已保存：' + p.modelName, 'success');
+                window.whLoadScd2Materials();
+            } else {
+                growl('保存失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave213：SCD2 物化选项删除 */
+    window.whRemoveScd2Material = function (id, name) {
+        if (!id) {
+            return;
+        }
+        doPoster('/warehouse/scd2-material/remove', { id: id }, function (response) {
+            if (response && response.success) {
+                growl('已删除物化选项：' + name, 'success');
+                window.whLoadScd2Materials();
+            } else {
+                growl('删除失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave213：SCD2 物化计划（只读——拉链引擎入参 + DDL 骨架 + SQL 模型编译预览） */
+    window.whPlanScd2Material = function () {
+        setScd2Result('物化计划计算中…');
+        doPoster('/warehouse/scd2-material/plan', scd2FormParams(), function (response) {
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = [];
+                lines.push('物化计划：模型 ' + (d.modelName || '—') + ' · 层 ' + (d.layerCode || '')
+                    + ' · 物化 ' + (d.materialization || '') + ' · 策略 ' + (d.strategy || '')
+                    + ' · 引擎 ' + (d.engine || ''));
+                lines.push('业务主键：' + ((d.keyColumns && d.keyColumns.length) ? d.keyColumns.join(' / ') : '无')
+                    + ' · rebuild=' + (d.rebuild ? 'true' : 'false'));
+                (d.notes || []).forEach(function (n) {
+                    lines.push('  · ' + n);
+                });
+                lines.push('拉链引擎参数：' + JSON.stringify(d.scd2Params || {}));
+                lines.push('DDL 骨架（主键列示意——实际列来自源表元数据）：');
+                lines.push(d.ddl || '');
+                if (d.compiledSql) {
+                    lines.push('SQL 模型编译：refs=' + ((d.refs && d.refs.length) ? d.refs.join(' / ') : '无')
+                        + ' · 环校验 ' + (d.cycleFree ? '通过' : '存在环'));
+                    lines.push(d.compiledSql);
+                }
+                setScd2Result(lines.join('\n'));
+                growl('物化计划生成成功', 'success');
+            } else {
+                var msg = '物化计划失败：' + ((response && response.message) || '未知错误');
+                setScd2Result(msg);
+                growl(msg, 'danger');
+            }
+        });
+    };
+
+    /** Wave213：SCD2 物化执行（写——调用既有拉链引擎 + 执行历史落盘） */
+    window.whExecuteScd2Material = function () {
+        var p = scd2FormParams();
+        if (!p.modelName) {
+            growl('请填写模型名', 'warning');
+            return;
+        }
+        setScd2Result('物化执行中…');
+        doPoster('/warehouse/scd2-material/execute', p, function (response) {
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = [];
+                lines.push('物化执行成功：模型 ' + (d.modelName || '') + ' · 策略 ' + (d.strategy || '')
+                    + ' · 引擎 ' + (d.engine || '') + ' · 耗时 ' + (d.durationMs == null ? 0 : d.durationMs) + 'ms');
+                if (d.strategy === 'sync') {
+                    lines.push('增量封开链：新增 ' + (d.newCount || 0) + ' · 变更 ' + (d.changedCount || 0)
+                        + ' · 封链 ' + (d.closedCount || 0) + ' · 开链 ' + (d.openedCount || 0)
+                        + ' · 源删除 ' + (d.removedCount || 0));
+                } else {
+                    lines.push('全量构建：开链 ' + (d.insertRows || 0) + ' 行 · 目标表 '
+                        + ((d.result && d.result.targetTable) || d.targetTable || ''));
+                }
+                lines.push('结果：' + JSON.stringify(d.result || {}));
+                setScd2Result(lines.join('\n'));
+                growl('SCD2 物化执行成功', 'success');
+                window.whLoadScd2History();
+            } else {
+                var msg = '物化执行失败：' + ((response && response.message) || '未知错误');
+                setScd2Result(msg);
+                growl(msg, 'danger');
+            }
+        });
+    };
+
+    /** Wave213：SCD2 物化执行历史（新 → 旧） */
+    window.whLoadScd2History = function () {
+        doPoster('/warehouse/scd2-material/history', {}, function (response) {
+            var body = document.getElementById('whScd2HistoryBody');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="7" class="text-tertiary">执行历史加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var runs = d.runs || [];
+            var html = '';
+            runs.forEach(function (r) {
+                var summary = r.strategy === 'sync'
+                    ? ('新增 ' + (r.newCount || 0) + ' / 变更 ' + (r.changedCount || 0) + ' / 开链 ' + (r.openedCount || 0))
+                    : ('开链 ' + (r.insertRows || 0) + ' 行');
+                html += '<tr>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(fmtTime(r.executedAt)) + '</td>'
+                    + '<td><b>' + esc(r.modelName) + '</b></td>'
+                    + '<td><code>' + esc(r.targetTable) + '</code></td>'
+                    + '<td><span class="badge badge-outline">' + esc(r.strategy) + '</span></td>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(r.engine) + '</td>'
+                    + '<td class="text-tertiary">' + esc(r.durationMs == null ? 0 : r.durationMs) + 'ms</td>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(summary) + '</td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="7" class="text-tertiary">暂无物化执行历史（上方填写并执行物化）</td></tr>';
+            }
+            body.innerHTML = html;
+        });
+    };
+
     function fmtTime(ms) {
         if (!ms) {
             return '—';
@@ -730,6 +926,8 @@
         window.whLoadQualityReports();
         window.whLoadMetrics();
         window.whLoadMetricHistory();
+        window.whLoadScd2Materials();
+        window.whLoadScd2History();
         var searchInput = document.getElementById('whSearchKey');
         if (searchInput) {
             searchInput.addEventListener('keydown', function (e) {

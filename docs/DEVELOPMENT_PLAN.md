@@ -2178,3 +2178,39 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
   - 计划层先行（执行层后续消费——步骤可审阅）。
 - **测试**：Wave212Scd2MaterializeTest 7 例——biz 全量回归 **757 例全绿**（750+7）。
 - 下一步（Wave213）：SCD2 物化执行层（计划 → 真机执行——Oracle 171 闭环）；入仓链路运维对接巡检。
+
+
+## 194. Wave213 交付（2027-01-02 00:40）：SCD2 物化选项与 DWD 层拉链物化闭环（方向 F 第二步——物化选项 · 物化计划 · 拉链引擎执行 · 执行历史 · SQL 建模 config 整合 · Oracle 171 真机闭环）
+
+- **交付**（数仓方向 F 第二步，承接 Wave212 Scd2MaterializeRegistry 计划层——把「SCD2 物化选项」做成可保存 / 可计划 / 可执行 / 可追溯的完整链路；SQL 建模物化策略与既有拉链引擎 Scd2BuildService / Scd2SyncService 直接对接）：
+  - **Scd2MaterialRegistry**（biz/warehouse 纯函数，可单测）：
+    - **parseConfig / stripConfig**——dbt 风格配置块 `{{ config(materialized='scd2', unique_key='ID', target_table='dwd_...', scd2_strategy='sync') }}` 解析（键小写、单/双引号容错、引号内逗号不拆、多块后者覆盖）与剥离（编译前清理——得到纯 SQL）；
+    - **resolveMaterialization**——物化策略三选一判定（显式选项 → config materialized → incremental_where 占位 → FULL；非法策略拒绝）；**normalizeMaterialization**——大小写归一；
+    - **parseKeyColumns**——业务主键列解析（逗号/顿号/分号分隔、忽略大小写去重保序）；**normalizeStrategy**——SCD2 策略归一（fresh / rebuild / sync；空 → fresh；非法拒绝）；
+    - **validateOption**——DWD 层约束（层必须 DWD + 目标表 dwd_ 前缀 + 源表必填 + 源/目标连接器必填 + 策略合法 + sync 必须有主键列）；
+    - **buildPlan**——拉链引擎调用计划（**Scd2BuildService.build / Scd2SyncService.sync 入参翻译 scd2Params** + engine + rebuild + keyColumns + DDL 骨架 + 策略提示 notes）；
+    - **previewDdl**——DDL 骨架预览（复用 Scd2Support 蜈蚣 DDL：Oracle VARCHAR2(64) / 其他 VARCHAR(64) + 拉链三列 + 分析端 Unique/Duplicate 模型适配）；
+    - **summarize**——选项汇总（total + byStrategy）；**mergeRuns / filterRuns / countRuns**——执行历史环形保留 50 条 + 新 → 旧筛选（modelName 忽略大小写 + limit 缺省 20 / 上限 50）；
+  - **Scd2MaterialService**（@Service）：
+    - **save**（upsert by 模型名忽略大小写；SQL 模型 config 块提供缺省 target_table / source_table / scd2_strategy / unique_key；config 声明非 SCD2 物化拒绝）→ 落盘 `/datasync/run-wave32/data/warehouse-scd2-materials.json`（原子写——先删目标再 move）；**list**（strategy / keyword 过滤 + 汇总）；**remove**（by id）；
+    - **plan**（只读）：已落盘条目按 modelName 回退 + 显式参数覆盖 → 拉链引擎计划；带 modelSql 时追加 SQL 模型编译预览（config 剥离 → 既有 SqlModelService.compilePreview：ref 展开 → 依赖/环校验 → compiledSql / refs / cycleFree）；
+    - **execute**（写——调用既有拉链引擎）：fresh / rebuild → **Scd2BuildService.build**（rebuild=1 封全重开）；sync → **Scd2SyncService.sync**（rowHash 三分类封开链）；执行摘要落盘 `/datasync/run-wave32/data/warehouse-scd2-material-runs.json`（环形保留 50 条）；**history**（新 → 旧 + modelName 过滤 + limit + latest）；
+  - **Scd2MaterialController**：POST /warehouse/scd2-material/list|plan|history（只读白名单 3 端点）+ /save|remove|execute（写端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 3 端点；Scd2Support.buildScd2Ddl 四参签名 public 化（复用蜈蚣 DDL 生成）；
+  - **前端 SCD2 物化选项区块**：`public/warehouse/index.html` 新增「SCD2 物化选项（DWD 层拉链物化——SQL 建模 ↔ 拉链引擎）」——表单（模型名 / 目标拉链表 dwd_ 前缀 / 源表 / 策略 fresh·rebuild·sync / 源连接器 / 目标连接器 / 业务主键列 / Schema / SQL 模型 config）+ 保存物化选项 / 物化计划 / 执行物化 / 执行历史 四按钮 + 结果区（计划 / DDL 骨架 / 编译预览 / 执行摘要）+ 选项表 + 执行历史表；`warehouse.js` 新增 8 函数（scd2FormParams / whLoadScd2Materials / whSaveScd2Material / whRemoveScd2Material / whPlanScd2Material / whExecuteScd2Material / whLoadScd2History / setScd2Result）+ 初始化加载；
+  - **手册新增第 25 章「SCD2 物化选项与 SQL 建模整合（数仓方向 F——DWD 层拉链物化）」**（25.1 入口与操作 / 25.2 物化选项与 config 配置块 / 25.3 API 一览）+ 变更记录 Wave213 行 + 文档基线 Wave213（README 第 229 章同步）。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 常驻 ODS_USER 20 行）：
+  - **保存物化选项** 用户拉链物化（层 DWD · 目标表 dwd_ods_user_scd · 源表 ODS_USER · keyColumns=ID · SQL 模型 `{{ config(materialized='scd2', unique_key='ID', target_table='dwd_ods_user_scd', scd2_strategy='fresh', source_table='ODS_USER') }} SELECT * FROM {{ ref('质量轮询用户表') }}`）→ 保存成功（同 id upsert）；
+  - **物化计划**（只传 modelName——落盘条目回退）：materialization=SCD2 · strategy=fresh · **engine=Scd2BuildService.build** · scd2Params{sourceConnectorId=1570390719229726720, sourceTable=ODS_USER, targetTable=dwd_ods_user_scd, keyColumns=ID, rebuild=0} · **compiledSql=`SELECT * FROM ODS_USER`**（ref('质量轮询用户表') 经既有模型目录展开成功）· refs=[质量轮询用户表] · cycleFree=true · DDL 骨架（connectorType=Oracle）`CREATE TABLE "dwd_ods_user_scd" (ID VARCHAR2(64), "valid_from" VARCHAR2(32), "valid_to" VARCHAR2(32), "is_current" INT)`；
+  - **执行物化 fresh** → Scd2BuildService.build → **insertRows=20 · columns=[ID, NAME, BAL] · validFrom=2027-01-02**（623ms）→ Oracle 171 目标表 `"dwd_ods_user_scd"` 实测 **total=20 · is_current=1 ×20 · valid_to=9999-12-31 ×20** · 列 ID NUMBER / NAME VARCHAR2 / BAL NUMBER / valid_from VARCHAR2 / valid_to VARCHAR2 / is_current NUMBER；源 **ODS_USER 仍 20 行未改动**；
+  - **更新为 sync 策略**（upsert 同 id）→ 计划 **engine=Scd2SyncService.sync**（scd2Params 无 rebuild）→ **执行 sync**：**newCount=0 · changedCount=0 · removedCount=0 · closedCount=0 · openedCount=0**（528ms——无差异增量对比正常）；
+  - **执行历史**：**total=2**（新 → 旧：sync 在前 / fresh 在后）；modelName+limit=1 过滤 → runs=1；
+  - 负例：ODS 层 → 「SCD2 物化选项限 DWD 层模型（当前层: ODS）」；目标表非 dwd_ 前缀 → 「目标表名「ods_bad」须以 dwd_ 前缀开头（DWD 层命名规范）」；sync 无主键列 → 「增量封开链策略（sync）必须指定业务主键列 keyColumns」；非法策略 append → 「不支持的 SCD2 物化策略: append（合法值 fresh / rebuild / sync）」；config 物化 FULL → 「SQL 模型 config 物化策略为 full，非 SCD2……」；plan 不存在模型 → 「目标表名不能为空」；
+  - 页面锚点 **11 处全命中**（whScd2ModelName / whScd2TargetTable / whScd2SourceTable / whScd2Strategy / whScd2SourceConnector / whSaveScd2Material / whPlanScd2Material / whExecuteScd2Material / whLoadScd2History / whScd2Body / whScd2HistoryBody）+ JS 含 whExecuteScd2Material / whLoadScd2Materials；
+  - **常驻保留**：物化选项「用户拉链物化」（strategy=sync · connectorType=Oracle）+ 目标拉链表 `"dwd_ods_user_scd"`（20 行全开链）+ 执行历史 2 条；**SYSTEM.ODS_USER 未改动**（质量轮询常驻场景不受影响）。
+
+- **测试**：**Wave213Scd2MaterialTest 24 例**（物化归一 / config 解析 3 例 / 剥离 / 策略判定 5 例 / 主键列 / 策略归一 2 例 / 选项校验合法与 7 项拒绝 / 计划 fresh·rebuild·sync / 非 DWD 拒绝 / DDL 三方言 / 汇总 / 历史环形与筛选 / config→计划组合链路）——biz 全量回归 **1044 例全绿**（surefire 实跑口径；1013 + Wave212 计划层 7 + 本轮 24）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 95% 稳态；0.8 段数仓质量播报：模型 1 个 · 检查 2 条 · 通过 2 · 失败 0 · 结论 PASS（runAt 2027-01-02 00:18，历史 12 轮）；站点巡检 67/0 含「文档基线：Wave213」渲染通过 + 内容断言 11/0（GC 4 次 / 累计 0.222s 平均 56ms 最大 139ms）；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0（Wave35-213 单调 + README 落后 PLAN 差 0）；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK）。
+
+- 下一步（Wave214）：数仓方向 F——入仓链路运维对接巡检（入仓任务延迟/异常恢复对接巡检 0.9/1.8 段）；Wave224 路线图剩余：入仓链路运维对接巡检。

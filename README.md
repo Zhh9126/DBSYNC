@@ -2382,3 +2382,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - **Scd2MaterializeRegistry**：三步计划（CTAS 中间表 → scd2 build keyColumns 透传 → DROP 清理）+ CTAS 三方言 + 标识符防注入。
 - Wave212Scd2MaterializeTest 7 例——biz **757 例**全绿（750+7）。计划层先行（执行层后续）。
+
+## 229. Wave213：SCD2 物化选项与 DWD 层拉链物化闭环（物化选项 · 物化计划 · 拉链引擎执行 · 执行历史 · SQL 建模 config 整合 · Oracle 171 真机闭环）（2027-01-02）
+
+- **Scd2MaterialRegistry 纯函数**：config 配置块解析/剥离（`{{ config(materialized='scd2', unique_key='ID', target_table='dwd_...', scd2_strategy='sync') }}`）/ 物化策略三选一判定（显式 > config > incremental_where → FULL·INCREMENTAL·SCD2）/ 主键列解析 / 策略归一（fresh·rebuild·sync）/ DWD 层选项校验（层 DWD + dwd_ 前缀 + 连接器必填 + sync 必填主键列）/ 拉链引擎调用计划（Scd2BuildService.build / Scd2SyncService.sync 入参翻译 + DDL 骨架 + 策略提示）/ DDL 方言（Oracle VARCHAR2 / MySQL 反引号 / Doris UNIQUE KEY）/ 选项汇总与执行历史环形筛选。
+- **Scd2MaterialService + Scd2MaterialController**：物化选项落盘 `warehouse-scd2-materials.json`（原子写、模型名唯一忽略大小写 upsert）；POST /warehouse/scd2-material/list|plan|history（只读白名单 3 端点）+ /save|remove|execute（写）；execute 直接调用既有 `Scd2BuildService.build`（fresh/rebuild）与 `Scd2SyncService.sync`（sync）；执行历史落盘 `warehouse-scd2-material-runs.json`（环形 50 条）；plan 联动 SQL 模型编译预览（config 剥离 → ref 展开 → 环校验 → compiledSql / refs / cycleFree）。
+- **前端**：warehouse 页新增「SCD2 物化选项（DWD 层拉链物化——SQL 建模 ↔ 拉链引擎）」区块（表单 + 保存物化选项/物化计划/执行物化/执行历史 四按钮 + 结果区 + 选项表 + 执行历史表）；warehouse.js 新增 8 函数 + 初始化加载。
+- **Oracle 171 真机**（连接器 1570390719229726720 · 常驻 ODS_USER 20 行）：保存选项「用户拉链物化」（dwd_ods_user_scd · keyColumns=ID · config scd2）→ 计划 compiledSql `SELECT * FROM ODS_USER`（ref 展开）→ fresh 执行 build **20 行全开链**（目标表 `"dwd_ods_user_scd"` total=20 · is_current=1 ×20 · valid_to=9999-12-31 ×20）→ 更新 sync → 执行 new=0 changed=0（无差异）；执行历史 2 条；负例 6 项拒绝；页面锚点 11 处全命中；常驻选项与目标表保留（ODS_USER 未改动）。
+- **Wave213Scd2MaterialTest 24 例**——biz **1044 例**全绿。

@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave212（2027-01-02）。
+    文档基线：Wave213（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -807,8 +807,8 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave212</b>（2027-01-02）</td></tr>
-                    <tr><td>手册更新日期</td><td>2027-01-01</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave213</b>（2027-01-02）</td></tr>
+                    <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
                 </table>
@@ -1014,6 +1014,7 @@
                 <tr><td>Wave211</td><td>2027-01-01</td><td><b>指标目录与血缘收尾</b>（方向 E 第三步——按主题域/维度的目录浏览 + 查询结果血缘标注）: ① <b>MetricCatalogRegistry</b>（纯函数）: 按主题域分组（domain → 指标清单加原子/派生计数）; 按维度分组（dimension → 指标清单）; 汇总（total 加 atomicCount 加 derivedCount）; ② <b>MetricController 加 POST /warehouse/metrics/catalog</b>（只读白名单——目录浏览一次返回 domains 加 dimensions 加 summary）; ③ MetricQueryService 加 MetricService 查询结果血缘标注（依赖指标列表入执行记录）; 前端 warehouse 页目录区块渲染; ④ 验证: catalog 返回 domains 加 dimensions 加 summary（用户域 2 指标加三维度）; biz 全量回归 <b>750 例全绿</b>（739 加 11）; 手册基线 Wave211</td></tr>
                 <tr><td>Wave212</td><td>2027-01-02</td><td><b>SCD2 物化选项整合</b>（方向 F——SQL 建模与拉链引擎桥接·计划层）: ① <b>Scd2MaterializeRegistry</b>（biz/warehouse 纯函数）: parseScd2Options——SCD2 物化选项解析（keyColumns 必填加标识符合法性校验——防注入）; buildStagingSql——CTAS 中间表 SQL（三方言: MySQL 反引号加 Oracle 无引号加其他双引号）; <b>buildScd2MaterializePlan——三步计划</b>: CTAS 中间表 → scd2 build（keyColumns 透传分析端 UNIQUE 建模型加关系端封开链主键）加 /scd2/build 端点参数 → DROP 中间表清理; ② 计划层先行（执行层后续消费——步骤可审阅）; ③ 测试 Wave212Scd2MaterializeTest 7 例——biz 全量回归 <b>757 例全绿</b>（750 加 7）; 手册基线 Wave212</td></tr>
                 <tr><td>Wave211</td><td>2027-01-01</td><td><b>数仓指标目录与血缘收尾（方向 E 第三步——主题域/维度目录浏览 + 查询结果血缘标注 + Oracle 171 真机闭环）</b>: ① <b>MetricCatalogRegistry</b>（biz/warehouse 纯函数）: <b>groupByDomain 主题域分组</b>（空域归「未分组」; 每域 total/atomic/derived + 指标名清单保序）; <b>dimensionIndex 维度索引</b>（维度 → 指标清单去重保序）; <b>upstreamChain 传递上游链</b>（直接上游优先发现序去重; 环输入不死循环）; <b>depthOf 血缘深度</b>（原子 0 / 派生 1+最深上游; 环安全）; <b>lineageOfMetric 单指标血缘子图</b>（目标节点 + 全部上游 + 相关边 + 子图拓扑序; 大小写不敏感; 目标不存在返回 null）; ② <b>MetricService 加 MetricController</b>: catalog 目录浏览端点（主题域分组 + 维度索引 + 汇总）; lineage 重载支持 metricName（空 → 全量兼容 Wave209, 非空 → 单指标子图）; MetricQueryService execute 响应与历史摘要新增 upstream/upstreamCount 血缘标注; POST /warehouse/metrics/catalog 只读白名单; ③ <b>前端</b>: 指标管理区块新增「目录视图」按钮（whLoadMetricCatalog——主题域分组/维度索引/汇总预览）; 执行摘要新增「上游血缘」行（派生链 / 原子指标无上游）; ④ <b>Oracle 171 真机闭环</b>: catalog → 用户域分组（total=2 原子 1 派生 1）+ 维度索引（日期→[用户数,用户数占比] 省份/渠道→[用户数]）+ 汇总; lineage metricName=用户数占比 → upstream=[用户数] depth=1 nodeCount=2 edgeCount=1 order=[用户数,用户数占比]; lineage metricName=用户数 → 原子 nodeCount=1; execute 用户数占比 → rows=[{ratio:"1"}] + upstream=[用户数]; execute 用户数 → upstream=[]; 查询历史摘要含 upstream; 负例: 不存在指标拒绝; ⑤ 测试: <b>Wave211MetricCatalogTest 11 例</b>——biz 全量回归 <b>1013 例全绿</b>（1002+11）; 手册基线 Wave211 加 24.6 节</td></tr>
+                <tr><td>Wave213</td><td>2027-01-02</td><td><b>SCD2 物化选项与 DWD 层拉链物化闭环（方向 F 第二步——物化选项 + 计划 + 执行 + 历史 + Oracle 171 真机闭环）</b>: ① <b>Scd2MaterialRegistry</b>（biz/warehouse 纯函数）: parseConfig/stripConfig 配置块解析与剥离（materialized='scd2' / unique_key / target_table / scd2_strategy / source_table）; resolveMaterialization 物化策略三选一（FULL / INCREMENTAL / SCD2）; parseKeyColumns 主键列解析 加 normalizeStrategy 策略归一（fresh / rebuild / sync）; validateOption DWD 层约束（层 DWD 加 dwd_ 前缀 加 连接器必填 加 sync 必填主键列）; buildPlan 拉链引擎调用计划（Scd2BuildService.build 加 Scd2SyncService.sync 入参翻译 加 DDL 骨架）; previewDdl 三方言（Oracle VARCHAR2 加 MySQL 反引号 加 Doris UNIQUE KEY）; summarize 加 mergeRuns/filterRuns 执行历史环形筛选; ② <b>Scd2MaterialService 加 Scd2MaterialController</b>: 物化选项落盘 warehouse-scd2-materials.json（原子写、模型名唯一 upsert）; 执行历史落盘 warehouse-scd2-material-runs.json（环形 50 条）; POST /warehouse/scd2-material/list|plan|history（只读白名单 3 端点）加 /save|remove|execute（写——调用既有拉链引擎）; plan 联动 SQL 模型编译预览（config 剥离 → ref 展开 → 环校验）; ③ <b>前端</b>: warehouse 页新增「SCD2 物化选项（DWD 层拉链物化——SQL 建模 ↔ 拉链引擎）」区块（表单加保存/计划/执行/历史四按钮加结果区加选项表加执行历史表）; warehouse.js 新增 8 函数; ④ <b>Oracle 171 真机闭环</b>（连接器 1570390719229726720·常驻 ODS_USER 20 行）: 保存选项「用户拉链物化」（dwd_ods_user_scd · ID · config scd2）→ 计划 compiledSql SELECT * FROM ODS_USER（ref 展开）→ fresh 执行 build 20 行全开链（目标表 20 行 is_current=1 加 valid_to=9999-12-31）→ 更新 sync → 执行 new=0 changed=0; 执行历史 2 条; 负例 6 项拒绝; 页面锚点 11 处全命中; ⑤ 测试: <b>Wave213Scd2MaterialTest 24 例</b>——biz 全量回归 <b>1044 例全绿</b>; 手册基线 Wave213 加 第 25 章 SCD2 物化选项与 SQL 建模整合</td></tr>
 
 
 
@@ -1457,6 +1458,44 @@
 <tr><td>血缘标注</td><td>查询执行响应与历史摘要含 upstream / upstreamCount——查询结果可直接看到口径来源链（派生指标 → 其全部上游）</td></tr>
 </table>
 <div class="warn"><b>边界：</b>指标目录落盘 <code>/datasync/run-wave32/data/warehouse-metrics.json</code>（JSON 原子写——先删目标再 move）；查询历史落盘 <code>/datasync/run-wave32/data/warehouse-metric-queries.json</code>（环形保留 50 条摘要——不存全量结果行，全量结果仅在当次响应返回）；执行只允许只读 SELECT（口径校验 + 编译后复检双闸）；纯函数套件 Wave209 指标定义 18 例 + Wave210 指标查询执行 18 例 + Wave211 目录与血缘 11 例测试覆盖（维度解析 / 引用提取 / 编译展开 / 只读校验 / 环检测 / 拓扑 / 血缘 / 限制归一 / 分页包装 / 列名规范化 / 单元格格式化 / 历史环形保留与筛选 / 主题域分组 / 维度索引 / 传递上游链 / 血缘深度 / 单指标血缘子图）。</div></section>
+
+<section>
+<h2><i class="fa fa-cubes"></i> 25. SCD2 物化选项与 SQL 建模整合（数仓方向 F——DWD 层拉链物化）</h2>
+<p>将 <b>SQL 建模的物化策略</b>与既有 <b>SCD2 拉链引擎</b>（第 23 章）对接：DWD 层模型可声明 <b>SCD2 物化选项</b>（源表 / 目标拉链表 / 连接器 / 业务主键列 / 策略），SQL 模型内以 dbt 风格 <code>{{ config(materialized='scd2', unique_key='ID', target_table='dwd_ods_user_scd', scd2_strategy='sync', source_table='ODS_USER') }}</code> 配置块声明缺省——物化选项落盘 <code>warehouse-scd2-materials.json</code>，物化计划把选项翻译为拉链引擎调用参数，执行物化直接调用既有拉链引擎（构建 / 增量封开链），执行历史落盘 <code>warehouse-scd2-material-runs.json</code>（环形保留 50 条）。</p>
+
+<h3 id="manual-h25-1">25.1 入口与操作</h3>
+<p>入口：侧边栏菜单【数仓分层】（<code>/warehouse/index</code>）→「SCD2 物化选项（DWD 层拉链物化——SQL 建模 ↔ 拉链引擎）」区块。</p>
+<table>
+<tr><th>操作</th><th>说明</th></tr>
+<tr><td>保存物化选项（写）</td><td>模型名 + 目标拉链表（须 <code>dwd_</code> 前缀）+ 源表 + 源/目标连接器 ID + 业务主键列（逗号分隔）+ 策略（fresh / rebuild / sync）+ 可选 SQL 模型；同名（忽略大小写）即更新</td></tr>
+<tr><td>物化计划（只读）</td><td>生成拉链引擎调用计划：物化策略 SCD2 · 策略 · 引擎（<code>Scd2BuildService.build</code> / <code>Scd2SyncService.sync</code>）· <code>scd2Params</code>（引擎入参）· DDL 骨架（主键列示意）· 策略提示；带 SQL 模型时追加编译预览（config 剥离 → ref 展开 → 环校验）</td></tr>
+<tr><td>执行物化（写）</td><td>按计划调用既有拉链引擎：fresh = 首次全量首批全开链（目标表不存在则按蜈蚣 DDL 建表）；rebuild = 封全当前链后按源快照重开；sync = 按业务主键对比源快照与目标当前链、变更行封旧链 + 开新链；结果与耗时落盘执行历史</td></tr>
+<tr><td>执行历史（只读）</td><td>新 → 旧执行历史（模型 / 目标表 / 策略 / 引擎 / 耗时 / 结果摘要），环形保留 50 条；支持 modelName 过滤与 limit（缺省 20 / 上限 50）</td></tr>
+</table>
+
+<h3 id="manual-h25-2">25.2 物化选项与 config 配置块</h3>
+<table>
+<tr><th>项</th><th>规则</th></tr>
+<tr><td>DWD 层约束</td><td>SCD2 物化选项限 DWD 层模型（层码缺省 DWD；非 DWD 拒绝「SCD2 物化选项限 DWD 层模型」）；目标表名须以 <code>dwd_</code> 前缀开头（DWD 层命名规范）</td></tr>
+<tr><td>config 配置块</td><td><code>{{ config(materialized='scd2', unique_key='ID', target_table='dwd_...', scd2_strategy='sync', source_table='...') }}</code>——键小写、单/双引号容错、引号内逗号不拆；显式表单参数优先，config 提供缺省；config 声明非 SCD2 物化（如 materialized='full'）拒绝保存</td></tr>
+<tr><td>物化策略三选一</td><td>SCD2（拉链物化）/ INCREMENTAL（含 incremental_where 占位）/ FULL（全量重建）；判定顺序：显式选项 → config materialized → 增量占位 → FULL</td></tr>
+<tr><td>业务主键列</td><td>逗号 / 顿号 / 分号分隔，忽略大小写去重保序；<b>sync 策略必填</b>（fresh / rebuild 可省略——省略时提示仅支持 fresh / rebuild 全量构建）</td></tr>
+<tr><td>策略语义</td><td>fresh → <code>Scd2BuildService.build</code>（rebuild=0）；rebuild → <code>Scd2BuildService.build</code>（rebuild=1 封全重开）；sync → <code>Scd2SyncService.sync</code>（rowHash 三分类封开链）</td></tr>
+<tr><td>SQL 模型联动</td><td>config 剥离后交既有 SQL 建模编译器（Wave203）——<code>{{ ref('模型名') }}</code> 按数仓模型目录展开为物理表名，未注册上游模型拒绝；计划响应含 compiledSql / refs / cycleFree</td></tr>
+<tr><td>DDL 骨架</td><td>按 connectorType 方言生成（Oracle VARCHAR2(64) / 其他 VARCHAR(64) + 拉链三列 valid_from / valid_to / is_current；分析端 Doris·StarRocks UNIQUE KEY / DUPLICATE KEY 适配）——仅为主键列示意，实际建表列来自源表元数据</td></tr>
+</table>
+
+<h3 id="manual-h25-3">25.3 API 一览</h3>
+<table>
+<tr><th>端点</th><th>说明</th></tr>
+<tr><td><code>POST /warehouse/scd2-material/list</code></td><td>物化选项目录（只读白名单——strategy / keyword 可选过滤 + total / byStrategy 汇总）</td></tr>
+<tr><td><code>POST /warehouse/scd2-material/plan</code></td><td>物化计划（只读白名单——拉链引擎入参 scd2Params / DDL 骨架 / SQL 模型编译预览；已落盘条目可按 modelName 回退）</td></tr>
+<tr><td><code>POST /warehouse/scd2-material/history</code></td><td>执行历史（只读白名单——新 → 旧，modelName 可选过滤，limit 缺省 20 / 上限 50）</td></tr>
+<tr><td><code>POST /warehouse/scd2-material/save</code></td><td>物化选项保存（写端点——upsert by 模型名忽略大小写）</td></tr>
+<tr><td><code>POST /warehouse/scd2-material/remove</code></td><td>物化选项删除（写端点——by id）</td></tr>
+<tr><td><code>POST /warehouse/scd2-material/execute</code></td><td>SCD2 物化执行（写端点——调用既有拉链引擎 fresh/rebuild/sync + 执行历史落盘）</td></tr>
+</table>
+<div class="warn"><b>边界：</b>物化选项落盘 <code>/datasync/run-wave32/data/warehouse-scd2-materials.json</code>；执行历史落盘 <code>/datasync/run-wave32/data/warehouse-scd2-material-runs.json</code>（环形保留 50 条；JSON 原子写——先删目标再 move）；DDL 骨架仅为主键列示意（实际建表列来自源表元数据——由拉链引擎构建时读取）；执行物化为写链路（目标库建表 / 开链 / 封链），不在只读白名单；纯函数套件 Wave212 计划层 7 例 + Wave213 物化选项 24 例测试覆盖（config 解析 / 策略判定 / 校验 / 计划 / DDL 骨架 / 历史筛选）。</div></section>
 
         </div>
     </div>

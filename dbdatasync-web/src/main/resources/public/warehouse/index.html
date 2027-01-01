@@ -310,6 +310,88 @@
         </section>
         <section class="panel-card" style="grid-column: span 12;">
             <div class="panel-head">
+                <h3 class="panel-title">SCD2 物化选项（DWD 层拉链物化——SQL 建模 ↔ 拉链引擎） <span class="panel-sub" id="whScd2Summary">DWD 层模型声明拉链物化选项：SQL 模型 config(materialized='scd2') → 拉链引擎计划 → 构建/增量执行</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whScd2ModelName">模型名</label>
+                        <input id="whScd2ModelName" class="form-input" type="text" placeholder="如 用户拉链物化"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whScd2TargetTable">目标拉链表（dwd_ 前缀）</label>
+                        <input id="whScd2TargetTable" class="form-input" type="text" placeholder="如 dwd_ods_user_scd"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whScd2SourceTable">源表</label>
+                        <input id="whScd2SourceTable" class="form-input" type="text" placeholder="如 ODS_USER"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whScd2Strategy">物化策略</label>
+                        <select id="whScd2Strategy" class="form-input">
+                            <option value="fresh">fresh（首次全量全开链）</option>
+                            <option value="rebuild">rebuild（封全当前链后重开）</option>
+                            <option value="sync">sync（增量封开链——需业务主键列）</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whScd2SourceConnector">源连接器 ID</label>
+                        <input id="whScd2SourceConnector" class="form-input" type="text" placeholder="如 1570390719229726720"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whScd2TargetConnector">目标连接器 ID</label>
+                        <input id="whScd2TargetConnector" class="form-input" type="text" placeholder="如 1570390719229726720"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whScd2KeyColumns">业务主键列（逗号分隔）</label>
+                        <input id="whScd2KeyColumns" class="form-input" type="text" placeholder="如 ID"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whScd2Schema">Schema（可选，源/目标同用）</label>
+                        <input id="whScd2Schema" class="form-input" type="text" placeholder="如 SYSTEM"/>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="whScd2ModelSql">SQL 模型（可选——含 {{ config(materialized='scd2', unique_key='ID', target_table='dwd_...') }} 配置块）</label>
+                    <textarea id="whScd2ModelSql" class="form-input" rows="3" placeholder="{{ config(materialized='scd2', unique_key='ID', target_table='dwd_ods_user_scd', scd2_strategy='fresh') }} SELECT * FROM {{ ref('ODS_USER') }}"></textarea>
+                </div>
+                <div class="etl-head-actions" style="margin-bottom:8px;">
+                    <button type="button" class="btn btn-primary" onclick="window.whSaveScd2Material()">
+                        <i class="fa fa-plus" aria-hidden="true"></i> 保存物化选项
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whPlanScd2Material()">
+                        <i class="fa fa-code" aria-hidden="true"></i> 物化计划
+                    </button>
+                    <button type="button" class="btn btn-primary" onclick="window.whExecuteScd2Material()">
+                        <i class="fa fa-play" aria-hidden="true"></i> 执行物化
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whLoadScd2History()">
+                        <i class="fa fa-history" aria-hidden="true"></i> 执行历史
+                    </button>
+                </div>
+                <pre id="whScd2Result" class="text-tertiary" style="font-size:12px; max-height:200px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">物化计划与执行结果将在此展示（拉链引擎 / scd2Params / DDL 骨架 / 编译结果）</pre>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>模型名</th><th>目标表</th><th>源表</th><th>策略</th><th>主键列</th><th>操作</th></tr>
+                    </thead>
+                    <tbody id="whScd2Body">
+                    <tr><td colspan="6" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>执行时间</th><th>模型</th><th>目标表</th><th>策略</th><th>引擎</th><th>耗时</th><th>结果</th></tr>
+                    </thead>
+                    <tbody id="whScd2HistoryBody">
+                    <tr><td colspan="7" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
                 <h3 class="panel-title">模型目录 <span class="panel-sub" id="whModelSummary"></span></h3>
             </div>
             <div class="panel-body">
