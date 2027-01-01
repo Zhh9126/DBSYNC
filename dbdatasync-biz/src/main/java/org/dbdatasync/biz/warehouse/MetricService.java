@@ -201,6 +201,11 @@ public class MetricService {
         return out;
     }
 
+    /** 全量指标目录（只读——供 Wave210 指标查询执行等联动） */
+    public List<JSONObject> allMetrics() {
+        return load();
+    }
+
     /** 读指标（空文件容错） */
     private List<JSONObject> load() {
         try {

@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave209（2027-01-01）。
+    文档基线：Wave210（2027-01-01）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave209</b>（2027-01-01）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave210</b>（2027-01-01）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-01</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1010,6 +1010,7 @@
                 <tr><td>Wave208</td><td>2027-01-01</td><td><b>质量报告定时轮询</b>（方向 D——Scheduler 周期执行 + 报告历史 + 巡检对接）: ① <b>QualityReportService</b>: 质量报告生成与历史（data/warehouse-quality-reports.json——最多保留 20 轮; runForAllModels 轮询全部绑定模型）; ② <b>QualityReportScheduler</b>: 后台定时轮询（60 秒周期——@Scheduled 固定间隔; 全量绑定模型质量报告自动生成与落盘）; ③ <b>QualityReportController</b>: POST /warehouse/quality/reports（历史查询——只读白名单）加 /reports/run（手动触发轮询）加巡检对接（all_check 0.6.5 段质量报告轮次摘要）; ④ 验证: 报告历史 3 轮（total=3——Scheduler 已自动生成）; 手动触发 reports/run 成功; biz 全量回归 <b>703 例全绿</b>（692 加 11）; ⑤ 手册基线 Wave208</td></tr>
                 <tr><td>Wave208</td><td>2027-01-01</td><td><b>质量规则定时执行对接巡检（方向 D 收尾——报告历史 + 前端质量面板 + 巡检 0.8 段）</b>: ① <b>绑定存连接信息</b>: bind 新增 connectorId/database/schema 可选字段——<b>resolveConnectorParams 纯函数</b>（显式传参逐字段优先, 空回退绑定组第一条非空连接信息——定时执行无人传参场景）; runForModel 连接参数回退; ② <b>QualityReportService</b>: runAll——按绑定 modelId 分组逐模型执行（groupByModel 纯函数保序）; 单模型失败记 error 条目不中断整轮; <b>报告历史落盘 warehouse-quality-reports.json（环形保留 100 轮——mergeRounds 纯函数）</b>; history（新→旧 + latest 最近一轮）; ③ <b>QualityReportScheduler</b>: @Scheduled 定时轮询（fixedDelay 默认 30 分钟——warehouse.quality.fixedDelayMs 可配; warehouse.quality.enabled 开关; 绑定为空静默跳过）; ④ <b>QualityReportController</b>: POST /warehouse/quality/reports（只读白名单——历史查询）加 /reports/run（只读白名单——手动全量轮询）; ⑤ <b>前端质量面板</b>: warehouse/index 新增「数据质量（模型级规则 · 定时轮询）」区块——绑定表单（模型下拉联动目录 加 规则模板下拉 加 连接信息）加 绑定列表（模型级运行/删除）加 全量运行 加 报告历史表; ⑥ <b>巡检 0.8/5 段</b>: 最近一轮质量摘要播报（数据质量业务语义不计平台失败——与外部源 0.9 段同理）, 巡检历史行追加 quality 摘要; ⑦ <b>Oracle 171 真机闭环</b>: 常驻场景（ODS_USER 20 行含 2 空 NAME）→ 绑定两规则存连接信息 → runAll 全量轮询（<b>无显式连接参数——绑定回退生效</b>）: checks=2 pass=2（NULL_RATE 10%≤12 通过 加 UNIQUE_PK 通过）allPass=true; 报告历史落盘验证; ⑧ 测试: Wave208QualityReportTest 11 例——biz 全量回归 <b>966 例全绿</b>（155 类——本轮起以 surefire 实跑口径为准）; 手册基线 Wave208</td></tr>
                 <tr><td>Wave209</td><td>2027-01-01</td><td><b>数仓指标管理（方向 E 第一步——指标定义 · 口径 SQL · 维度 · 派生血缘 + Oracle 171 真机闭环）</b>: ① <b>MetricRegistry</b>（biz/warehouse 纯函数）: <b>parseDimensions 维度解析</b>（逗号/顿号/分号分隔, trim 去重保序）; <b>extractMetricRefs 引用提取</b>（{{ metric('指标名') }} 占位）; <b>compileSql 口径编译</b>（引用展开为 (子查询), 大小写归一, 未登记引用拒绝）; <b>validate 只读校验</b>（SELECT/WITH 开头 加 单语句无分号 加 禁止 DML/DDL 关键字整词——字符串字面量不误判 加 派生指标须有引用）; <b>detectCycle 环检测</b> 加 <b>topoOrder 血缘拓扑</b>（上游优先）加 <b>summarize 目录汇总</b> 加 <b>lineage 血缘图</b>（节点/依赖边/缺失依赖标记）; ② <b>MetricService 加 MetricController</b>: 指标落盘 warehouse-metrics.json（原子写——先删目标再 move）; 命名唯一（忽略大小写 upsert）; POST /warehouse/metrics/list|preview|lineage（只读白名单 3 端点）加 /save|remove（写）; ③ <b>前端指标管理区块</b>: warehouse/index 新增「指标管理（指标定义 · 口径 SQL · 维度 · 派生血缘）」——表单（指标名/类型/主题域/单位/维度/来源模型/口径 SQL/描述）加 保存指标/编译预览/血缘视图 三按钮 + 预览结果区 + 指标目录表; warehouse.js 新增 6 函数; ④ <b>Oracle 171 真机闭环</b>（连接器 1570390719229726720·常驻 ODS_USER）: 定义原子指标 用户数（SELECT COUNT(1) AS user_cnt FROM ODS_USER, 维度 日期/省份/渠道, 用户域, 单位 人）加派生指标 用户数占比（引用 用户数）→ 目录 total=2 atomic=1 derived=1 dimensions 3 → 编译预览 compiledSql 引用展开成功 加 环校验通过 → 血缘 节点 2/边 1/拓扑序 用户数 → 用户数占比; 负例: 写 SQL（DELETE FROM ODS_USER）拒绝「口径 SQL 须为只读查询」; 未登记引用编译预览拒绝「未登记的指标引用」; 常驻保留两指标; ⑤ 测试: <b>Wave209MetricDefinitionTest 18 例</b>——biz 全量回归 <b>984 例全绿</b>（966+18）; 手册基线 Wave209 加 第 24 章 指标管理</td></tr>
+                <tr><td>Wave210</td><td>2027-01-01</td><td><b>数仓指标查询执行（方向 E 第二步——口径 SQL 编译取数 + 查询历史 + Oracle 171 真机闭环）</b>: ① <b>MetricQueryRegistry</b>（biz/warehouse 纯函数）: <b>normalizeLimit 行数限制归一</b>（空/≤0 → 100，上限 1000）; <b>wrapPagingSql 分页包装</b>（Oracle ROWNUM / MySQL·Kingbase·其他 LIMIT，尾随分号剥离）; <b>normalizeColumns 列名规范化</b>（小写 加 重复加 _2/_3 加 空列名 colN）; <b>formatCell 单元格格式化</b>（null / byte[] 0x 加 超 128 字节 &lt;BLOB n bytes&gt; 加 Clob·Blob 截断预览）; <b>previewRows 摘要预览</b>（前 5 行深拷贝）加 <b>mergeRuns 历史环形保留</b>（50 条）加 <b>filterHistory 历史筛选</b>（新→旧 加 metricName 忽略大小写过滤 加 limit 缺省 20/上限 50）; ② <b>MetricQueryService 加 MetricController</b>: execute——注册表联动 加 环校验 加 只读校验 加 引用展开编译 加 编译后复检 加 分页包装 加 临时连接取数 加 摘要落盘 warehouse-metric-queries.json（原子写——先删目标再 move）; history——新→旧 加 latest; POST /warehouse/metrics/execute|history 只读白名单 2 端点; MetricService 新增 allMetrics() 联动; ③ <b>前端指标查询执行子区块</b>: warehouse/index 指标管理区块内新增「指标查询执行（口径编译 → 目标库取数 → 结果与历史）」——指标下拉（目录联动）加 连接器 ID 加 行数限制 加 Schema 加 执行查询/查询历史 两按钮 加 执行摘要 加 动态列结果表 加 查询历史表; warehouse.js 新增 5 函数 + 初始化加载历史; ④ <b>Oracle 171 真机闭环</b>（连接器 1570390719229726720·常驻 ODS_USER 20 行）: 原子指标 用户数 执行 → executedSql ROWNUM 包装 → rowCount=1 columns=[user_cnt] rows=[{user_cnt:"20"}]; 派生指标 用户数占比 执行 → 引用展开成功 → rows=[{ratio:"1"}]（耗时 246ms）; 查询历史 total=2 加 metricName 过滤 runs=1; 负例: 不存在指标拒绝「指标不存在」/ 缺连接器拒绝「连接器不能为空」/ 缺指标名拒绝「指标名不能为空」; ⑤ 测试: <b>Wave210MetricQueryTest 18 例</b>——biz 全量回归 <b>1002 例全绿</b>（984+18）; 手册基线 Wave210 加 第 24.4/24.5 节</td></tr>
 
 
 
@@ -1422,7 +1423,25 @@
 <tr><td><code>POST /warehouse/metrics/save</code></td><td>指标定义（写端点——upsert，同名更新）</td></tr>
 <tr><td><code>POST /warehouse/metrics/remove</code></td><td>指标删除（写端点——by id）</td></tr>
 </table>
-<div class="warn"><b>边界：</b>指标目录落盘 <code>/datasync/run-wave32/data/warehouse-metrics.json</code>（JSON 原子写——先删目标再 move）；本轮为方向 E 第一步「指标定义（口径 SQL/维度/派生）+ 指标目录 + 血缘」——指标查询执行（按口径执行取数）为下一步；纯函数套件 18 例测试覆盖（Wave209：维度解析 / 引用提取 / 编译展开 / 只读校验 / 环检测 / 拓扑 / 血缘）。</div></section>
+
+<h3 id="manual-h24-4">24.4 指标查询执行（Wave210）</h3>
+<p>入口：「指标管理」区块下方<b>指标查询执行（口径编译 → 目标库取数 → 结果与历史）</b>子区块。选择已登记指标 + 填连接器 ID（可选 Schema 与行数限制）→「执行查询」：按指标口径<b>编译展开引用</b>后包装行数限制，在目标库执行<b>只读 SELECT</b> 取数，展示执行 SQL、返回行数、耗时、截断标记与动态列结果表；每次执行摘要落盘查询历史（最多保留 50 条）。</p>
+<table>
+<tr><th>项</th><th>说明</th></tr>
+<tr><td>输入参数</td><td>指标（下拉——已登记指标目录联动）/ 连接器 ID（必填）/ 行数限制（默认 100，上限 1000）/ Schema（可选）</td></tr>
+<tr><td>执行链</td><td>指标存在性校验 → 血缘环校验（有环拒绝）→ 口径只读校验 → 引用展开编译 → 编译后只读复检 → 按库分派分页包装（Oracle：<code>SELECT * FROM ( sql ) WHERE ROWNUM &lt;= n</code>；MySQL / Kingbase / 其他：<code>SELECT * FROM ( sql ) t LIMIT n</code>）→ 临时连接执行</td></tr>
+<tr><td>结果展示</td><td>执行摘要（指标 / 连接器 / 返回行数 / 截断 / 耗时 / 执行 SQL）+ 动态列结果表（NULL 统一显示）+ 查询历史表（执行时间 / 指标 / 连接器 / 行数 / 耗时 / 截断）</td></tr>
+<tr><td>查询历史</td><td>落盘 <code>/datasync/run-wave32/data/warehouse-metric-queries.json</code>（环形保留 50 条——含摘要 + 前 5 行预览 previewRows；不存全量结果行）</td></tr>
+<tr><td>负例提示</td><td>指标不存在（「指标不存在: …」）、未填连接器（「连接器不能为空」）、未选指标（「指标名不能为空」）、写 SQL / 未登记引用（只读校验或编译拒绝）</td></tr>
+</table>
+
+<h3 id="manual-h24-5">24.5 API 一览（指标查询执行）</h3>
+<table>
+<tr><th>端点</th><th>说明</th></tr>
+<tr><td><code>POST /warehouse/metrics/execute</code></td><td>指标查询执行（只读白名单——metricName + connectorId 必填，schema / limit 可选；口径编译后在目标库执行只读 SELECT 取数 + 摘要落盘历史）</td></tr>
+<tr><td><code>POST /warehouse/metrics/history</code></td><td>指标查询历史（只读白名单——新 → 旧，metricName 可选过滤（忽略大小写），limit 缺省 20 / 上限 50）</td></tr>
+</table>
+<div class="warn"><b>边界：</b>指标目录落盘 <code>/datasync/run-wave32/data/warehouse-metrics.json</code>（JSON 原子写——先删目标再 move）；查询历史落盘 <code>/datasync/run-wave32/data/warehouse-metric-queries.json</code>（环形保留 50 条摘要——不存全量结果行，全量结果仅在当次响应返回）；执行只允许只读 SELECT（口径校验 + 编译后复检双闸）；纯函数套件 Wave209 指标定义 18 例 + Wave210 指标查询执行 18 例测试覆盖（维度解析 / 引用提取 / 编译展开 / 只读校验 / 环检测 / 拓扑 / 血缘 / 限制归一 / 分页包装 / 列名规范化 / 单元格格式化 / 历史环形保留与筛选）。</div></section>
 
         </div>
     </div>

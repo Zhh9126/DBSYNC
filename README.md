@@ -2361,3 +2361,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端指标管理区块**（warehouse/index——表单/保存/编译预览/血缘视图/目录表）+ warehouse.js 6 函数；**手册第 24 章 指标管理**。
 - **Oracle 171 真机**（常驻 ODS_USER）：原子指标 用户数 + 派生指标 用户数占比 → 目录 total=2（原子 1 / 派生 1 / 维度 3）→ 编译预览展开成功 → 血缘 节点 2 · 边 1 · 拓扑序 用户数 → 用户数占比；写 SQL 与未登记引用均被拒绝。
 - **Wave209MetricDefinitionTest 18 例**——biz **984 例**全绿（966+18）。
+
+## 226. Wave210：数仓指标查询执行（口径 SQL 编译取数 · 查询历史）（2027-01-01）
+
+- **MetricQueryRegistry 纯函数**：行数限制归一（默认 100 / 上限 1000）/ 分页包装（Oracle `WHERE ROWNUM <= n`；MySQL·Kingbase·其他 `LIMIT n`；尾随分号剥离）/ 列名规范化（小写 + 重复后缀 + 空列名 colN）/ 单元格格式化（null 保持 / byte[] 0x / 超 128 字节 `<BLOB n bytes>` / Clob·Blob 预览）/ 摘要预览前 5 行 / 历史环形保留 50 条 / 历史筛选（新→旧 + metricName 忽略大小写 + limit 缺省 20 上限 50）。
+- **MetricQueryService + MetricController**：POST /warehouse/metrics/execute（注册表联动编译 + 环校验 + 只读校验双闸 + 编译后复检 + 分页包装 + 临时连接取数 + 摘要落盘 `warehouse-metric-queries.json` 原子写）+ /history（只读白名单 2 端点）；MetricService 新增 allMetrics() 联动。
+- **前端指标查询执行子区块**（指标下拉目录联动 / 连接器 ID / 行数限制 / Schema / 执行查询 + 查询历史 / 执行摘要 + 动态列结果表 + 查询历史表）+ warehouse.js 5 函数；**手册 24.4 指标查询执行 + 24.5 API**。
+- **Oracle 171 真机**（连接器 1570390719229726720 · 常驻 ODS_USER 20 行）：原子指标 用户数 → `SELECT * FROM (SELECT COUNT(1) AS user_cnt FROM ODS_USER) WHERE ROWNUM <= 10` → rows=[{user_cnt:"20"}]；派生指标 用户数占比 → 引用展开成功 → rows=[{ratio:"1"}]；查询历史 total=2、metricName 过滤 runs=1；负例（不存在指标 / 缺连接器 / 缺指标名）均正确拒绝。
+- **Wave210MetricQueryTest 18 例**——biz **1002 例**全绿（984+18）。

@@ -252,6 +252,57 @@
                     <tr><td colspan="6" class="text-tertiary">加载中…</td></tr>
                     </tbody>
                 </table>
+
+                <div style="margin-top:16px; border-top:1px dashed var(--border-color,#e5e7eb); padding-top:12px;">
+                    <h4 class="panel-title" style="font-size:14px; margin-bottom:8px;">指标查询执行（口径编译 → 目标库取数 → 结果与历史） <span class="panel-sub" id="whMetricExecSummary2">选择已登记指标与连接器后执行只读取数</span></h4>
+                    <div class="grid grid-cols-4 gap-4 mb-3">
+                        <div>
+                            <label class="form-label" for="whMetricExecName">指标（已登记）</label>
+                            <select id="whMetricExecName" class="form-input">
+                                <option value="">加载中…</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label" for="whMetricExecConnector">连接器 ID</label>
+                            <input id="whMetricExecConnector" class="form-input" type="text" placeholder="如 1570390719229726720"/>
+                        </div>
+                        <div>
+                            <label class="form-label" for="whMetricExecLimit">行数限制（默认 100，上限 1000）</label>
+                            <input id="whMetricExecLimit" class="form-input" type="text" placeholder="100"/>
+                        </div>
+                        <div>
+                            <label class="form-label" for="whMetricExecSchema">Schema（可选）</label>
+                            <input id="whMetricExecSchema" class="form-input" type="text" placeholder="如 SYSTEM"/>
+                        </div>
+                    </div>
+                    <div class="etl-head-actions" style="margin-bottom:8px;">
+                        <button type="button" class="btn btn-primary" onclick="window.whExecMetric()">
+                            <i class="fa fa-play" aria-hidden="true"></i> 执行查询
+                        </button>
+                        <button type="button" class="btn btn-default" onclick="window.whLoadMetricHistory()">
+                            <i class="fa fa-history" aria-hidden="true"></i> 查询历史
+                        </button>
+                    </div>
+                    <pre id="whMetricExecSummary" class="text-tertiary" style="font-size:12px; max-height:160px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">执行 SQL 与结果摘要将在此展示</pre>
+                    <div style="overflow:auto;">
+                        <table class="table" style="margin-top:8px;">
+                            <thead id="whMetricResultHead">
+                            <tr><th>执行查询后展示结果列</th></tr>
+                            </thead>
+                            <tbody id="whMetricResultBody">
+                            <tr><td class="text-tertiary">未执行</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <table class="table" style="margin-top:12px;">
+                        <thead>
+                        <tr><th>执行时间</th><th>指标</th><th>连接器</th><th>行数</th><th>耗时</th><th>截断</th></tr>
+                        </thead>
+                        <tbody id="whMetricHistoryBody">
+                        <tr><td colspan="6" class="text-tertiary">加载中…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
         </section>
         <section class="panel-card" style="grid-column: span 12;">

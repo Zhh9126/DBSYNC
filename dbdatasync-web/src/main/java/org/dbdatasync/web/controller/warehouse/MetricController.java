@@ -4,6 +4,7 @@
 package org.dbdatasync.web.controller.warehouse;
 
 import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.MetricQueryService;
 import org.dbdatasync.biz.warehouse.MetricService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +35,9 @@ public class MetricController {
 
     @Resource
     private MetricService metricService;
+
+    @Resource
+    private MetricQueryService metricQueryService;
 
     /** 指标目录（只读——domain/metricType/keyword 可选过滤 + 汇总） */
     @PostMapping("/list")
@@ -86,6 +90,28 @@ public class MetricController {
             return RestResult.restSuccess(metricService.lineage());
         } catch (Exception e) {
             logger.warn("指标血缘查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标查询执行（只读——口径 SQL 编译后在目标库执行取数，限制行数 + 结果历史落盘） */
+    @PostMapping("/execute")
+    public RestResult execute(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricQueryService.execute(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标查询执行失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标查询历史（只读——新 → 旧 + metricName 可选过滤） */
+    @PostMapping("/history")
+    public RestResult history(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricQueryService.history(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标查询历史查询失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

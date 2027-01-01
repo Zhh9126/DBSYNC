@@ -2103,3 +2103,32 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` 首轮 FAIL 2 项（站点巡检手册渲染旧基线——手册模板未重载；双索引 PLAN Wave208 未单调——本轮 PLAN 尚未追加）→ 删除 PLAN 重复 Wave208 旧稿节 + 追加 PLAN/README/手册第 24 章 + 重启服务后复检 **ALL_CHECK_PASS**（站点 67/0 含「文档基线：Wave209」断言通过、五环 7/0、文档门禁 PASS、双索引 7/0）；0.8 段数仓质量播报：模型 1 个 · 检查 2 条 · 通过 2 · 失败 0 · 结论 PASS（runAt 2027-01-01 22:01，历史 4 轮）；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK；磁盘 96%。
 
 - 下一步（Wave210）：数仓方向 E 第二步——指标查询执行（口径 SQL 编译后在 Oracle 171 真机执行取数 + 执行结果落盘/查询接口）；Wave224 路线图剩余：方向 E 指标目录与血缘收尾、方向 F SCD2 物化选项整合。
+
+
+## 191. Wave210 交付（2027-01-01 22:55）：数仓指标查询执行（方向 E 第二步——口径编译取数 · 查询历史 · Oracle 171 真机闭环）
+
+- **交付**（数仓方向 E 第二步，Wave194 路线图「方向 E 指标管理：指标定义 → 指标查询执行 → 指标目录与血缘」第二环）：
+  - **MetricQueryRegistry**（biz/warehouse 纯函数，可单测）：
+    - **normalizeLimit**——行数限制归一（空 / <=0 → 100，上限 1000）；
+    - **wrapPagingSql**——分页包装按库分派（Oracle：`SELECT * FROM ( sql ) WHERE ROWNUM <= n`；MySQL / Kingbase / PostgreSQL / 其他：`SELECT * FROM ( sql ) t LIMIT n`；尾随分号剥离）；
+    - **normalizeColumns**——结果列名规范化（小写 → 重复列加 _2/_3 后缀 → 空列名 colN）；
+    - **formatCell**——单元格格式化（null 保持 null / byte[] → 0x 十六进制（超 128 字节 `<BLOB n bytes>` 摘要）/ Clob·Blob 截断预览 / 其余 String.valueOf）；
+    - **previewRows**——历史摘要预览行（深拷贝前 5 行，落盘摘要不存全量结果行）；
+    - **mergeRuns**——查询历史环形保留（默认 50 条，淘汰最老）；**filterHistory**——历史筛选（新 → 旧 + metricName 忽略大小写过滤 + limit 缺省 20 / 上限 50）；**countHistory**——历史计数；
+  - **MetricQueryService**（@Service）：**execute**——注册表联动（全量指标 → 名称/口径/依赖）+ 环校验（有环拒绝）+ 只读校验 + 引用展开编译 + 编译后只读复检 + 分页包装 + 临时连接执行取数（行数限制 + 截断标记 + 列名规范化 + 单元格格式化）+ 摘要落盘 `/datasync/run-wave32/data/warehouse-metric-queries.json`（原子写——先删目标再 move；环形保留 50 条）；**history**——新 → 旧查询历史 + latest；
+  - **MetricController**：POST /warehouse/metrics/execute|history（只读白名单 2 端点——执行取数为只读 SELECT + 历史落盘审计，与 /warehouse/quality/run 同语义）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 2 端点；MetricService 新增 allMetrics() 联动方法；
+  - **前端指标查询执行子区块**：`public/warehouse/index.html` 指标管理区块内新增「指标查询执行（口径编译 → 目标库取数 → 结果与历史）」——指标下拉（目录联动 whLoadMetrics 刷新选项）+ 连接器 ID + 行数限制 + Schema + 执行查询 / 查询历史 两按钮 + 执行摘要（执行 SQL / 返回行数 / 截断 / 耗时）+ 动态列结果表 + 查询历史表（执行时间 / 指标 / 连接器 / 行数 / 耗时 / 截断）；`warehouse.js` 新增 5 函数（refreshMetricExecOptions / whExecMetric / renderMetricResult / whLoadMetricHistory / setMetricExecSummary）+ 初始化加载历史；
+  - **手册第 24 章扩 24.4 指标查询执行 + 24.5 API**（/execute 与 /history）+ 变更记录 Wave210 行 + 文档基线 Wave210（README 第 226 章同步）。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 常驻 ODS_USER 20 行）：
+  - 原子指标 **用户数** 执行 → compiledSql `SELECT COUNT(1) AS user_cnt FROM ODS_USER` → executedSql `SELECT * FROM (SELECT COUNT(1) AS user_cnt FROM ODS_USER) WHERE ROWNUM <= 10` → **rowCount=1 · columns=[user_cnt] · rows=[{user_cnt:"20"}]**（ODS_USER 行数实证）；
+  - 派生指标 **用户数占比** 执行 → 引用展开成功 → executedSql `SELECT * FROM (SELECT (SELECT COUNT(1) AS user_cnt FROM ODS_USER) / (SELECT COUNT(1) FROM ODS_USER) AS ratio FROM DUAL) WHERE ROWNUM <= 5` → **rowCount=1 · columns=[ratio] · rows=[{ratio:"1"}]**（耗时 246ms）；
+  - 查询历史：**total=2**（用户数占比 / 用户数，含 previewRows 前 5 行 + durationMs 246/335ms）；metricName 过滤 → runs=1；
+  - 负例：不存在指标 → 「指标不存在: 不存在的指标」；缺连接器 → 「连接器不能为空」；缺指标名 → 「指标名不能为空」；
+  - 页面锚点 4 处全部命中（whMetricExecName / whMetricExecConnector / whExecMetric / whLoadMetricHistory）；常驻 ODS_USER 未改动；查询历史落盘保留。
+
+- **测试**：**Wave210MetricQueryTest 18 例**（限制归一 3 例、分页包装 Oracle / 大小写与分号 / MySQL·Kingbase·空类型、列名规范化 2 例、单元格格式化 2 例、预览行 2 例、历史环形保留 2 例、历史筛选 2 例、编译+包装组合链路、只读拒绝）——biz 全量回归 **1002 例全绿**（984+18——surefire 实跑口径）。
+
+- **巡检**：`bash tools/all_check.sh --quick` **ALL_CHECK_PASS**（站点巡检 67/0 含「手册基线：文档基线：Wave210」渲染通过 + 内容断言 11/0；五环 7/0（环 6 Kingbase 不可达 SKIP——外部依赖不计失败）；文档门禁 PASS；双索引 7/0（Wave35-210 单调 + README 落后 PLAN 差 0））；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK；磁盘 96% 稳态。
+
+- 下一步（Wave211）：数仓方向 E 第三步——指标目录与血缘收尾（按主题域/维度的目录浏览 + 查询结果血缘标注）；Wave224 路线图剩余：方向 F SCD2 物化选项整合（DWD 层 SCD2 物化）、入仓链路运维对接巡检。

@@ -4,6 +4,7 @@
 /* Wave200：数仓分层管理页——四层定义 + 模型登记/查询/删除（doPoster 调四端点） */
 /* Wave208：数据质量区块——绑定管理 + 模型级/全量运行 + 报告历史（定时轮询对接巡检） */
 /* Wave209：指标管理区块——指标定义（口径 SQL/维度/派生）+ 编译预览 + 血缘视图 */
+/* Wave210：指标查询执行——口径编译取数（连接器/行数限制）+ 结果表 + 查询历史 */
 (function () {
     'use strict';
 
@@ -452,8 +453,134 @@
                     + ' · 派生 ' + (d.derivedCount || 0)
                     + ((d.dimensions && d.dimensions.length) ? ' · 维度 ' + d.dimensions.join('/') : '') + '）';
             }
+            refreshMetricExecOptions(metrics);
         });
     };
+
+    /** Wave210：指标查询执行下拉联动（已登记指标——保留当前选择） */
+    function refreshMetricExecOptions(metrics) {
+        var sel = document.getElementById('whMetricExecName');
+        if (!sel) {
+            return;
+        }
+        var current = sel.value || '';
+        var html = '<option value="">请选择指标</option>';
+        (metrics || []).forEach(function (m) {
+            html += '<option value="' + esc(m.metricName) + '">' + esc(m.metricName)
+                + '（' + esc(m.metricType || '') + '）</option>';
+        });
+        sel.innerHTML = html;
+        if (current) {
+            sel.value = current;
+        }
+        if (!sel.value && metrics && metrics.length === 1) {
+            sel.value = metrics[0].metricName;
+        }
+    }
+
+    /** Wave210：指标查询执行（口径编译 → 目标库只读取数 → 结果表 + 历史刷新） */
+    window.whExecMetric = function () {
+        var p = {
+            metricName: val('whMetricExecName'),
+            connectorId: val('whMetricExecConnector'),
+            schema: val('whMetricExecSchema'),
+            limit: val('whMetricExecLimit')
+        };
+        if (!p.metricName || !p.connectorId) {
+            growl('请选择指标并填写连接器 ID', 'warning');
+            return;
+        }
+        setMetricExecSummary('执行中…');
+        doPoster('/warehouse/metrics/execute', p, function (response) {
+            if (!response || !response.success) {
+                var msg = '执行失败：' + ((response && response.message) || '未知错误');
+                setMetricExecSummary(msg);
+                growl(msg, 'danger');
+                return;
+            }
+            renderMetricResult(response.data || {});
+            window.whLoadMetricHistory();
+        });
+    };
+
+    /** Wave210：指标查询结果渲染（摘要 + 动态列结果表） */
+    function renderMetricResult(d) {
+        var lines = [];
+        lines.push('指标：' + (d.metricName || '') + ' [' + (d.metricType || '') + ']'
+            + ' · 连接器 ' + (d.connectorId || '')
+            + ' · 返回 ' + (d.rowCount || 0) + ' 行'
+            + (d.truncated ? '（已截断——达到限制 ' + (d.limit || 0) + '）' : '')
+            + ' · 耗时 ' + (d.durationMs || 0) + 'ms');
+        lines.push('执行 SQL：');
+        lines.push(d.executedSql || '');
+        setMetricExecSummary(lines.join('\n'));
+        var head = document.getElementById('whMetricResultHead');
+        var body = document.getElementById('whMetricResultBody');
+        var cols = d.columns || [];
+        var rows = d.rows || [];
+        if (head) {
+            var th = '<tr>';
+            cols.forEach(function (c) {
+                th += '<th>' + esc(c) + '</th>';
+            });
+            th += '</tr>';
+            head.innerHTML = th;
+        }
+        if (body) {
+            if (!rows.length) {
+                body.innerHTML = '<tr><td colspan="' + Math.max(cols.length, 1) + '" class="text-tertiary">查询返回 0 行</td></tr>';
+            } else {
+                var html = '';
+                rows.forEach(function (row) {
+                    html += '<tr>';
+                    cols.forEach(function (c) {
+                        var v = row[c];
+                        html += '<td>' + (v == null ? '<span class="text-tertiary">NULL</span>' : esc(v)) + '</td>';
+                    });
+                    html += '</tr>';
+                });
+                body.innerHTML = html;
+            }
+        }
+    }
+
+    /** Wave210：指标查询历史（新 → 旧） */
+    window.whLoadMetricHistory = function () {
+        doPoster('/warehouse/metrics/history', {}, function (response) {
+            var body = document.getElementById('whMetricHistoryBody');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="6" class="text-tertiary">查询历史加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var runs = d.runs || [];
+            var html = '';
+            runs.forEach(function (r) {
+                html += '<tr>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(fmtTime(r.executedAt)) + '</td>'
+                    + '<td><b>' + esc(r.metricName) + '</b> <span class="text-tertiary" style="font-size:12px;">' + esc(r.metricType || '') + '</span></td>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(r.connectorId) + '</td>'
+                    + '<td>' + esc(r.rowCount == null ? 0 : r.rowCount) + '</td>'
+                    + '<td class="text-tertiary">' + esc(r.durationMs == null ? 0 : r.durationMs) + 'ms</td>'
+                    + '<td>' + (r.truncated ? '<span class="badge badge-outline">是</span>' : '否') + '</td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="6" class="text-tertiary">暂无查询历史（上方选择指标与连接器后执行查询）</td></tr>';
+            }
+            body.innerHTML = html;
+        });
+    };
+
+    function setMetricExecSummary(text) {
+        var pre = document.getElementById('whMetricExecSummary');
+        if (pre) {
+            pre.textContent = text;
+        }
+    }
 
     /** Wave209：指标删除 */
     window.whRemoveMetric = function (id, name) {
@@ -565,6 +692,7 @@
         window.whLoadQualityBindings();
         window.whLoadQualityReports();
         window.whLoadMetrics();
+        window.whLoadMetricHistory();
         var searchInput = document.getElementById('whSearchKey');
         if (searchInput) {
             searchInput.addEventListener('keydown', function (e) {
