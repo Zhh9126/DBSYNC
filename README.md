@@ -2329,3 +2329,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 
 - warehouse/index 新增 SQL 建模区块：模型 SQL 编辑（ref/incremental_where 占位）+ **编译预览**联动（结果四行——产物可粘贴 ETL 执行）。
 - 页面 4 锚点 + js 200 + biz 665 全绿 + 基线 PASS=68。纯前端轮。
+
+## 221. Wave205：SCD2 Oracle 171 真机闭环 + Oracle 兼容修复（2027-01-01）
+
+- **用户意见**：完成的开发要真实测试 170/171。三库探测：170 盘满（KB/MY 不可写）、**171 Oracle 可用**。
+- **SCD2 全链路真机闭环**：build 22 行全开链 → 源 UPDATE 3 → sync closed=3/opened=3 → **封链+新链+历史 25 行**——蜈蚣表语义实证。
+- **两处 Oracle 兼容修复**：VARCHAR→VARCHAR2（ORA-00902）+ 裸精度补 (255)（ORA-00906）。**671 例全绿**（665+6）。

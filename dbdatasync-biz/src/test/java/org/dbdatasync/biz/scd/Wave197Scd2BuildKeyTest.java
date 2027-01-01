@@ -24,7 +24,7 @@ public class Wave197Scd2BuildKeyTest {
         List<String> defs = Scd2BuildService.buildColumnDefs(
                 Arrays.asList("id", "name", "val"),
                 Arrays.asList("INT", "VARCHAR", "BIGINT"));
-        assertEquals(Arrays.asList("id INT", "name VARCHAR", "val BIGINT"), defs);
+        assertEquals(Arrays.asList("id INT", "name VARCHAR2(255)", "val BIGINT"), defs);
     }
 
     @Test

@@ -2017,3 +2017,19 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
   - warehouse.js 新增 whCompileModel 函数（参数校验 + 结果渲染 + 成功/失败提示）。
 - **验证**：页面渲染 4 处锚点；js 200；biz 回归 **665 例全绿**；js 基线平衡 PASS=68（无新文件）。
 - 下一步（Wave205）：方向 D——数仓数据质量规则（空值率/唯一性/波动率模板——对接巡检体系）。
+
+
+## 186. Wave205 交付（2027-01-01 11:50）：SCD2 Oracle 171 真机全链路闭环 + Oracle 兼容修复（用户意见）
+
+- **背景（用户意见）**：「完成的开发的都需要真实在 170 和 171 两台机器上的数据库进行真实测试」。
+- **三库真实探测**：170 Kingbase/MySQL 均「No space left on device」（数据盘满——外部环境限制）；**171 Oracle 完全可用**。
+- **SCD2 Oracle 171 真机全链路闭环**：
+  - 源 ODS_USER 22 行 → /scd2/build → **22 行全开链**（valid_to=9999-12-31 ✓）；
+  - 源 UPDATE 3 行（id 10/11/12）→ /scd2/sync → **changed=3、closed=3、opened=3**；
+  - 终态 total=25（22 现行 + 3 历史）：**封链（is_current=0 + valid_to 封链时刻）、新链（id10 BAL=1555）、不变行不动**——SCD2 蜈蚣表语义完整闭环。
+- **Oracle 兼容缺陷两处修复**（真机暴露）：
+  - Oracle 无 VARCHAR 类型（ORA-00902）→ 拉链三列按库分派 VARCHAR2；
+  - JDBC 元数据裸 VARCHAR2 无精度（ORA-00906）→ 变长类型无精度补默认 (255)。
+- **测试**：Wave205Scd2OracleFixTest 6 例——biz 全量回归 **671 例全绿**（665+6）。
+- 170 数据盘满（KB/MY 无法写）——待外部清理后补 KB/MY 侧真机（170 无 SSH 权限不可代清）。
+- 下一步（Wave206）：方向 D——数仓数据质量规则；170 盘恢复后补 KB/MY 真机。

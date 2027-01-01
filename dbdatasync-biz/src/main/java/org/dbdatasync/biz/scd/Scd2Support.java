@@ -93,10 +93,13 @@ public final class Scd2Support {
             return buildAnalyticScd2Ddl(targetTable, defs, keys);
         }
         boolean mysql = type.contains("MYSQL");
+        // Wave205：Oracle 无 VARCHAR 类型（ORA-00902）——拉链三列日期串类型按库分派
+        boolean oracle = type.contains("ORACLE");
+        String varcharType = oracle ? "VARCHAR2(32)" : "VARCHAR(32)";
         String q = mysql ? "`" : "\"";
         List<String> allDefs = new ArrayList<>(defs);
-        allDefs.add(q + VALID_FROM + q + " VARCHAR(32)");
-        allDefs.add(q + VALID_TO + q + " VARCHAR(32)");
+        allDefs.add(q + VALID_FROM + q + " " + varcharType);
+        allDefs.add(q + VALID_TO + q + " " + varcharType);
         allDefs.add(q + IS_CURRENT + q + " INT");
         return "CREATE TABLE " + q + targetTable + q + " (" + String.join(", ", allDefs) + ")";
     }

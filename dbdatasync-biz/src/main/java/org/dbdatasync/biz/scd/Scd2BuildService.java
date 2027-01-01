@@ -164,7 +164,7 @@ public class Scd2BuildService {
     /** 列定义清单（"列名 类型"——DDL 透传正确形态） */
     private List<String> columnDefs = new ArrayList<>();
 
-    /** 列定义组装（列名引号包装 + 类型——静态纯函数可测） */
+    /** 列定义组装（列名引号包装 + 类型——静态纯函数可测；Wave205：Oracle VARCHAR→VARCHAR2 映射） */
     static List<String> buildColumnDefs(List<String> columns, List<String> types) {
         List<String> defs = new ArrayList<>();
         int n = columns == null ? 0 : columns.size();
@@ -172,6 +172,15 @@ public class Scd2BuildService {
             String name = columns.get(i);
             String type = (types != null && i < types.size() && types.get(i) != null && !types.get(i).trim().isEmpty())
                     ? types.get(i).trim() : "VARCHAR(255)";
+            // Wave205：Oracle 源列 VARCHAR 映射 VARCHAR2（JDBC 元数据可能返回 VARCHAR）
+            if ("VARCHAR".equalsIgnoreCase(type)) {
+                type = "VARCHAR2";
+            }
+            // Wave205：变长类型无精度补默认长度（Oracle VARCHAR2 裸类型 ORA-00906/00907）
+            if (("VARCHAR2".equalsIgnoreCase(type) || "VARCHAR".equalsIgnoreCase(type))
+                    && !type.contains("(")) {
+                type = type.toUpperCase(Locale.ROOT) + "(255)";
+            }
             defs.add(name + " " + type);
         }
         return defs;
@@ -183,8 +192,7 @@ public class Scd2BuildService {
         ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
         // Wave197：列定义（列名+类型）——DDL 语法正确；分析端 keyColumns 透传 UNIQUE KEY
         String ddl = Scd2Support.buildScd2Ddl(config.getConnectorType(), targetTable,
-                this.columnDefs != null && !this.columnDefs.isEmpty() ? this.columnDefs : snapshot.columns, keyColumns);
-        String insertSql = Scd2Support.buildOpenChainInsertSql(config.getConnectorType(),
+                this.columnDefs != null && !this.columnDefs.isEmpty() ? this.columnDefs : snapshot.columns, keyColumns);        String insertSql = Scd2Support.buildOpenChainInsertSql(config.getConnectorType(),
                 targetTable, snapshot.columns);
         String closeAllSql = Scd2Support.buildCloseAllSql(config.getConnectorType(), targetTable);
         long[] inserted = {0};
