@@ -2294,14 +2294,35 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 下一步（Wave219）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或追踪定时采集（Scheduler 挂钩——参照质量报告轮询）。
 
 
-## 200. Wave219 交付（2027-01-02 04:20）：追踪定时采集轮询（承接 Wave218——无人值守快照采集）
+## 200. Wave219 交付（2027-01-02 04:10）：表数据追踪定时轮询（追踪定时采集——到期判定 · 轮次环形 · Scheduler 挂钩）
 
-- **交付**：
-  - **TrackerRegistry 轮询纯函数**：buildPollRound（分级计数 + 播报行）/ mergePollRounds（环形 20 条）/ formatPollLine。
-  - **TrackerService**：pollOnce（全部目标采集 + 轮询历史落盘 warehouse-tracker-polls.json 原子写）/ pollStatus（latest + 历史）。
-  - **TrackerScheduler**：@Scheduled initialDelay 3 分钟 / fixedDelay 默认 30 分钟（可配 warehouse.tracker.fixedDelayMs）/ 开关 warehouse.tracker.enabled / 单轮异常不中断。
-  - **Controller**：/warehouse/tracker/poll-status（只读白名单）+ /poll-now（写）；前端追踪区块「定时轮询」行（手动轮询按钮 + 最近轮询展示）。
-- **真机验证**：poll-now 采集 1 目标（Oracle ODS_USER——DELETE 恢复后 -3 行被检出 MAJOR · 耗时 687ms）；poll-status 历史返回。
-- **环境修复**：全量回归 58 initializationError（test-classes 陈旧产物——删目录强制重编恢复）。
-- **测试**：Wave219TrackerPollTest 4 例——biz 全量回归 **898 例全绿**（884+4+replay 类 11 例恢复）。
-- 下一步（Wave220）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或 MAJOR 变更联动告警通知箱评估。
+- **交付**（承接 Wave218 表数据追踪——快照从手动采集扩展为定时轮询，参照 Wave208 质量报告轮询）：
+  - **TrackerRegistry 轮询纯函数**（biz/warehouse，可单测）：
+    - **normalizePollInterval**——周期归一（空 → 缺省 30 分钟；非正整数拒绝；1~1440 分钟超界拒绝）；**normalizePollEnabled**——开关归一（空 → 缺省启用；true/1/on/yes · false/0/off/no · 其余拒绝）；
+    - **parseTargetKeys**——目标键清单解析（逗号/中文逗号/分号/空白分隔 · 小写归一 · 去重保序 · 空 = 全部追踪目标）；**filterTargetsByKeys**——按目标键过滤（忽略大小写 · 保持 targets 原顺序）；**unknownKeys**——未知目标键校验（保序）；
+    - **intervalMillis / isPollDue / nextPollAt**——周期毫秒与到期判定（从未执行 → 立即到期；距上次轮询满一个周期才到期）；**formatPollTime**——轮询时间格式（MM-dd HH:mm）；
+    - **buildPollRound**——轮次计数（collected 的 diff.changeLevel 取 重大/轻微/无变化/基线 计数 + 耗时 + 播报行）；**mergePollRounds**——轮次环形 20 轮（新 → 旧）；**formatPollLine**——轮次播报行（「采集 N 目标 · 重大 a · 轻微 b · 无变化 c · 基线 d · 耗时 Xms」）；
+    - **formatScheduleLine**——调度播报行（「定时采集 启用 · 周期 30 分钟 · 目标 全部 · 最近 MM-dd HH:mm 采集 N 目标（重大 a · 轻微 b · 无变化 c · 基线 d） · 历史 N 轮」）；**filterPollRounds**——轮次筛选（onlyChanges 只保留重大或轻微 > 0 的轮次 + limit 缺省 10 · 上限 50）；
+  - **TrackerService**（@Service）：snapshot 采集循环抽取为 **collectInto**（snapshot 与定时轮询共用——快照环形 + 差异定级）；**schedule**（只读——enabled/intervalMinutes/targetKeys/lastPollAt/nextPollAt/due/rounds/latestRound/summaryLine）；**scheduleSave**（写——enabled/intervalMinutes/targetKeys 校验归一 + 未知目标键拒绝）；**scheduleRuns**（只读——onlyChanges/limit 筛选 + total/returned）；**scheduleRun**（写——按配置目标键过滤 → collectInto 快照差异落盘 → 轮次入环形（roundNo 单调 · trigger=manual/schedule）→ lastPollAt/roundSeq 落盘）；**pollTick**（Scheduler 入口——停用 DISABLED / 未到期 NOT_DUE / 无目标 NO_TARGET 跳过，到期执行一轮）；落盘 `/datasync/run-wave32/data/warehouse-tracker-schedule.json`（enabled/intervalMinutes/targetKeys/lastPollAt/roundSeq/rounds——原子写：先删目标再 move；无文件缺省停用配置）；
+  - **TrackerController**：POST /warehouse/tracker/schedule|schedule-runs（只读白名单 2 端点）+ /schedule-save|schedule-run（写端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 2 端点；
+  - **TrackerScheduler**（@Component("trackerScheduler")）：@Scheduled(initialDelay=90s, fixedDelayString="${warehouse.tracker.tickMs:60000}") tick → trackerService.pollTick(now)；开关 warehouse.tracker.enabled（默认 true）；实际轮询周期由落盘配置 intervalMinutes 决定（改周期无需重启）；单轮异常仅记日志不中断后续轮次；
+  - **前端**：warehouse/index 表数据追踪区块新增定时采集配置行（启用下拉 / 周期（分钟，缺省 30）/ 目标键清单（逗号分隔，空=全部）+ 保存定时配置 / 立即执行一轮 / 调度历史 三按钮 + 状态播报行）；warehouse.js 新增 4 函数（whTrackerScheduleLoad / whTrackerScheduleSave / whTrackerScheduleRun / whTrackerScheduleHistory）+ DOMContentLoaded 加载；
+  - **巡检对接**：tools/all_check.sh 0.65 段追加「表数据追踪」定时轮询摘要行（读 warehouse-tracker-schedule.json 输出 state/interval/targets/rounds/last/collected/major/minor/none/baseline——仅记录不计失败）；
+  - **手册**：更新 26.7 边界（快照支持手动 + 定时轮询采集）+ 新增 26.8 「表数据追踪定时轮询（Wave219）」小节 + 变更记录 Wave219 行 + 文档基线 Wave219。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · SYSTEM.ODS_USER 常驻 20 行）：
+  - **初始 schedule**：enabled=false · intervalMinutes=30 · targetKeys=[] · roundCount=0 → summaryLine=`定时采集 停用 · 周期 30 分钟 · 目标 全部 · 尚无轮次`（无配置缺省停用）；
+  - **schedule-save**：enabled=true · intervalMinutes=1 · targetKeys=1570390719229726720|system|ods_user → `定时采集 启用 · 周期 1 分钟 · 目标 1 个 · 尚无轮次`；schedule 状态 nextPollAt=0 · due=true；
+  - **schedule-run 第 1 轮（manual）**：采集 1 目标 · 重大 0 · 轻微 0 · 无变化 1 · 基线 0 · 耗时 656ms；ODS_USER 20 行无变化（20 → 20 · NONE）；nextPollAt=lastPollAt+60s · due=false；
+  - **Scheduler 自动采集**：04:08:02 tick 第 2 轮（trigger=schedule · 耗时 718ms · 无变化 1）；04:10:03 tick 第 4 轮（trigger=schedule · 重大 1 · 耗时 670ms）——**真机验证 tick 到期自动触发**；
+  - **行变化场景**：INSERT ID=1001 → schedule-run 第 3 轮（manual）→ 差异 **+1 · 5.0% · MAJOR 重大变更**（20 → 21）；DELETE ID=1001 → 恢复 20 行 → 第 4 轮自动 tick 差异 **-1 · 4.8% · MAJOR 重大变更**（21 → 20）；
+  - **schedule-runs**：total=4（新 → 旧 round4 schedule / round3 manual / round2 schedule / round1 manual）；onlyChanges=true → total=4 returned=2（round4 重大 1 + round3 重大 1）；limit=1 → returned=1（round4）；limit=abc → 「limit 必须为正整数: abc」；limit=-1 同拒绝；
+  - **快照历史**：snapshotCount=8（环形 20 条内）；差异链：21 → 20（-1 · 4.8% 重大变更）/ 20 → 21（+1 · 5.0% 重大变更）/ 20 → 20（无变化）；
+  - **负例 7 项**：intervalMinutes=abc → 「轮询周期必须为正整数（分钟）: abc」；intervalMinutes=0 → 同上；intervalMinutes=2000 → 「轮询周期须在 1~1440 分钟之间: 2000」；enabled=maybe → 「enabled 仅支持 true / false: maybe」；targetKeys=nosuch|system|t9 → 「目标键不存在（请先添加追踪目标）: nosuch|system|t9」；limit=abc / limit=-1 → 「limit 必须为正整数: ...」（负例后配置与轮次状态不变）；
+  - **最终常驻配置**：enabled=true · intervalMinutes=30 · targetKeys=[]（全部）→ summaryLine=`定时采集 启用 · 周期 30 分钟 · 目标 全部 · 最近 01-02 04:10 采集 1 目标（重大 1 · 轻微 0 · 无变化 0 · 基线 0） · 历史 4 轮`；nextPollAt=lastPollAt+30min · due=false；落盘 `warehouse-tracker-schedule.json`（4 轮）+ `warehouse-trackers.json`（8 快照）；
+  - 页面锚点 7 新增全命中（whTrackerSchEnabled / whTrackerSchInterval / whTrackerSchKeys / whTrackerScheduleLine / whTrackerScheduleSave / whTrackerScheduleRun / whTrackerScheduleHistory）+ JS 4 函数全命中（/js/warehouse/warehouse.js）；
+  - **常驻保留**：ODS_USER 20 行（未改动——INSERT/DELETE 仅临时 ID=1001 已删除）；定时配置 4 轮历史保留；`warehouse-quality-rules.json` 绑定未改动。
+
+- **测试**：**Wave219TrackerPollTest 15 例**（buildPollRound 计数 2 例 / mergePollRounds 环形顺序 / formatPollLine 容错 / normalizePollInterval 缺省+边界 2 例 / normalizePollEnabled / parseTargetKeys 分隔去重 / filterTargetsByKeys 空=全部+保序 / unknownKeys / isPollDue+nextPollAt / formatPollTime / formatScheduleLine 变体 / filterPollRounds onlyChanges+limit / 端到端链路）——biz 全量回归 **1161 例全绿**（surefire 实跑口径；1146 + 本轮 15）。
+
+- 下一步（Wave220）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或追踪差异通知联动（MAJOR 变更接入告警通知箱/webhook——复用 Wave215/216 通知渠道）。

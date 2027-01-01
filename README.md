@@ -2433,10 +2433,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 测试 10 例——biz **883 例**全绿（873+10）。前端「表数据追踪」区块。
 
 
-## 235. Wave219：追踪定时采集轮询（2027-01-02）
+## 235. Wave219：追踪定时轮询（2027-01-02）
 
-- **TrackerScheduler**：30 分钟一轮（可配/可关）无人值守快照采集；轮询历史落盘环形 20 条（分级计数 + 播报行）。
-- **/warehouse/tracker/poll-status（只读）+ /poll-now（手动触发）**；前端「手动轮询」按钮。
-- 真机验证：poll-now 检出 ODS_USER -3 行（MAJOR · 687ms）。
-- 环境修复：test-classes 陈旧产物致 58 initializationError——强制重编恢复。
-- 测试 4 例——biz **898 例**全绿（含 replay 11 例恢复）。
+- **TrackerRegistry 轮询纯函数**：周期/开关归一（缺省 30 分钟 · 1~1440）；目标键清单解析与过滤（空=全部 · 未知键拒绝）；到期判定 isPollDue/nextPollAt；轮次计数 buildPollRound（重大/轻微/无变化/基线 + 播报行）；轮次环形 20 轮 mergePollRounds；调度播报行 formatScheduleLine；轮次筛选 filterPollRounds（onlyChanges + limit 缺省 10 · 上限 50）。
+- **TrackerService/Controller**：schedule 只读配置与状态；scheduleSave 保存配置；scheduleRuns 轮次历史；scheduleRun 执行一轮（复用 collectInto 快照差异采集 → 轮次入环形 → lastPollAt/roundSeq 落盘）；pollTick 定时判定入口；落盘 warehouse-tracker-schedule.json（原子写）；端点 `/warehouse/tracker/schedule|schedule-runs`（只读白名单）+ `/schedule-save|schedule-run`（写）。
+- **TrackerScheduler**：@Scheduled tick 60 秒（warehouse.tracker.tickMs 可配 · warehouse.tracker.enabled 开关 · initialDelay 90 秒）——实际周期由配置 intervalMinutes 决定（改周期无需重启）；单轮异常仅记日志不中断。
+- **前端**：表数据追踪区块定时采集配置行（启用/周期/目标键 + 保存定时配置/立即执行一轮/调度历史 + 状态播报行 · js 4 函数）；巡检 0.65 段追加「表数据追踪」定时轮询摘要行。
+- **Oracle 171 真机闭环**：手动第 1 轮（20 行 NONE）→ Scheduler 自动第 2 轮（04:08:02 trigger=schedule）→ INSERT 1 行 → 第 3 轮差异 +1 · 5.0% MAJOR → DELETE 恢复 → Scheduler 自动第 4 轮（04:10:03）差异 -1 · 4.8% MAJOR；onlyChanges 筛选 / limit / 7 项负例拒绝；最终常驻配置 enabled=true · 30 分钟 · 全部目标（4 轮历史）。
+- 测试 **Wave219TrackerPollTest 15 例**——biz 全量回归 **1161 例全绿**（1146+15 · surefire 实跑口径）；手册基线 Wave219 + 26.8 定时轮询小节。
