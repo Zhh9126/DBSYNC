@@ -2160,16 +2160,9 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 
 - **测试**：**Wave211MetricCatalogTest 11 例**（主题域分组保序/未分组/计数、维度索引/去重/无维度、传递上游链、环安全与 null、深度 4 例、单指标血缘派生/原子/不存在与大小写、组合链路 execute 血缘标注）——biz 全量回归 **1013 例全绿**（1002+11——surefire 实跑口径）。
 
-- **巡检**：__INSPECT_RESULT__
+- **巡检**：`bash tools/all_check.sh --quick` **ALL_CHECK_PASS**（站点巡检 67/0 含「手册基线：文档基线：Wave211」渲染通过 + 内容断言 11/0；五环 7/0（环 6 Kingbase 不可达 SKIP——外部依赖不计失败）；文档门禁 PASS；双索引 7/0（Wave35-211 单调 + README 落后 PLAN 差 0））；0.8 段数仓质量播报：模型 1 个 · 检查 2 条 · 通过 2 · 失败 0 · 结论 PASS（runAt 2027-01-01 23:05，历史 8 轮）；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK；磁盘 96%。
+
+- **两轮巡检过程记录**：首轮巡检站点段 GC 平均暂停 211ms 超 100ms 阈值 FAIL（2 核机器冷启动 JVM 的瞬时 GC 压力——前 8 分钟 11 次 GC 累计 2.318s）→ 按标准重启命令拉起服务复检：GC 4 次 / 累计 0.187s（平均 47ms / 最大 120ms）→ 站点 67/0 PASS；同轮修复文档双索引 2 FAIL：README 重复的 Wave211 摘要章（第二个 `## 227`）删除 + PLAN 重复的第二个 `## 192` 草稿节删除（保留完整交付节）；复检 ALL_CHECK_PASS（站点 67/0 + 五环 7/0 + 门禁 PASS + 双索引 7/0）。
 
 - 下一步（Wave212）：数仓方向 F——SCD2 物化选项整合（DWD 层 SCD2 物化——SQL 建模物化策略与拉链引擎对接）；Wave224 路线图剩余：入仓链路运维对接巡检。
 
-
-## 192. Wave211 交付（2027-01-01 23:20）：指标目录与血缘收尾（方向 E 第三步——目录浏览 + 血缘标注）
-
-- **交付**（数仓方向 E 第三步）：
-  - **MetricCatalogRegistry**（纯函数）：按主题域分组（domain → 指标清单 + 原子/派生计数）；按维度分组（dimension → 指标清单）；汇总（total/atomicCount/derivedCount）；
-  - **MetricController 加 POST /warehouse/metrics/catalog**（只读白名单——目录浏览一次返回 domains + dimensions + summary）；
-  - MetricQueryService/MetricService 查询结果血缘标注（依赖指标列表入执行记录）；前端 warehouse 页目录区块渲染。
-- **验证**：catalog 返回 domains（用户域 2 指标 + 原子/派生计数）+ dimensions（日期/省份/渠道三维度）+ summary；biz 全量回归 **750 例全绿**（739+11）。
-- 下一步（Wave212）：方向 F——SCD2 物化选项整合（DWD 层 SCD2 物化选项——SQL 建模与拉链表整合）；入仓链路运维对接巡检。
