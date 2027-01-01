@@ -353,6 +353,139 @@ public final class ColumnLineageRegistry {
         return sb.toString();
     }
 
+    /**
+     * 跨模型列级血缘链路图（纯函数，可单测——Wave225）：多个模型的列级血缘 → 链路列表。
+     *
+     * 对每个模型的每个目标列：源列若来自「已登记模型」（lineages 中 model 名匹配）则继续向上溯源
+     * （广度递归——已访问环防护），形成「源叶子 → … → 目标模型.列」完整链路；
+     * 源为物理表（非登记模型）时即为链路起点。输出 chains（每条 model.column 序列）+ chainCount + 播报行。
+     */
+    public static JSONObject buildLineageGraph(java.util.List<JSONObject> lineages) {
+        // 模型名 → lineage 映射（忽略大小写）
+        Map<String, JSONObject> byModel = new LinkedHashMap<>();
+        if (lineages != null) {
+            for (JSONObject lg : lineages) {
+                if (lg != null && safeText(lg.getString("model")).length() > 0) {
+                    byModel.put(safeText(lg.getString("model")).toLowerCase(Locale.ROOT), lg);
+                }
+            }
+        }
+        java.util.List<JSONObject> chains = new ArrayList<>();
+        if (lineages != null) {
+            for (JSONObject lg : lineages) {
+                if (lg == null) {
+                    continue;
+                }
+                String model = safeText(lg.getString("model"));
+                JSONArray columns = lg.getJSONArray("columns");
+                if (columns == null) {
+                    continue;
+                }
+                for (int i = 0; i < columns.size(); i++) {
+                    JSONObject c = columns.getJSONObject(i);
+                    if (c == null) {
+                        continue;
+                    }
+                    String target = safeText(c.getString("target"));
+                    JSONArray sources = c.getJSONArray("sources");
+                    if (sources == null || sources.isEmpty()) {
+                        chains.add(chainOf(model, target, java.util.Collections.singletonList(model + "." + target), "未解析"));
+                        continue;
+                    }
+                    for (int j = 0; j < sources.size(); j++) {
+                        JSONObject s = sources.getJSONObject(j);
+                        if (s == null) {
+                            continue;
+                        }
+                        String srcModel = safeText(s.getString("model"));
+                        String srcColumn = safeText(s.getString("column"));
+                        java.util.List<String> path = new ArrayList<>();
+                        path.add(model + "." + target);
+                        traceUp(srcModel, srcColumn, byModel, path, 0);
+                        java.util.Collections.reverse(path);
+                        chains.add(chainOf(model, target, path, null));
+                    }
+                }
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("chains", chains);
+        out.put("chainCount", chains.size());
+        StringBuilder sb = new StringBuilder();
+        sb.append("列级链路 ").append(chains.size()).append(" 条");
+        int shown = 0;
+        for (JSONObject ch : chains) {
+            if (shown >= 5) {
+                sb.append(" · …");
+                break;
+            }
+            if (shown > 0) {
+                sb.append(" · ");
+            }
+            sb.append(String.join(" → ", (java.util.List<String>) ch.get("path")));
+            shown++;
+        }
+        out.put("summaryLine", sb.toString());
+        return out;
+    }
+
+    /** 向上溯源（辅助——环防护与深度上限 20） */
+    private static void traceUp(String srcModel, String srcColumn, Map<String, JSONObject> byModel,
+                                java.util.List<String> path, int depth) {
+        String key = srcModel.toLowerCase(Locale.ROOT);
+        path.add(srcModel + "." + srcColumn);
+        if (depth >= 20) {
+            return;
+        }
+        JSONObject upstream = byModel.get(key);
+        if (upstream == null) {
+            return; // 物理表（非登记模型）——链路起点
+        }
+        // 上游模型中找该列的目标（或星号传递）
+        JSONArray columns = upstream.getJSONArray("columns");
+        if (columns == null) {
+            return;
+        }
+        for (int i = 0; i < columns.size(); i++) {
+            JSONObject c = columns.getJSONObject(i);
+            if (c == null) {
+                continue;
+            }
+            String t = safeText(c.getString("target"));
+            if (!t.equals(srcColumn) && !"*".equals(t)) {
+                continue;
+            }
+            JSONArray sources = c.getJSONArray("sources");
+            if (sources == null || sources.isEmpty()) {
+                return;
+            }
+            // 取第一源继续向上（多源链路分链展示——此处取首源为主链）
+            JSONObject s = sources.getJSONObject(0);
+            if (s == null) {
+                return;
+            }
+            String nextModel = safeText(s.getString("model"));
+            String nextColumn = safeText(s.getString("column"));
+            if ((nextModel + "." + nextColumn).equalsIgnoreCase(path.get(path.size() - 1))) {
+                return; // 自引用防护
+            }
+            traceUp(nextModel, nextColumn, byModel, path, depth + 1);
+            return;
+        }
+    }
+
+    /** 链路条目构造（辅助） */
+    private static JSONObject chainOf(String model, String target, java.util.List<String> path, String note) {
+        JSONObject ch = new JSONObject();
+        ch.put("model", model);
+        ch.put("target", target);
+        ch.put("path", path);
+        if (note != null) {
+            ch.put("note", note);
+        }
+        return ch;
+    }
+
     /** 加源（辅助——去重） */
     private static void addSource(List<JSONObject> sources, String model, String column) {
         addSource(sources, model, column, false);

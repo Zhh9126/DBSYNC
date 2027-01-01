@@ -56,6 +56,9 @@ public class SqlModelScheduleService {
     /** SQL 建模调度配置与轮次历史落盘文件 */
     private static final File SCHEDULE_STORE = new File("/datasync/run-wave32/data/warehouse-sql-schedule.json");
 
+    /** Wave225：列级血缘快照落盘文件 */
+    private static final File LINEAGE_SNAPSHOT_STORE = new File("/datasync/run-wave32/data/warehouse-column-lineage.json");
+
     @Resource
     private ProfileComponent profileComponent;
 
@@ -140,6 +143,121 @@ public class SqlModelScheduleService {
         out.put("total", lineages.size());
         out.put("unresolvedTotal", unresolvedTotal);
         return out;
+    }
+
+    /**
+     * 列级血缘影响分析（只读——Wave225）：sourceModel 必填（模型名或血缘图中的上游表名）；
+     * sourceColumn 可选（缺省 * = 整表）。返回受影响下游列（直接/间接 + 路径链）+ 血缘图摘要 + 播报行。
+     */
+    public JSONObject columnLineageImpact(Map<String, String> params) {
+        String sourceModel = params == null ? null : params.get("sourceModel");
+        String sourceColumn = params == null ? null : params.get("sourceColumn");
+        List<JSONObject> lineages = currentLineages();
+        JSONObject impact = ColumnLineageImpactRegistry.impactOf(lineages, sourceModel, sourceColumn);
+        JSONObject graph = ColumnLineageImpactRegistry.buildGraph(lineages);
+        JSONObject out = new JSONObject();
+        out.putAll(impact);
+        out.put("modelCount", Integer.valueOf(lineages.size()));
+        out.put("graphNodeCount", graph.get("nodeCount"));
+        out.put("graphEdgeCount", graph.get("edgeCount"));
+        out.put("graph", graph);
+        return out;
+    }
+
+    /**
+     * 血缘快照保存（写——Wave225）：当前登记模型的列级血缘解析结果落盘
+     * warehouse-column-lineage.json（原子写：先删目标再 move）。
+     */
+    public synchronized JSONObject lineageSnapshotSave() {
+        JSONObject snapshot = ColumnLineageImpactRegistry.buildSnapshot(
+                currentLineages(), System.currentTimeMillis());
+        persistJson(LINEAGE_SNAPSHOT_STORE, snapshot, "列级血缘快照保存失败");
+        JSONObject out = new JSONObject();
+        out.put("saved", Boolean.TRUE);
+        out.put("savedAt", snapshot.get("savedAt"));
+        out.put("savedAtText", snapshot.getString("savedAtText"));
+        out.put("modelCount", snapshot.get("modelCount"));
+        out.put("columnCount", snapshot.get("columnCount"));
+        out.put("unresolvedTotal", snapshot.get("unresolvedTotal"));
+        out.put("summaryLine", "列级血缘快照已保存（" + snapshot.getString("savedAtText")
+                + "）：模型 " + snapshot.get("modelCount") + " 个 · 列 " + snapshot.get("columnCount")
+                + " · 未解析 " + snapshot.get("unresolvedTotal"));
+        return out;
+    }
+
+    /**
+     * 血缘快照与比对（只读——Wave225）：读取落盘快照与当前登记模型列级血缘对比
+     * （新增 / 删除 / 变更 / 未变）+ 播报行；无快照时返回 exists=false + 首次快照对比行。
+     */
+    public JSONObject lineageSnapshot() {
+        List<JSONObject> lineages = currentLineages();
+        JSONObject saved = loadJson(LINEAGE_SNAPSHOT_STORE);
+        boolean exists = saved != null;
+        long savedAt = exists ? saved.getLongValue("savedAt") : 0L;
+        List<JSONObject> prev = new ArrayList<>();
+        if (exists) {
+            JSONArray arr = saved.getJSONArray("lineages");
+            if (arr != null) {
+                for (int i = 0; i < arr.size(); i++) {
+                    JSONObject item = arr.getJSONObject(i);
+                    if (item != null) {
+                        prev.add(item);
+                    }
+                }
+            }
+        }
+        JSONObject diff = ColumnLineageImpactRegistry.diffSnapshots(prev, lineages, savedAt);
+        diff.put("exists", Boolean.valueOf(exists));
+        JSONObject out = new JSONObject();
+        out.put("exists", Boolean.valueOf(exists));
+        out.put("savedAt", Long.valueOf(savedAt));
+        out.put("savedAtText", ColumnLineageImpactRegistry.formatTime(savedAt));
+        out.put("snapshotModelCount", exists ? Integer.valueOf(prev.size()) : Integer.valueOf(0));
+        out.put("currentModelCount", Integer.valueOf(lineages.size()));
+        out.put("diff", diff);
+        out.put("summaryLine", diff.getString("summaryLine"));
+        return out;
+    }
+
+    /** 当前登记模型的列级血缘解析（Wave225 复用——逐模型 ColumnLineageRegistry.buildColumnLineage） */
+    private List<JSONObject> currentLineages() {
+        List<JSONObject> lineages = new ArrayList<>();
+        for (JSONObject m : loadModels()) {
+            if (m == null) {
+                continue;
+            }
+            lineages.add(ColumnLineageRegistry.buildColumnLineage(
+                    m.getString("modelName"), m.getString("targetTable"), m.getString("modelSql")));
+        }
+        return lineages;
+    }
+
+    /** 通用 JSON 落盘（原子写：先删目标再 move） */
+    private void persistJson(File store, JSONObject root, String errorPrefix) {
+        try {
+            store.getParentFile().mkdirs();
+            File tmp = new File(store.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, root.toJSONString(), StandardCharsets.UTF_8);
+            if (store.exists()) {
+                FileUtils.deleteQuietly(store);
+            }
+            FileUtils.moveFile(tmp, store);
+        } catch (Exception e) {
+            throw new IllegalStateException(errorPrefix + ": " + e.getMessage());
+        }
+    }
+
+    /** 通用 JSON 读取（不存在 / 解析失败返回 null） */
+    private JSONObject loadJson(File store) {
+        try {
+            if (!store.exists() || store.length() == 0) {
+                return null;
+            }
+            return JSON.parseObject(FileUtils.readFileToString(store, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.warn("JSON 落盘读取失败（回退空）: {} - {}", store.getName(), e.getMessage());
+            return null;
+        }
     }
 
     public JSONObject listModels(Map<String, String> params) {

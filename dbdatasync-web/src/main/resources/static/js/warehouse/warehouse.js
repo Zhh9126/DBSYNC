@@ -263,6 +263,97 @@
         });
     };
 
+    /** Wave225：列级血缘影响分析（源模型/源列 → 受影响下游列·直接/间接·路径链） */
+    window.whSqlLineageImpact = function () {
+        doPoster('/warehouse/sql-model/column-lineage-impact', {
+            sourceModel: val('whLineageSourceModel'),
+            sourceColumn: val('whLineageSourceCol')
+        }, function (response) {
+            var line = document.getElementById('whLineageLine');
+            var pre = document.getElementById('whLineageResult');
+            if (!response || !response.success) {
+                if (line) {
+                    line.textContent = '影响分析失败：' + ((response && response.message) || '未知错误');
+                }
+                return;
+            }
+            var d = response.data || {};
+            if (line) {
+                line.textContent = d.summaryLine || ('影响分析 ' + (d.source || ''));
+            }
+            if (pre) {
+                var lines = [d.summaryLine || ''];
+                lines.push('血缘图：节点 ' + (d.graphNodeCount || 0) + ' · 边 ' + (d.graphEdgeCount || 0)
+                    + ' · 模型 ' + (d.modelCount || 0));
+                (d.impacted || []).forEach(function (it) {
+                    var p = (it.path || []).join(' → ');
+                    lines.push((it.direct ? '[直接] ' : '[间接·' + it.depth + ' 跳] ') + it.node + (p ? '  ' + p : ''));
+                });
+                if ((d.total || 0) === 0) {
+                    lines.push('未找到受影响的下游列');
+                }
+                pre.textContent = lines.join('\n');
+            }
+        });
+    };
+
+    /** Wave225：保存列级血缘快照（当前登记模型的列级解析结果落盘） */
+    window.whSqlLineageSnapshotSave = function () {
+        doPoster('/warehouse/sql-model/lineage-snapshot-save', {}, function (response) {
+            var line = document.getElementById('whLineageLine');
+            var pre = document.getElementById('whLineageResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (line) {
+                    line.textContent = d.summaryLine || '列级血缘快照已保存';
+                }
+                if (pre) {
+                    pre.textContent = (d.summaryLine || '')
+                        + '\n保存时间：' + (d.savedAtText || '—');
+                }
+            } else if (line) {
+                line.textContent = '快照保存失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave225：列级血缘快照对比（落盘快照 vs 当前登记模型） */
+    window.whSqlLineageSnapshot = function () {
+        doPoster('/warehouse/sql-model/lineage-snapshot', {}, function (response) {
+            var line = document.getElementById('whLineageLine');
+            var pre = document.getElementById('whLineageResult');
+            if (!response || !response.success) {
+                if (line) {
+                    line.textContent = '快照对比失败：' + ((response && response.message) || '未知错误');
+                }
+                return;
+            }
+            var d = response.data || {};
+            var diff = d.diff || {};
+            if (line) {
+                line.textContent = d.summaryLine || '血缘快照对比';
+            }
+            if (pre) {
+                var lines = [d.summaryLine || ''];
+                lines.push('快照：' + (d.exists ? ('保存于 ' + (d.savedAtText || '—') + ' · ' + (d.snapshotModelCount || 0) + ' 模型')
+                    : '尚无快照') + ' · 当前 ' + (d.currentModelCount || 0) + ' 模型');
+                (diff.added || []).forEach(function (it) {
+                    lines.push('[新增] ' + it.model + ' · ' + (it.columnCount || 0) + ' 列');
+                });
+                (diff.removed || []).forEach(function (it) {
+                    lines.push('[删除] ' + it.model + ' · ' + (it.columnCount || 0) + ' 列');
+                });
+                (diff.changed || []).forEach(function (it) {
+                    lines.push('[变更] ' + it.model + ' · ' + (it.reason || ''));
+                });
+                if (diff.identical) {
+                    lines.push('与基线一致');
+                }
+                pre.textContent = lines.join('\n');
+            }
+        });
+    };
+
     /** Wave223：SQL 建模模型登记列表 */
     window.whSqlModelList = function () {
         doPoster('/warehouse/sql-model/models', {}, function (response) {
@@ -1948,6 +2039,7 @@
         window.whTrackerNotifyLoad();
         window.whLoadLayers();
         window.whSqlScheduleLoad();
+        window.whSqlLineageSnapshot();
         window.whLoadModels();
         window.whLoadQualityTemplates();
         window.whLoadQualityBindings();

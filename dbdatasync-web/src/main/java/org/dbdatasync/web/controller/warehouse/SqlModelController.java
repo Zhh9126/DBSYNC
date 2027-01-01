@@ -66,6 +66,39 @@ public class SqlModelController {
         }
     }
 
+    /** Wave225：列级血缘影响分析（只读白名单——sourceModel 必填 + sourceColumn 缺省 * → 受影响下游列 + 血缘图） */
+    @PostMapping("/column-lineage-impact")
+    public RestResult columnLineageImpact(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.columnLineageImpact(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("列级血缘影响分析失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave225：血缘快照与比对（只读白名单——落盘快照 vs 当前登记模型列级血缘） */
+    @PostMapping("/lineage-snapshot")
+    public RestResult lineageSnapshot() {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.lineageSnapshot());
+        } catch (Exception e) {
+            logger.warn("血缘快照对比查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave225：血缘快照保存（写——当前登记模型列级血缘解析结果落盘，原子写） */
+    @PostMapping("/lineage-snapshot-save")
+    public RestResult lineageSnapshotSave() {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.lineageSnapshotSave());
+        } catch (Exception e) {
+            logger.warn("血缘快照保存失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     @PostMapping("/models")
     public RestResult models(HttpServletRequest request) {
         try {

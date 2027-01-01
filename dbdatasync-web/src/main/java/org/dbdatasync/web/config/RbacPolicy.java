@@ -90,6 +90,8 @@ public class RbacPolicy {
             "/warehouse/sql-model/compile",
             "/warehouse/sql-model/models",
             "/warehouse/sql-model/column-lineage",
+            "/warehouse/sql-model/column-lineage-impact",
+            "/warehouse/sql-model/lineage-snapshot",
             "/warehouse/sql-model/schedule",
             "/warehouse/sql-model/schedule-runs",
             "/warehouse/quality/templates",

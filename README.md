@@ -2483,3 +2483,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **/warehouse/sql-model/column-lineage**（只读白名单）；前端「列级血缘」按钮。
 - 真机验证：两模型血缘链正确（CNT←dwd.*、*←ODS_USER.*）。
 - 测试 12 例——biz **1230 例**全绿（1218+12）。
+
+
+## 241. Wave225：SQL 模型列级血缘影响分析（2027-01-02）
+
+- **ColumnLineageImpactRegistry 纯函数**：buildEdges 列级血缘边构建（列级解析结果 → 源节点 model.col → 目标节点 model.col 有向边）；buildGraph 血缘图（节点去重 + source/target 标记 + 节点数/边数）；impactOf 影响面反查（源模型 + 源列缺省 * → BFS 逐层传递：affected 直接/间接 + 跳数 + 路径链；星号 * 通配任意列——SELECT * 星号传递 / COUNT(*) 聚合全列；同边只处理一次 + 节点访问集合 + 深度上限 32 环安全）；源模型为空 / 不存在于血缘图拒绝；formatImpactLine 播报行；buildSnapshot 快照构建（modelCount / columnCount / unresolvedTotal）；diffSnapshots 快照比对（新增 / 删除 / 变更列数或血缘内容 / 未变 + identical）与播报行。
+- **SqlModelScheduleService/Controller**：columnLineageImpact（只读——sourceModel 必填 + sourceColumn 缺省 * → impacted + 血缘图摘要 + 播报行）；lineageSnapshotSave（写——当前登记模型列级血缘快照落盘 warehouse-column-lineage.json 原子写）；lineageSnapshot（只读——落盘快照 vs 当前登记 diff + 播报行）；Controller 3 端点（/warehouse/sql-model/column-lineage-impact 与 /lineage-snapshot 只读白名单 + /lineage-snapshot-save 写）；RbacPolicy 白名单加 2 端点。
+- **前端**：SQL 建模区块列级血缘影响分析行（源模型 / 源列 + 影响分析 / 保存血缘快照 / 快照对比三按钮 + 播报行 + 结果区）；warehouse.js 新增 3 函数（whSqlLineageImpact / whSqlLineageSnapshotSave / whSqlLineageSnapshot）+ DOMContentLoaded 加载快照对比播报行；巡检 0.65 段追加「列级血缘快照」摘要行。
+- **真机验证（Oracle 171 · 连接器 1570390719229726720 · ODS_USER 20 行未改动）**：基线 lineage —— dwd_ods_user_copy *←ODS_USER.*、dws_ods_user_cnt CNT←dwd_ods_user_copy.*（unresolvedTotal=0）；影响分析 ODS_USER.ID → 受影响 2 列（直接 1 dwd_ods_user_copy.* · 间接 1 dws_ods_user_cnt.CNT 2 跳路径完整）· dwd_ods_user_copy.* → 直接 1 · 负例 2 项（空源模型 / 未知源模型 ghost 拒绝）；快照链路：初始 exists=false 首次快照行 → 保存快照（2 模型 / 2 列 / 未解析 0）→ 对比 identical=true 未变 2；临时登记具体列三跳链 dwd_user_cols（SELECT ID, NAME FROM ODS_USER）→ dws_user_cols（ID AS USER_ID）→ ads_user_cols（COUNT(USER_ID) AS CNT）→ 对比新增 1→3 模型；改 dwd_user_cols 加列 2→3 → 对比变更 1「列数变化（2 → 3）」未变 4；影响分析 ODS_USER.ID（5 模型图 9 节点 6 边）→ 受影响 5 列（直接 2 · 间接 3：dwd_ods_user_copy.* / dwd_user_cols.ID / dws_ods_user_cnt.CNT / dws_user_cols.USER_ID / ads_user_cols.CNT 3 跳）；ODS_USER.NAME → 3 列（直接 2 · 间接 1）；无下游列 dwd_user_cols.NAME → 未找到受影响的下游列；删除临时模型 3 个 → 对比删除 3 · 未变 2；收尾保存快照 2 模型与基线一致；页面锚点 7 新增全命中 + JS 3 函数全命中；ODS_USER 20 行未改动、warehouse-quality-rules.json 绑定未改动。
+- **附：跨模型链路图（并发协作交付，纯函数层）**：ColumnLineageRegistry.buildLineageGraph（向上溯源：源列来自已登记模型则继续向上，环防护 + 深度上限 20 + 自引用防护 → 「源叶子 → … → 目标模型.列」完整链路；未解析列记 note=未解析；输出 chains / chainCount / 播报行）+ Wave225LineageGraphTest 5 例——未接端点。
+- 测试 18 + 5 例——biz **1253 例**全绿（surefire 实跑口径）。

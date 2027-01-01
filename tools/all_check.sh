@@ -242,6 +242,22 @@ else
   echo "  SQL 建模调度: 尚无调度配置"
 fi
 
+# Wave225：列级血缘快照摘要（warehouse-column-lineage.json——模型数 / 列数 / 未解析 + 保存时间）
+if [ -f "$WH_DATA/warehouse-column-lineage.json" ]; then
+  CLN_SUM=$(python3 -c "
+import json, io, datetime
+try:
+    d = json.load(io.open('$WH_DATA/warehouse-column-lineage.json', encoding='utf-8'))
+    ts = datetime.datetime.fromtimestamp((d.get('savedAt') or 0) / 1000).strftime('%m-%d %H:%M')
+    print('saved={} models={} columns={} unresolved={}'.format(ts, d.get('modelCount', 0), d.get('columnCount', 0), d.get('unresolvedTotal', 0)))
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+  echo "  列级血缘快照: $CLN_SUM"
+else
+  echo "  列级血缘快照: 尚无血缘快照"
+fi
+
 # Wave217：数仓能力全景（六域聚合播报——调用 /warehouse/landscape/summary）
 LS_COOKIE=/tmp/.whls.$$
 curl -s -c "$LS_COOKIE" -o /dev/null -d "username=admin&password=admin" http://127.0.0.1:18686/login 2>/dev/null

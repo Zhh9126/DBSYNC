@@ -2469,3 +2469,31 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机验证**：常驻两模型血缘链正确（dws CNT←dwd.* 聚合 · dwd *←ODS_USER.* 传递 · unresolvedTotal=0）。
 - **测试**：Wave224ColumnLineageTest 12 例——biz 全量回归 **1230 例全绿**（1218+12·surefire 实跑口径）。
 - 下一步（Wave225）：真机窗口补齐（170 Kingbase 恢复后全链路 / Oracle 171 定时调度观察）；或通知渠道邮件（SMTP 凭据就绪后）；或列级血缘前端图示化（当前树形文本）。
+
+
+## 205. Wave225 交付（2027-01-02 07:20）：SQL 模型列级血缘影响分析（影响面反查 · 传递闭包 · 血缘快照与比对）
+
+- **交付**（数仓方向 C 深化——列级血缘从「解析展示」推进到「影响面反查 + 基线快照比对」）：
+  - **ColumnLineageImpactRegistry**（biz/warehouse 纯函数，可单测）：
+    - **边与图**——buildEdges（列级血缘 columns[].sources[] → 源节点 model.col → 目标节点 model.col 有向边：from/to/sourceModel/sourceColumn/targetModel/targetColumn/targetTable · 去重保序）/ buildGraph（节点去重保首次大小写 + source/target 标记 + nodeCount/edgeCount——供前端图示化）；
+    - **影响面反查**——impactOf（源模型必填 + 源列缺省 * → BFS 逐层传递：impacted[{node,targetModel,targetColumn,depth,direct,path[]}] + total/directCount/indirectCount；模型名忽略大小写；星号 * 通配任意列——查具体列命中 SELECT * 星号源边 / COUNT(*) 聚合全列边、查 * 覆盖该模型全部列边；同一条边只处理一次 + 节点访问集合 + 深度上限 32——环 / 自引用血缘不死循环；源模型为空抛「源模型不能为空」、未出现在血缘图抛「源模型不存在于列级血缘图: X」）/ matches 节点匹配纯函数 / formatImpactLine 播报行（受影响 N 列（直接 a · 间接 b）: 节点（直接）/ 节点（间接·k 跳）· 多列截断 8 列 · 无结果「未找到受影响的下游列」）；
+    - **快照与比对**——buildSnapshot（version 1 / savedAt / savedAtText / modelCount / columnCount / unresolvedTotal / lineages）/ diffSnapshots（按模型名忽略大小写：added / removed / changed（列数变化（p → c）或血缘内容变化）/ unchangedCount / diffTotal / identical / prevExists）/ formatSnapshotDiffLine（首次快照（无历史基线）· 含基线时间的 新增 a · 删除 b · 变更 c · 未变 d（共 N 模型）· 与基线一致）；
+  - **SqlModelScheduleService**：columnLineageImpact（只读——实时解析当前登记模型列级血缘 → impact + graph 摘要 + 播报行）/ lineageSnapshotSave（写——buildSnapshot 落盘 warehouse-column-lineage.json，原子写：先删目标再 move）/ lineageSnapshot（只读——读落盘快照与当前登记 diff + 播报行；无快照 exists=false 首次快照行）；currentLineages 抽取复用 / persistJson 通用原子写 / loadJson 通用读取；
+  - **SqlModelController + RbacPolicy**：POST /warehouse/sql-model/column-lineage-impact | /lineage-snapshot（只读白名单 2 端点）+ /lineage-snapshot-save（写 1 端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 2 端点；
+  - **前端**：SQL 建模区块列级血缘影响分析行（源模型 / 源列 + 影响分析 / 保存血缘快照 / 快照对比 + 播报行 whLineageLine + 结果区 whLineageResult）；warehouse.js 新增 3 函数（whSqlLineageImpact / whSqlLineageSnapshotSave / whSqlLineageSnapshot）+ DOMContentLoaded 加载 whSqlLineageSnapshot；
+  - **巡检对接**：tools/all_check.sh 0.65 段追加「列级血缘快照」摘要行（读 warehouse-column-lineage.json 输出 saved/models/columns/unresolved——仅记录不计失败）；
+  - **附：跨模型链路图（并发协作交付，纯函数层）**——ColumnLineageRegistry.buildLineageGraph（向上溯源：源列若来自已登记模型则继续向上（环防护 + 深度上限 20 + 自引用防护）形成「源叶子 → … → 目标模型.列」完整链路；源为物理表即链路起点；未解析列记 note=未解析；输出 chains / chainCount / 播报行）+ Wave225LineageGraphTest 5 例（两跳真实链 / 单模型无上游 / 空与 null / 未解析标注 / 三跳深链）——纯函数与单测，未接端点；
+  - **文档**：PLAN 本节 + README 摘要章 241（Wave225 + 16）+ 手册 26.12 列级血缘影响分析小节 + 变更记录 Wave225 行 + 文档基线 Wave225。
+
+- **Oracle 171 真机闭环（连接器 1570390719229726720 · SYSTEM.ODS_USER 常驻 20 行）**：
+  - **基线解析**：dws_ods_user_cnt 1 列 CNT←dwd_ods_user_copy.* · dwd_ods_user_copy 1 列 *←ODS_USER.* · unresolvedTotal=0；
+  - **影响分析**：ODS_USER.ID → 受影响 2 列（直接 1 · 间接 1）: dwd_ods_user_copy.*（直接） / dws_ods_user_cnt.CNT（间接·2 跳）· 路径 ODS_USER.ID → dwd_ods_user_copy.* → dws_ods_user_cnt.CNT · 图 3 节点 2 边；dwd_ods_user_copy.* → 受影响 1 列（直接 1）: dws_ods_user_cnt.CNT；负例 2 项：sourceModel 空 → 「源模型不能为空」· sourceModel=ghost → 「源模型不存在于列级血缘图: ghost」；
+  - **快照与比对**：初始 exists=false · 首次快照行「血缘快照对比 首次快照（无历史基线）· 共 2 模型」→ 保存快照（savedAtText 01-02 07:07 · 模型 2 · 列 2 · 未解析 0）→ 对比 identical=true · 未变 2 · 「与基线一致」；临时登记具体列三跳链 dwd_user_cols（SELECT ID, NAME FROM ODS_USER）→ dws_user_cols（SELECT ID AS USER_ID）→ ads_user_cols（SELECT COUNT(USER_ID) AS CNT）→ 对比新增 3（未变 2 · 共 5 模型）→ 再保存快照（5 模型 / 6 列）→ 改 dwd_user_cols 加列（SELECT ID, NAME, 1 AS FLAG）幂等 upsert（同 id）→ 对比变更 1「列数变化（2 → 3）」未变 4；
+  - **5 模型图影响分析（9 节点 6 边）**：ODS_USER.ID → 受影响 5 列（直接 2 · 间接 3）: dwd_ods_user_copy.*（直接） / dwd_user_cols.ID（直接） / dws_ods_user_cnt.CNT（间接·2 跳） / dws_user_cols.USER_ID（间接·2 跳） / ads_user_cols.CNT（间接·3 跳）· 3 跳路径完整；ODS_USER.NAME → 3 列（直接 2 · 间接 1）；dwd_user_cols.NAME（无下游）→ 「影响分析 dwd_user_cols.NAME → 未找到受影响的下游列」；
+  - **删除与收尾**：删除临时模型 3 个（model-remove by id）→ 对比删除 3（未变 2）→ 保存最终快照（2 模型）→ 对比 identical=true 与基线一致；模型列表 2 常驻模型；JDBC 直查 SYSTEM.ODS_USER = 20 行 · 临时表 0 张 · warehouse-quality-rules.json 未改动（时间戳 Jan 1 21:21）；落盘 warehouse-column-lineage.json（version / savedAt / savedAtText / modelCount 2 / columnCount 2 / unresolvedTotal 0 / lineages 2）；页面锚点 7 新增全命中（whLineageSourceModel / whLineageSourceCol / whLineageLine / whLineageResult / whSqlLineageImpact / whSqlLineageSnapshotSave / whSqlLineageSnapshot）+ JS 3 函数与 3 端点全命中。
+
+- **测试**：**Wave225ColumnLineageImpactTest 18 例**（边构建 1 例 / 血缘图节点 1 例 / 直接与间接影响 1 例 / 默认整表通配 1 例 / 列过滤分支 1 例 / 星号源命中具体列 1 例 / 星号节点传递 COUNT(*) 1 例 / 大小写不敏感 1 例 / 一源多目标 1 例 / 无匹配空结果 1 例 / 自环终止 1 例 / 三跳链 1 例 / 空源拒绝 1 例 / 未知源拒绝 1 例 / 播报行 1 例 / 快照构建 1 例 / 快照比对新增删除变更 1 例 / 一致与首次快照 1 例）+ **Wave225LineageGraphTest 5 例**（附：跨模型链路图）——biz 全量回归 **1253 例全绿**（1230 + 18 + 5 · surefire 实跑口径；删 test-classes 强制重编后实跑）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 94%（<97% 未触发清理）；0.65 段 质量报告 rounds / 质量报告告警 / SQL 建模调度 enabled interval=60m models=2 targets=all rounds=6 last=01-02 06:11 success=2 failed=0 skipped=0 / **列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0**；0.8 段 数仓质量 PASS；0.85 段 入仓链路；站点巡检 67/0 含「手册基线：文档基线：Wave225」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0 含 README 摘要章 191 · PLAN 交付节 191 · Wave 覆盖差 0 · PLAN 单调性到 Wave225；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave225 · HTML 标签平衡 · UTF-8 无 BOM）。
+
+- 下一步（Wave226）：真机窗口补齐（170 Kingbase 恢复后全链路 / Oracle 171 定时调度观察）；或列级血缘前端图示化（节点-边 SVG 图渲染，当前为文本路径链）；或通知渠道扩展（邮件——SMTP 凭据就绪后）。
