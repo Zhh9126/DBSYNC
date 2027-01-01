@@ -2007,3 +2007,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **端点验证**：ref 解析（「用户拉链」→dwd_user_scd）+ 增量展开 + 未注册模型拒绝 + 空 SQL 校验全过。
 - **过程**：跨日服务中断（target/classes 损坏 class 致 MainClassFinder AIOOBE——rm -rf classes 清理重建恢复）；巡检 ALL_CHECK_PASS（第 62 次，**kb/my/ora 恢复**——外部源趋势段自动播报恢复事件）。
 - 下一步（Wave204）：方向 C 第二步——数仓分层页加 SQL 建模入口（模型登记表单带 SQL 编辑器 + 编译预览联动）。
+
+
+## 185. Wave204 交付（2027-01-01 11:10）：数仓分层页 SQL 建模区块（dbt 入口落地）
+
+- **交付**（方向 C 第二步）：
+  - warehouse/index 新增**「SQL 建模（dbt 风格）」区块**：模型 SQL 文本域（placeholder 含真实示例——SELECT + ref + incremental_where 占位）+ 增量条件输入 + **「编译预览」按钮**（调 /warehouse/sql-model/compile）；
+  - 结果区展示 compiledSql + 物化策略 + 依赖清单 + 环校验 + 目录模型数——**编译产物可直接粘贴 ETL 管道 SQL 节点执行**；
+  - warehouse.js 新增 whCompileModel 函数（参数校验 + 结果渲染 + 成功/失败提示）。
+- **验证**：页面渲染 4 处锚点；js 200；biz 回归 **665 例全绿**；js 基线平衡 PASS=68（无新文件）。
+- 下一步（Wave205）：方向 D——数仓数据质量规则（空值率/唯一性/波动率模板——对接巡检体系）。

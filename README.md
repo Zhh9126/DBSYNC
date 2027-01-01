@@ -2324,3 +2324,8 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **SqlModelCompiler**：ref 占位解析（模型名→表名，未注册拒绝）+ incremental_where 展开（空=全量）+ 环检测 + 物化判定；POST /warehouse/sql-model/compile（只读）编译预览。
 - 编译产物交既有 ETL 管道 TYPE_SQL 执行——**不另起炉灶**（用户意见）。
 - **Wave203SqlModelTest 11 例**——biz **665 例**全绿；跨日 target 损坏 class 修复（clean 重建）；巡检 62 次全绿（外部源恢复自动播报）。
+
+## 220. Wave204：数仓分层页 SQL 建模区块（2027-01-01）
+
+- warehouse/index 新增 SQL 建模区块：模型 SQL 编辑（ref/incremental_where 占位）+ **编译预览**联动（结果四行——产物可粘贴 ETL 执行）。
+- 页面 4 锚点 + js 200 + biz 665 全绿 + 基线 PASS=68。纯前端轮。

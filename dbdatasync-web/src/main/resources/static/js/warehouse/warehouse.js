@@ -144,6 +144,40 @@
         });
     };
 
+    /** Wave204：SQL 建模编译预览（ref 解析 + 增量展开 + 依赖/环校验） */
+    window.whCompileModel = function () {
+        var pre = document.getElementById('whCompileResult');
+        var modelSql = val('whModelSql');
+        var incrementalWhere = val('whIncrementalWhere');
+        if (!modelSql) {
+            growl('请填写模型 SQL（SELECT + {{ ref(模型名) }} 引用）', 'warning');
+            return;
+        }
+        if (pre) {
+            pre.textContent = '编译中…';
+        }
+        doPoster('/warehouse/sql-model/compile', {
+            modelSql: modelSql,
+            incrementalWhere: incrementalWhere
+        }, function (response) {
+            if (!pre) {
+                return;
+            }
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = [];
+                lines.push('物化策略：' + (d.materialization || 'FULL') + ' ｜ 依赖：' + ((d.refs || []).join(', ') || '无') + ' ｜ 环校验：' + (d.cycleFree ? '通过' : '存在环') + ' ｜ 目录模型：' + (d.registeredModels || 0));
+                lines.push('');
+                lines.push(d.compiledSql || '');
+                pre.textContent = lines.join('\n');
+                growl('编译成功（' + (d.materialization || 'FULL') + '）', 'success');
+            } else {
+                pre.textContent = '编译失败：' + ((response && response.message) || '未知错误');
+                growl('编译失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
     // 页面初始化
     document.addEventListener('DOMContentLoaded', function () {
         window.whLoadLayers();

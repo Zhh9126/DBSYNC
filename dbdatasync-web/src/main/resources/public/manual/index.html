@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave203（2027-01-01）。
+    文档基线：Wave204（2027-01-01）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave203</b>（2027-01-01）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave204</b>（2027-01-01）</td></tr>
                     <tr><td>手册更新日期</td><td>2026-12-28</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1003,6 +1003,7 @@
                 <tr><td>Wave201</td><td>2026-12-31</td><td><b>手册 meta 行大段蓝色 Wave 历史描述移除</b>（用户意见——「蓝色内容都取掉, 直接移除」）: ① meta 行精简为基本信息三段（适用版本加文档基线加更新日期——巡检基线动态断言依赖文档基线行）加变更明细指引（完整明细已在第 18 章变更记录表——信息不丢失）; ② 移除 Wave35-200 全部 165 段蓝色描述串（meta 行 14K 字符精简至 0.2K）; ③ 手册基线 Wave201</td></tr>
                 <tr><td>Wave202</td><td>2026-12-31</td><td><b>重合目录整合</b>（用户意见——「重合的目录要进行整合, 不要重复开发, 在基础上优化」）: ① <b>菜单归组</b>: 数仓分层加拉链管理从孤立系统组移入「数据资产」组（资产目录加血缘视图加转换模板加数据追踪加数仓分层加拉链管理——数据资产六项统一入口, 语义归位不再重复）; ② <b>页面互链</b>: 数仓分层页描述含拉链管理跳转链, 拉链页含数仓分层跳转链（目录页与操作页联动而非重复开发）; ③ <b>资产总览整合</b>: DataCatalogService.summary 加 warehouseODS/DWD/DWS/ADS 四层模型计数加 warehouseTotal（数仓分层纳入资产总览——单资产视图）; ④ 验证: 菜单位置断言（数据资产组含两项）加互链渲染 2 页各 1 加资产总览 warehouseDWD=1 加 biz 654 例全绿加巡检 ALL_CHECK_PASS; ⑤ 手册基线 Wave202</td></tr>
                 <tr><td>Wave203</td><td>2027-01-01</td><td><b>dbt 风格 SQL 建模编译器</b>（数仓方向 C——在既有基础上整合）: ① <b>SqlModelCompiler</b>（biz/warehouse 纯函数）: <b>ref 占位解析</b>（{{ ref(模型名) }} → 物理表名——大小写归一匹配数仓模型目录; 未注册模型拒绝）; <b>incremental_where 展开</b>（空条件回退全量重建 1=1）; 依赖提取（extractRefs——DAG 拓扑用）; <b>环检测</b>（detectCycle——DFS 成环拒绝）; 物化策略判定（含增量占位=INCREMENTAL 否则 FULL）; ② <b>SqlModelService + SqlModelController</b>: POST /warehouse/sql-model/compile（只读白名单——编译预览: 上游注册表实时取自数仓模型目录 + 依赖清单 + 物化策略 + 环校验 + 示例模板）; ③ <b>整合原则</b>（用户意见不重复开发）: 编译产物直接交既有 ETL 管道 TYPE_SQL 节点执行——本层只做登记与编译; ④ 测试 <b>Wave203SqlModelTest 11 例</b>——biz 全量回归 <b>665 例全绿</b>（654加11）; 端点验证: ref 解析（用户拉链→dwd_user_scd）+ 增量展开 + 未注册拒绝 + 空校验; ⑤ 手册基线 Wave203</td></tr>
+                <tr><td>Wave204</td><td>2027-01-01</td><td><b>数仓分层页 SQL 建模区块</b>（dbt 入口落地）: ① warehouse/index 新增<b>「SQL 建模（dbt 风格）」区块</b>: 模型 SQL 文本域（SELECT 加 {{ ref(模型名) }} 加 {{ incremental_where() }} 占位——placeholder 含真实示例）加增量条件输入（空=全量重建提示）加<b>「编译预览」按钮</b>（调 /warehouse/sql-model/compile）; 结果区展示 compiledSql 加物化策略加依赖清单加环校验加目录模型数——编译产物可直接粘贴 ETL 管道 SQL 节点; ② warehouse.js 新增 whCompileModel 函数（参数校验加结果四行渲染加成功/失败 growl）; ③ 验证: 页面渲染 4 处锚点加 js 200 加 biz 665 例全绿加 js 基线平衡（PASS=68——无新文件无需重建）; ④ 手册基线 Wave204</td></tr>
 
 
 
