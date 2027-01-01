@@ -2257,5 +2257,5 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
   - **IngestOpsService/Controller**：run 通知落盘（落盘前升级接线 warehouse-ingest-ops-notifications.json 原子写 + lastReadAt 双键）；notifications 只读查询（type/limit + 类型计数 + 未读数）+ mark-read 标记已读；save 支持 warnMinutes/criticalMinutes/snoozeUntil；端点 /warehouse/ingest-ops/notifications（只读白名单）+ /mark-read（写）。
   - **前端**：warehouse 页运维区通知表 + 通知记录/标记已读按钮（js 2 函数）。
 - **验证**：run 第 5 轮通知 4 条落盘；notifications 查询（类型计数+未读）；mark-read lastReadAt 落盘 unread=0 闭环。
-- **测试**：Wave215IngestNotifyTest 31 例 + Wave215IngestAlertTest 8 例——biz 全量回归 **851 例全绿**（812+39）。
+- **测试**：Wave215IngestNotifyTest 31 例 + Wave215IngestAlertTest 8 例——biz 全量回归 **1114 例全绿**（1075+31+8——surefire 实跑口径）。
 - 下一步（Wave216）：数仓方向 F——通知渠道扩展评估（外部邮件/ webhook 对接——需凭据）或方向收尾复盘（Wave224 路线图）。

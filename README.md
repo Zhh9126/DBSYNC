@@ -2406,4 +2406,4 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **通知纯函数**（IngestOpsRegistry）：自定义阈值/连续轮数累计/通知规划（NEW/ONGOING 3 轮冷却/RECOVERY + 静默抑制）/通知箱环形 200 条。
 - **增值**（IngestAlertRegistry）：持续告警 WARN 连续 3 轮升级 CRITICAL（escalated）+ 通知箱未读管理（/notifications unread + /mark-read）。
 - 真机闭环：run 通知落盘 4 条 → 查询（类型计数+未读）→ 标记已读 unread=0。
-- 测试 39 例（31+8）——biz **851 例**全绿（812+39）。前端通知表+标记已读按钮。
+- 测试 39 例（31+8）——biz **1114 例**全绿（1075+31+8）。前端通知表+标记已读按钮。
