@@ -2347,3 +2347,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **绑定+runForModel**：模型级规则配置（JSON 落盘）→ 一次执行汇总 passCount/failCount/allPass；bind（4 端点——2 只读白名单）。
 - **Oracle 171 真机**：3 绑定 → checks=3 pass=2 fail=1（ENUM_VALID 检出失败——语义正确）。
 - **两处 Oracle 兼容修复**：persist moveFile Destination exists + Oracle 标识符引号。**692 例**全绿（686+6）。
+
+## 224. Wave208：质量报告定时轮询（2027-01-01）
+
+- **QualityReportService + Scheduler（60 秒周期）**：全量绑定模型质量报告自动生成落盘（保留 20 轮）+ 手动触发；POST /warehouse/quality/reports|run。
+- 报告历史 3 轮实证；**703 例**全绿（692+11）。
+- 用户报障「surrogates not allowed」排查：平台端中文/坏 JSON 均健壮——根因客户端侧。

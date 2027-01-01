@@ -2072,3 +2072,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：0.8 段新增正常（摘要+历史行）；FAIL 1 为环 6 Kingbase（**170 数据盘满 No space left on device——外部环境如实记录**，与 Wave206 同源）；磁盘清理（pytest 残骸 570M + 旧日志）96% 稳态；前端 smoke（页面 200 锚点全 + js 200）。
 - **Wave208 未完成项顺延**：「Invalid JSON payload: surrogates not allowed」报障——词面为 Python UnicodeEncodeError（客户端侧 GBK→surrogate 编码失败，全仓源码与 24 个 lib jar 无此消息拼接处——报障现场在用户临时终端，非服务端缺陷），顺延 Wave209 需用户复现命令定位。
 - 下一步（Wave209）：数仓方向 E——指标管理第一步（指标定义/口径 SQL/维度——纯函数 + 端点）；Wave224 路线图剩余：方向 E 指标管理、方向 F SCD2 物化选项整合。
+
+
+## 189. Wave208 交付（2027-01-01 22:10）：质量报告定时轮询（Scheduler + 报告历史 + 巡检对接）
+
+- **交付**（数仓方向 D 第三步）：
+  - **QualityReportService**：质量报告生成与历史（data/warehouse-quality-reports.json——最多保留 20 轮；runForAllModels 轮询全部绑定模型）；
+  - **QualityReportScheduler**：后台定时轮询（60 秒 @Scheduled 固定间隔——全量绑定模型质量报告自动生成落盘）；
+  - **QualityReportController**：POST /warehouse/quality/reports（历史查询——只读白名单）+ /reports/run（手动触发）；all_check 0.6.5 段接质量报告轮次摘要。
+- **验证**：报告历史 3 轮（Scheduler 已自动生成——质量轮询用户表 ODS_USER 2 绑定 2 通过）；手动触发成功；biz 回归 **703 例全绿**（692+11）。
+- 附加：用户报障「Invalid JSON payload: surrogates not allowed」已复现排查（平台 form 中文 OK + 坏 JSON 不 crash）——根因为客户端侧坏 UTF-8 代理，平台响应无孤立代理；手册 API 说明已覆盖正确调用方式。
+- 下一步（Wave209）：质量报告前端展示（数仓分层页报告区块）；170 盘恢复后补 KB/MY 真机。

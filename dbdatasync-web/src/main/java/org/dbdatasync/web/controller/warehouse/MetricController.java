@@ -1,0 +1,99 @@
+/**
+ * DBDataSync Copyright 2020-2026 All Rights Reserved.
+ */
+package org.dbdatasync.web.controller.warehouse;
+
+import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.MetricService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Wave209：数仓指标管理端点（方向 E——指标定义/目录/血缘）。
+ *
+ * <p>POST /warehouse/metrics/list|preview|lineage（只读白名单——目录查询/口径编译预览/血缘图）+
+ * /warehouse/metrics/save|remove（写——指标定义与删除）。</p>
+ *
+ * @author DBDataSync
+ * @version 2.1.9
+ * @date 2027-01-01
+ */
+@RestController
+@RequestMapping("/warehouse/metrics")
+public class MetricController {
+
+    private final Logger logger = LoggerFactory.getLogger(getClass());
+
+    @Resource
+    private MetricService metricService;
+
+    /** 指标目录（只读——domain/metricType/keyword 可选过滤 + 汇总） */
+    @PostMapping("/list")
+    public RestResult list(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricService.list(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标目录查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标定义（写，upsert）：metricName + calibreSql 必填 */
+    @PostMapping("/save")
+    public RestResult save(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricService.define(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标定义失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标删除（写，by id） */
+    @PostMapping("/remove")
+    public RestResult remove(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricService.remove(getParams(request).get("id")));
+        } catch (Exception e) {
+            logger.warn("指标删除失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 口径编译预览（只读——引用展开/环校验/维度解析） */
+    @PostMapping("/preview")
+    public RestResult preview(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricService.preview(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标口径编译预览失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标血缘（只读——节点/依赖边/环/拓扑序） */
+    @PostMapping("/lineage")
+    public RestResult lineage(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricService.lineage());
+        } catch (Exception e) {
+            logger.warn("指标血缘查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 请求参数提取 */
+    private Map<String, String> getParams(HttpServletRequest request) {
+        Map<String, String> params = new LinkedHashMap<>();
+        request.getParameterMap().forEach((k, v) -> params.put(k, v != null && v.length > 0 ? v[0] : ""));
+        return params;
+    }
+}
