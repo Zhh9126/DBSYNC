@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave213（2027-01-02）。
+    文档基线：Wave214（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave36</b> ｜ 更新日期 <b>2026-12-28</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave214</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave213</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave214</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1015,6 +1015,7 @@
                 <tr><td>Wave212</td><td>2027-01-02</td><td><b>SCD2 物化选项整合</b>（方向 F——SQL 建模与拉链引擎桥接·计划层）: ① <b>Scd2MaterializeRegistry</b>（biz/warehouse 纯函数）: parseScd2Options——SCD2 物化选项解析（keyColumns 必填加标识符合法性校验——防注入）; buildStagingSql——CTAS 中间表 SQL（三方言: MySQL 反引号加 Oracle 无引号加其他双引号）; <b>buildScd2MaterializePlan——三步计划</b>: CTAS 中间表 → scd2 build（keyColumns 透传分析端 UNIQUE 建模型加关系端封开链主键）加 /scd2/build 端点参数 → DROP 中间表清理; ② 计划层先行（执行层后续消费——步骤可审阅）; ③ 测试 Wave212Scd2MaterializeTest 7 例——biz 全量回归 <b>757 例全绿</b>（750 加 7）; 手册基线 Wave212</td></tr>
                 <tr><td>Wave211</td><td>2027-01-01</td><td><b>数仓指标目录与血缘收尾（方向 E 第三步——主题域/维度目录浏览 + 查询结果血缘标注 + Oracle 171 真机闭环）</b>: ① <b>MetricCatalogRegistry</b>（biz/warehouse 纯函数）: <b>groupByDomain 主题域分组</b>（空域归「未分组」; 每域 total/atomic/derived + 指标名清单保序）; <b>dimensionIndex 维度索引</b>（维度 → 指标清单去重保序）; <b>upstreamChain 传递上游链</b>（直接上游优先发现序去重; 环输入不死循环）; <b>depthOf 血缘深度</b>（原子 0 / 派生 1+最深上游; 环安全）; <b>lineageOfMetric 单指标血缘子图</b>（目标节点 + 全部上游 + 相关边 + 子图拓扑序; 大小写不敏感; 目标不存在返回 null）; ② <b>MetricService 加 MetricController</b>: catalog 目录浏览端点（主题域分组 + 维度索引 + 汇总）; lineage 重载支持 metricName（空 → 全量兼容 Wave209, 非空 → 单指标子图）; MetricQueryService execute 响应与历史摘要新增 upstream/upstreamCount 血缘标注; POST /warehouse/metrics/catalog 只读白名单; ③ <b>前端</b>: 指标管理区块新增「目录视图」按钮（whLoadMetricCatalog——主题域分组/维度索引/汇总预览）; 执行摘要新增「上游血缘」行（派生链 / 原子指标无上游）; ④ <b>Oracle 171 真机闭环</b>: catalog → 用户域分组（total=2 原子 1 派生 1）+ 维度索引（日期→[用户数,用户数占比] 省份/渠道→[用户数]）+ 汇总; lineage metricName=用户数占比 → upstream=[用户数] depth=1 nodeCount=2 edgeCount=1 order=[用户数,用户数占比]; lineage metricName=用户数 → 原子 nodeCount=1; execute 用户数占比 → rows=[{ratio:"1"}] + upstream=[用户数]; execute 用户数 → upstream=[]; 查询历史摘要含 upstream; 负例: 不存在指标拒绝; ⑤ 测试: <b>Wave211MetricCatalogTest 11 例</b>——biz 全量回归 <b>1013 例全绿</b>（1002+11）; 手册基线 Wave211 加 24.6 节</td></tr>
                 <tr><td>Wave213</td><td>2027-01-02</td><td><b>SCD2 物化选项与 DWD 层拉链物化闭环（方向 F 第二步——物化选项 + 计划 + 执行 + 历史 + Oracle 171 真机闭环）</b>: ① <b>Scd2MaterialRegistry</b>（biz/warehouse 纯函数）: parseConfig/stripConfig 配置块解析与剥离（materialized='scd2' / unique_key / target_table / scd2_strategy / source_table）; resolveMaterialization 物化策略三选一（FULL / INCREMENTAL / SCD2）; parseKeyColumns 主键列解析 加 normalizeStrategy 策略归一（fresh / rebuild / sync）; validateOption DWD 层约束（层 DWD 加 dwd_ 前缀 加 连接器必填 加 sync 必填主键列）; buildPlan 拉链引擎调用计划（Scd2BuildService.build 加 Scd2SyncService.sync 入参翻译 加 DDL 骨架）; previewDdl 三方言（Oracle VARCHAR2 加 MySQL 反引号 加 Doris UNIQUE KEY）; summarize 加 mergeRuns/filterRuns 执行历史环形筛选; ② <b>Scd2MaterialService 加 Scd2MaterialController</b>: 物化选项落盘 warehouse-scd2-materials.json（原子写、模型名唯一 upsert）; 执行历史落盘 warehouse-scd2-material-runs.json（环形 50 条）; POST /warehouse/scd2-material/list|plan|history（只读白名单 3 端点）加 /save|remove|execute（写——调用既有拉链引擎）; plan 联动 SQL 模型编译预览（config 剥离 → ref 展开 → 环校验）; ③ <b>前端</b>: warehouse 页新增「SCD2 物化选项（DWD 层拉链物化——SQL 建模 ↔ 拉链引擎）」区块（表单加保存/计划/执行/历史四按钮加结果区加选项表加执行历史表）; warehouse.js 新增 8 函数; ④ <b>Oracle 171 真机闭环</b>（连接器 1570390719229726720·常驻 ODS_USER 20 行）: 保存选项「用户拉链物化」（dwd_ods_user_scd · ID · config scd2）→ 计划 compiledSql SELECT * FROM ODS_USER（ref 展开）→ fresh 执行 build 20 行全开链（目标表 20 行 is_current=1 加 valid_to=9999-12-31）→ 更新 sync → 执行 new=0 changed=0; 执行历史 2 条; 负例 6 项拒绝; 页面锚点 11 处全命中; ⑤ 测试: <b>Wave213Scd2MaterialTest 24 例</b>——biz 全量回归 <b>1044 例全绿</b>; 手册基线 Wave213 加 第 25 章 SCD2 物化选项与 SQL 建模整合</td></tr>
+                <tr><td>Wave214</td><td>2027-01-02</td><td><b>入仓链路运维对接巡检（方向 F——入仓任务延迟监控 · 告警 · 异常恢复 · 巡检 0.85 段播报）</b>: ① <b>IngestOpsRegistry</b>（biz/warehouse 纯函数）: normalizeInterval 期望入仓周期归一（缺省 30 · 1~1440）; normalizeEnabled 启用归一; parseTime 时间解析（yyyy-MM-dd HH:mm:ss 或毫秒）; normalizeType 类型归一（mapping/DATABASE_SYNC→SYNC · validate_sync→COMPARE · ETL）; computeDelayMs 延迟计算（时钟偏差归零）; delayLevel 延迟定级（≤ 周期 OK · ≤ 3 倍 WARN · 超过 CRITICAL · 无入仓记录 UNKNOWN · 停用 DISABLED）; formatDelay 延迟文本（s/m/h/d）; evaluate/evaluateAll 单监控项与批量评估（手工回填优先 → 任务目录 updateTime 回退）; detectRecovery 告警与异常恢复判定（新增告警 / 持续告警 / 恢复）; summarize 加 formatCheckLine 巡检播报行; mergeHistory/filterHistory/countHistory 巡检历史环形筛选; ② <b>IngestOpsService 加 IngestOpsController</b>: 监控项落盘 warehouse-ingest-ops.json（原子写 · 任务ID优先/任务名忽略大小写 upsert）; 巡检历史落盘 warehouse-ingest-ops-runs.json（环形 50 轮）; status 只读评估（DataCatalogService.tasks 回退最近入仓时间加告警/恢复判定不落盘）; run 执行一轮巡检落盘; POST /warehouse/ingest-ops/list|status|history（只读白名单 3 端点）加 /save|remove|run（写）; ③ <b>巡检对接</b>: tools/all_check.sh 新增 0.85/5 段「入仓链路运维状态」调用 /warehouse/ingest-ops/status 播报摘要（延迟告警属业务语义不计平台失败）加巡检历史行追加 ingest 摘要; ④ <b>前端</b>: warehouse 页新增「入仓链路运维（入仓任务延迟监控 · 告警 · 异常恢复——对接巡检）」区块（表单加保存监控项/状态评估/执行巡检/巡检历史四按钮加结果区加监控项表加巡检历史表）; warehouse.js 新增 9 函数; ⑤ 测试: <b>Wave214IngestOpsTest 31 例</b>——biz 全量回归 <b>1075 例全绿</b>; 手册基线 Wave214 加 第 26 章 入仓链路运维对接巡检</td></tr>
 
 
 
@@ -1496,6 +1497,42 @@
 <tr><td><code>POST /warehouse/scd2-material/execute</code></td><td>SCD2 物化执行（写端点——调用既有拉链引擎 fresh/rebuild/sync + 执行历史落盘）</td></tr>
 </table>
 <div class="warn"><b>边界：</b>物化选项落盘 <code>/datasync/run-wave32/data/warehouse-scd2-materials.json</code>；执行历史落盘 <code>/datasync/run-wave32/data/warehouse-scd2-material-runs.json</code>（环形保留 50 条；JSON 原子写——先删目标再 move）；DDL 骨架仅为主键列示意（实际建表列来自源表元数据——由拉链引擎构建时读取）；执行物化为写链路（目标库建表 / 开链 / 封链），不在只读白名单；纯函数套件 Wave212 计划层 7 例 + Wave213 物化选项 24 例测试覆盖（config 解析 / 策略判定 / 校验 / 计划 / DDL 骨架 / 历史筛选）。</div></section>
+
+<section>
+<h2><i class="fa fa-truck"></i> 26. 入仓链路运维对接巡检（数仓方向 F——入仓任务延迟监控 · 告警 · 异常恢复）</h2>
+<p>将平台<b>入仓任务</b>（数据同步 / 数据对比 / ETL 管道）的运维状态纳入统一台账：登记<b>入仓监控项</b>（任务 ID / 任务名 / 任务类型 / 连接器 / 入仓目标表 / 期望入仓周期 / 最近成功入仓时间 / 启用开关），按<b>延迟相对期望入仓周期的倍数</b>定级（≤ 周期 OK · ≤ 3 倍 WARN · 超过 3 倍 CRITICAL · 无入仓记录 UNKNOWN · 停用 DISABLED），并与上一轮巡检快照对照判定<b>新增告警 / 持续告警 / 异常恢复</b>；巡检脚本 <code>tools/all_check.sh</code> 新增 <b>0.85/5 段</b>调用状态评估端点播报摘要（延迟告警属业务语义不计平台失败——与 0.8 段质量播报、0.9 段外部源一致）。</p>
+
+<h3 id="manual-h26-1">26.1 入口与操作</h3>
+<p>入口：侧边栏菜单【数仓分层】（<code>/warehouse/index</code>）→「入仓链路运维（入仓任务延迟监控 · 告警 · 异常恢复——对接巡检）」区块。</p>
+<table>
+<tr><th>操作</th><th>说明</th></tr>
+<tr><td>保存监控项（写）</td><td>任务名与任务 ID 至少一项；任务类型 SYNC / COMPARE / ETL；期望入仓周期 1~1440 分钟（缺省 30）；最近成功入仓时间支持 <code>yyyy-MM-dd HH:mm:ss</code> 或毫秒时间戳（留空 = 评估时回退任务目录更新时间）；启用 / 停用；任务 ID 优先、否则任务名（忽略大小写）upsert</td></tr>
+<tr><td>状态评估（只读）</td><td>实时评估监控项延迟级别 + 汇总 + 新增告警 / 持续告警 / 异常恢复（对照上一轮巡检快照——不落盘）；巡检 0.85 段同端点 <code>/warehouse/ingest-ops/status</code></td></tr>
+<tr><td>执行巡检（写）</td><td>执行一轮入仓链路运维巡检：评估 → 告警 / 恢复判定 → 一轮快照落盘巡检历史（环形保留 50 轮）</td></tr>
+<tr><td>巡检历史（只读）</td><td>新 → 旧巡检历史（巡检时间 / 摘要 / 摘要行 / 新增告警 / 持续告警 / 恢复 / 耗时）；支持 taskName 过滤（忽略大小写）与 limit（缺省 20 / 上限 50）</td></tr>
+</table>
+
+<h3 id="manual-h26-2">26.2 延迟定级与告警 / 恢复规则</h3>
+<table>
+<tr><th>项</th><th>规则</th></tr>
+<tr><td>最近成功入仓时间</td><td>监控项手工回填优先（来源 manual）→ 任务目录 <code>/catalog/tasks</code> 更新时间回退（来源 task-catalog）→ 无记录（来源 none → UNKNOWN）；任务目录按任务 ID 关联</td></tr>
+<tr><td>延迟定级</td><td>延迟 = 当前时间 − 最近成功入仓时间（时钟偏差归零）；延迟 ≤ 期望周期 → OK；期望周期 &lt; 延迟 ≤ 3 倍周期 → WARN（延迟告警）；延迟 &gt; 3 倍周期 → CRITICAL（严重延迟）；无最近成功时间 → UNKNOWN；停用 → DISABLED（不参与告警）</td></tr>
+<tr><td>延迟文本</td><td>秒（45s）/ 分（12m）/ 时 + 分（3h20m）/ 天 + 时（2d5h）</td></tr>
+<tr><td>异常恢复</td><td>对照上一轮巡检快照：上一轮 WARN / CRITICAL / UNKNOWN → 本轮 OK 记「异常恢复」；本轮 WARN / CRITICAL 且上一轮非告警记「新增告警」；两轮均告警记「持续告警」</td></tr>
+<tr><td>巡检 0.85 段</td><td>all_check.sh 0.85/5 段播报摘要行（监控 N 项 · 正常 · 延迟 · 严重 · 未知 · 恢复（历史 N 轮）+ 新增告警 / 持续告警 / 异常恢复），延迟告警属业务语义不计平台失败；巡检历史行追加 <code>ingest:"..."</code> 摘要供趋势回看</td></tr>
+</table>
+
+<h3 id="manual-h26-3">26.3 API 一览</h3>
+<table>
+<tr><th>端点</th><th>说明</th></tr>
+<tr><td><code>POST /warehouse/ingest-ops/list</code></td><td>入仓监控项目录（只读白名单——keyword 可选过滤 + total / enabledCount / disabledCount 汇总）</td></tr>
+<tr><td><code>POST /warehouse/ingest-ops/status</code></td><td>入仓链路运维状态（只读白名单——延迟定级 + 告警 / 异常恢复判定 + 摘要行；巡检 0.85 段调用）</td></tr>
+<tr><td><code>POST /warehouse/ingest-ops/history</code></td><td>入仓运维巡检历史（只读白名单——新 → 旧，taskName 可选过滤，limit 缺省 20 / 上限 50）</td></tr>
+<tr><td><code>POST /warehouse/ingest-ops/save</code></td><td>监控项保存（写端点——任务 ID 优先 / 任务名忽略大小写 upsert）</td></tr>
+<tr><td><code>POST /warehouse/ingest-ops/remove</code></td><td>监控项删除（写端点——by id）</td></tr>
+<tr><td><code>POST /warehouse/ingest-ops/run</code></td><td>执行一轮入仓链路运维巡检（写端点——评估 + 告警 / 恢复判定 + 巡检历史落盘）</td></tr>
+</table>
+<div class="warn"><b>边界：</b>监控项落盘 <code>/datasync/run-wave32/data/warehouse-ingest-ops.json</code>；巡检历史落盘 <code>/datasync/run-wave32/data/warehouse-ingest-ops-runs.json</code>（环形保留 50 轮；JSON 原子写——先删目标再 move）；状态评估只读不落盘；延迟定级依赖最近成功入仓时间（手工回填或任务目录更新时间回退），不主动探测业务库行级时效；纯函数套件 Wave214 入仓链路运维 31 例测试覆盖（周期归一 / 启用归一 / 时间解析 / 延迟计算与定级 / 延迟文本 / 类型归一 / 监控项校验 / 评估 / 告警与异常恢复判定 / 汇总 / 巡检播报 / 历史环形与筛选）。</div></section>
 
         </div>
     </div>

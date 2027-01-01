@@ -75,6 +75,72 @@ if [ "$EXTO171" = "OK" ] && [ "$EXTO170" != "OK" ]; then
 fi
 
 echo ""
+echo "######## 0.65/5 入仓链路运维（Wave214——数仓三链路健康摘要，记录不计入失败） ########"
+# 入仓链路三数据源（run-wave32/data——平台自身落盘，无外部依赖；列表均按旧→新追加，取最后一条为最新）：
+# ① SCD2 物化执行历史（Wave213 warehouse-scd2-material-runs.json——最近执行/行数）
+# ② 质量报告轮次（Wave208 warehouse-quality-reports.json——最近报告/失败规则）
+# ③ 指标执行历史（Wave210 warehouse-metric-queries.json——最近查询/耗时）
+WH_DATA=/datasync/run-wave32/data
+if [ -f "$WH_DATA/warehouse-scd2-material-runs.json" ]; then
+  MAT_SUM=$(python3 -c "
+import json, io, datetime
+try:
+    d = json.load(io.open('$WH_DATA/warehouse-scd2-material-runs.json', encoding='utf-8'))
+    runs = d.get('runs') or []
+    if runs:
+        r = runs[-1]
+        ts = datetime.datetime.fromtimestamp(r.get('executedAt', 0) / 1000).strftime('%m-%d %H:%M')
+        detail = 'rows={}'.format(r.get('insertRows')) if r.get('insertRows') is not None else 'new={} changed={}'.format(r.get('newCount', 0), r.get('changedCount', 0))
+        print('runs={} last={} model={} strategy={} {} dur={}ms'.format(len(runs), ts, r.get('modelName', '-'), r.get('strategy', '-'), detail, r.get('durationMs', 0)))
+    else:
+        print('runs=0')
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+  echo "  SCD2 物化: $MAT_SUM"
+else
+  echo "  SCD2 物化: 尚无执行历史"
+fi
+if [ -f "$WH_DATA/warehouse-quality-reports.json" ]; then
+  QR_SUM=$(python3 -c "
+import json, io, datetime
+try:
+    d = json.load(io.open('$WH_DATA/warehouse-quality-reports.json', encoding='utf-8'))
+    rounds = d.get('rounds') or []
+    if rounds:
+        r = rounds[-1]
+        ts = datetime.datetime.fromtimestamp(r.get('runAt', 0) / 1000).strftime('%m-%d %H:%M')
+        print('rounds={} last={} models={} fail={}'.format(len(rounds), ts, r.get('modelCount', len(r.get('models') or [])), r.get('failCount', 0)))
+    else:
+        print('rounds=0')
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+  echo "  质量报告: $QR_SUM"
+else
+  echo "  质量报告: 尚无历史"
+fi
+if [ -f "$WH_DATA/warehouse-metric-queries.json" ]; then
+  MET_SUM=$(python3 -c "
+import json, io, datetime
+try:
+    d = json.load(io.open('$WH_DATA/warehouse-metric-queries.json', encoding='utf-8'))
+    runs = d.get('runs') or []
+    if runs:
+        r = runs[-1]
+        ts = datetime.datetime.fromtimestamp(r.get('executedAt', 0) / 1000).strftime('%m-%d %H:%M')
+        print('runs={} last={} metric={} rows={} dur={}ms'.format(len(runs), ts, r.get('metricName', '-'), r.get('rowCount', 0), r.get('durationMs', 0)))
+    else:
+        print('runs=0')
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+  echo "  指标执行: $MET_SUM"
+else
+  echo "  指标执行: 尚无历史"
+fi
+
+echo ""
 echo "######## 0.6/5 性能基线状态（Wave173——基线摘要 + 新鲜度护栏，不计入失败） ########"
 # perf_baseline.log（Wave168 工具）最后一条：吞吐摘要 + 距今超过 7 天提示重跑（STALE 不计 FAIL——信息护栏）
 PERF_LOG=/datasync/run-wave32/logs/perf_baseline.log
@@ -164,6 +230,31 @@ echo "  数仓质量: ${QC_SUMMARY:-WARN 质量报告解析失败}"
 QUALITY_LINE=$(echo "$QC_SUMMARY" | grep -o '模型 [0-9]* 个 · 检查 [0-9]* 条 · 通过 [0-9]* · 失败 [0-9]*' | head -1)
 
 echo ""
+echo "######## 0.85/5 入仓链路运维状态（Wave214——入仓任务延迟/告警/异常恢复，不计入失败） ########"
+# 入仓运维观察面：入仓监控项延迟定级（OK/WARN/CRITICAL/UNKNOWN）+ 告警/异常恢复判定（对照上一轮快照）——
+# 延迟告警属业务语义，不计平台失败（与 0.8 段质量播报同理）；API 不可达也不计（服务健康由 0/5 段兜底）
+IO_COOKIE=/tmp/.whio.$$
+curl -s -c "$IO_COOKIE" -o /dev/null -d "username=admin&password=admin" http://127.0.0.1:18686/login 2>/dev/null
+IO_RESP=$(curl -s -b "$IO_COOKIE" --max-time 10 -d "keyword=" http://127.0.0.1:18686/warehouse/ingest-ops/status 2>/dev/null)
+rm -f "$IO_COOKIE"
+IO_SUMMARY=$(echo "$IO_RESP" | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    print('WARN 入仓运维端点返回异常'); sys.exit(0)
+if not d.get('success'):
+    print('WARN 入仓运维端点失败: ' + str(d.get('message'))); sys.exit(0)
+data = d.get('data') or {}
+print(data.get('summaryLine') or '未配置入仓监控项')
+print('新增告警 %d 项 · 持续告警 %d 项 · 异常恢复 %d 项（任务目录 %d 个）' % (
+    data.get('newAlertCount') or 0, data.get('ongoingAlertCount') or 0,
+    data.get('recoveredCount') or 0, data.get('catalogTaskCount') or 0))" 2>/dev/null)
+echo "  入仓链路: $(echo "$IO_SUMMARY" | head -1)"
+echo "$IO_SUMMARY" | tail -n +2 | sed 's/^/    /'
+INGEST_LINE=$(echo "$IO_SUMMARY" | head -1)
+
+echo ""
 echo "######## 1/5 站点巡检 ########"
 bash tools/site_inspect.sh $QUICK
 RC=$?
@@ -236,7 +327,7 @@ try:
     print(int(round(100.0 * (m[0].get('value') or 0))) if m else 0)
 except Exception:
     print(0)" 2>/dev/null)
-  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}% ext=kb:$EXTKB,my:$EXTMY,rd:$EXTRD,ora170:$EXTO170,ora171:$EXTO171 jvm=heap:${JVMHP:-0}%,cpu:${JVMCP:-0}% quality:\"${QUALITY_LINE:-none}\"" >> "$HISTORY"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') $VERDICT fail=$TOTAL_FAIL disk=${USE}% ext=kb:$EXTKB,my:$EXTMY,rd:$EXTRD,ora170:$EXTO170,ora171:$EXTO171 jvm=heap:${JVMHP:-0}%,cpu:${JVMCP:-0}% quality:\"${QUALITY_LINE:-none}\" ingest:\"${INGEST_LINE:-none}\"" >> "$HISTORY"
   echo "  [LOG] 已记录 $HISTORY"
 fi
 # Wave143：巡检后自动输出趋势摘要（连续失败与磁盘水位趋势——check_history_trend 简版）

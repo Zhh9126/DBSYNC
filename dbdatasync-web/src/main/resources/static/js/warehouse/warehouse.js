@@ -905,6 +905,209 @@
         });
     };
 
+    /* ===== Wave214：入仓链路运维（入仓任务延迟监控 · 告警 · 异常恢复——对接巡检） ===== */
+
+    function ingestFormParams() {
+        return {
+            taskId: val('whIngestTaskId'),
+            taskName: val('whIngestTaskName'),
+            taskType: val('whIngestTaskType') || 'SYNC',
+            connectorId: val('whIngestConnector'),
+            targetTable: val('whIngestTargetTable'),
+            expectedIntervalMinutes: val('whIngestInterval'),
+            lastSuccessAt: val('whIngestLastSuccess'),
+            enabled: val('whIngestEnabled') || 'true'
+        };
+    }
+
+    function setIngestResult(text) {
+        var pre = document.getElementById('whIngestResult');
+        if (pre) {
+            pre.textContent = text;
+        }
+    }
+
+    function ingestLevelLine(level) {
+        if (level === 'OK') {
+            return '正常';
+        }
+        if (level === 'WARN') {
+            return '延迟告警';
+        }
+        if (level === 'CRITICAL') {
+            return '严重延迟';
+        }
+        if (level === 'UNKNOWN') {
+            return '无入仓记录';
+        }
+        if (level === 'DISABLED') {
+            return '已停用';
+        }
+        return String(level || '—');
+    }
+
+    /** Wave214：入仓链路状态结果渲染（评估 + 新增告警 + 持续告警 + 异常恢复） */
+    function renderIngestEvaluations(d) {
+        var lines = [];
+        lines.push('入仓链路状态：' + (d.summaryLine || ''));
+        (d.evaluations || []).forEach(function (e) {
+            lines.push('  · ' + (e.taskName || e.taskId || '—') + ' [' + (e.taskType || 'SYNC') + '] '
+                + ingestLevelLine(e.delayLevel) + '（延迟 ' + (e.delayText || '—')
+                + ' / 期望 ' + (e.expectedIntervalMinutes || 0) + ' 分钟 · 来源 ' + (e.lastSuccessSource || 'none') + '）');
+        });
+        (d.newAlerts || []).forEach(function (a) {
+            lines.push('  [新增告警] ' + (a.taskName || '') + ' · ' + ingestLevelLine(a.level)
+                + ' · 延迟 ' + (a.delayText || ''));
+        });
+        (d.ongoingAlerts || []).forEach(function (a) {
+            lines.push('  [持续告警] ' + (a.taskName || '') + ' · ' + ingestLevelLine(a.level)
+                + ' · 延迟 ' + (a.delayText || ''));
+        });
+        (d.recoveries || []).forEach(function (r) {
+            lines.push('  [异常恢复] ' + (r.taskName || '') + ' · ' + (r.fromLevel || '') + ' → '
+                + (r.toLevel || '') + ' · 延迟 ' + (r.delayText || ''));
+        });
+        return lines.join('\n');
+    }
+
+    /** Wave214：入仓监控项目录 */
+    window.whLoadIngestMonitors = function () {
+        doPoster('/warehouse/ingest-ops/list', {}, function (response) {
+            var body = document.getElementById('whIngestBody');
+            var sum = document.getElementById('whIngestSummary');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="7" class="text-tertiary">入仓监控项加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var list = d.monitors || [];
+            var html = '';
+            list.forEach(function (m) {
+                html += '<tr>'
+                    + '<td><b>' + esc(m.taskName) + '</b></td>'
+                    + '<td><code>' + esc(m.taskId || '—') + '</code></td>'
+                    + '<td><span class="badge badge-outline">' + esc(m.taskType || 'SYNC') + '</span></td>'
+                    + '<td>' + esc(m.expectedIntervalMinutes == null ? 0 : m.expectedIntervalMinutes) + ' 分钟</td>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(m.lastSuccessAt ? fmtTime(m.lastSuccessAt) : '回退任务目录') + '</td>'
+                    + '<td>' + (m.enabled === false ? '停用' : '启用') + '</td>'
+                    + '<td><button type="button" class="btn btn-sm btn-default" title="删除监控项" onclick="window.whRemoveIngestMonitor(\'' + esc(m.id) + '\', \'' + esc(m.taskName) + '\')"><i class="fa fa-trash"></i></button></td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="7" class="text-tertiary">暂无入仓监控项（上方填写并保存）</td></tr>';
+            }
+            body.innerHTML = html;
+            if (sum) {
+                sum.textContent = '共 ' + (d.total || 0) + ' 个监控项（启用 ' + (d.enabledCount || 0)
+                    + ' · 停用 ' + (d.disabledCount || 0) + '）';
+            }
+        });
+    };
+
+    /** Wave214：入仓监控项保存（upsert by 任务ID优先 / 任务名） */
+    window.whSaveIngestMonitor = function () {
+        var p = ingestFormParams();
+        if (!p.taskId && !p.taskName) {
+            growl('任务名或任务ID至少填写一项', 'warning');
+            return;
+        }
+        doPoster('/warehouse/ingest-ops/save', p, function (response) {
+            if (response && response.success) {
+                growl('入仓监控项已保存：' + ((response.data && response.data.taskName) || p.taskName), 'success');
+                window.whLoadIngestMonitors();
+            } else {
+                growl('保存失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave214：入仓监控项删除 */
+    window.whRemoveIngestMonitor = function (id, name) {
+        if (!id) {
+            return;
+        }
+        doPoster('/warehouse/ingest-ops/remove', { id: id }, function (response) {
+            if (response && response.success) {
+                growl('已删除入仓监控项：' + name, 'success');
+                window.whLoadIngestMonitors();
+            } else {
+                growl('删除失败：' + ((response && response.message) || '未知错误'), 'danger');
+            }
+        });
+    };
+
+    /** Wave214：入仓链路运维状态评估（只读——不落盘，巡检 0.85 段同端点） */
+    window.whShowIngestStatus = function () {
+        setIngestResult('入仓链路状态评估中…');
+        doPoster('/warehouse/ingest-ops/status', {}, function (response) {
+            if (response && response.success) {
+                setIngestResult(renderIngestEvaluations(response.data || {}));
+                growl('入仓链路状态评估完成', 'success');
+            } else {
+                var msg = '状态评估失败：' + ((response && response.message) || '未知错误');
+                setIngestResult(msg);
+                growl(msg, 'danger');
+            }
+        });
+    };
+
+    /** Wave214：执行一轮入仓链路运维巡检（写——告警/恢复判定 + 历史落盘） */
+    window.whRunIngestOps = function () {
+        setIngestResult('入仓链路巡检执行中…');
+        doPoster('/warehouse/ingest-ops/run', {}, function (response) {
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = [renderIngestEvaluations(d)];
+                lines.push('本轮巡检完成：耗时 ' + (d.durationMs == null ? 0 : d.durationMs) + 'ms · 新告警 '
+                    + (d.newAlertCount || 0) + ' · 持续告警 ' + (d.ongoingAlertCount || 0)
+                    + ' · 恢复 ' + (d.recoveredCount || 0));
+                setIngestResult(lines.join('\n'));
+                growl('入仓链路巡检完成（历史已落盘）', 'success');
+                window.whLoadIngestHistory();
+            } else {
+                var msg = '巡检执行失败：' + ((response && response.message) || '未知错误');
+                setIngestResult(msg);
+                growl(msg, 'danger');
+            }
+        });
+    };
+
+    /** Wave214：入仓运维巡检历史（新 → 旧） */
+    window.whLoadIngestHistory = function () {
+        doPoster('/warehouse/ingest-ops/history', {}, function (response) {
+            var body = document.getElementById('whIngestHistoryBody');
+            if (!body) {
+                return;
+            }
+            if (!response || !response.success) {
+                body.innerHTML = '<tr><td colspan="7" class="text-tertiary">巡检历史加载失败</td></tr>';
+                return;
+            }
+            var d = response.data || {};
+            var runs = d.runs || [];
+            var html = '';
+            runs.forEach(function (r) {
+                var s = r.summary || {};
+                html += '<tr>'
+                    + '<td class="text-tertiary" style="font-size:12px;">' + esc(fmtTime(r.runAt)) + '</td>'
+                    + '<td>' + (s.total || 0) + ' 项（正常 ' + (s.ok || 0) + ' / 告警 ' + (s.alertCount || 0) + '）</td>'
+                    + '<td style="font-size:12px;">' + esc(r.summaryLine || '') + '</td>'
+                    + '<td>' + (r.newAlertCount || 0) + '</td>'
+                    + '<td>' + (r.ongoingAlertCount || 0) + '</td>'
+                    + '<td>' + (r.recoveredCount || 0) + '</td>'
+                    + '<td class="text-tertiary">' + esc(r.durationMs == null ? 0 : r.durationMs) + 'ms</td>'
+                    + '</tr>';
+            });
+            if (!html) {
+                html = '<tr><td colspan="7" class="text-tertiary">暂无入仓巡检历史（上方点击「执行巡检」）</td></tr>';
+            }
+            body.innerHTML = html;
+        });
+    };
+
     function fmtTime(ms) {
         if (!ms) {
             return '—';
@@ -928,6 +1131,8 @@
         window.whLoadMetricHistory();
         window.whLoadScd2Materials();
         window.whLoadScd2History();
+        window.whLoadIngestMonitors();
+        window.whLoadIngestHistory();
         var searchInput = document.getElementById('whSearchKey');
         if (searchInput) {
             searchInput.addEventListener('keydown', function (e) {

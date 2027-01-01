@@ -392,6 +392,87 @@
         </section>
         <section class="panel-card" style="grid-column: span 12;">
             <div class="panel-head">
+                <h3 class="panel-title">入仓链路运维（入仓任务延迟监控 · 告警 · 异常恢复——对接巡检） <span class="panel-sub" id="whIngestSummary">入仓任务登记期望入仓周期 → 延迟定级（OK/WARN/CRITICAL）→ 告警与异常恢复判定（巡检 0.85 段播报）</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whIngestTaskId">任务ID（可选——关联任务目录）</label>
+                        <input id="whIngestTaskId" class="form-input" type="text" placeholder="如 1570391929588420608"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whIngestTaskName">任务名（任务ID与任务名至少一项）</label>
+                        <input id="whIngestTaskName" class="form-input" type="text" placeholder="如 LIVE-同步-MySQL170-订单与用户"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whIngestTaskType">任务类型</label>
+                        <select id="whIngestTaskType" class="form-input">
+                            <option value="SYNC">SYNC（数据同步入仓）</option>
+                            <option value="COMPARE">COMPARE（数据对比）</option>
+                            <option value="ETL">ETL（管道入仓）</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whIngestEnabled">启用</label>
+                        <select id="whIngestEnabled" class="form-input">
+                            <option value="true">true（参与延迟评估与告警）</option>
+                            <option value="false">false（停用——不参与告警）</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whIngestConnector">连接器 ID（可选）</label>
+                        <input id="whIngestConnector" class="form-input" type="text" placeholder="如 1570390719229726720"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whIngestTargetTable">入仓目标表（可选）</label>
+                        <input id="whIngestTargetTable" class="form-input" type="text" placeholder="如 dwd_ods_user_scd"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whIngestInterval">期望入仓周期（分钟，缺省 30）</label>
+                        <input id="whIngestInterval" class="form-input" type="text" placeholder="30"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whIngestLastSuccess">最近成功入仓时间（yyyy-MM-dd HH:mm:ss 或毫秒；空=回退任务目录）</label>
+                        <input id="whIngestLastSuccess" class="form-input" type="text" placeholder="如 2027-01-02 00:30:00"/>
+                    </div>
+                </div>
+                <div class="etl-head-actions" style="margin-bottom:8px;">
+                    <button type="button" class="btn btn-primary" onclick="window.whSaveIngestMonitor()">
+                        <i class="fa fa-plus" aria-hidden="true"></i> 保存监控项
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whShowIngestStatus()">
+                        <i class="fa fa-heartbeat" aria-hidden="true"></i> 状态评估
+                    </button>
+                    <button type="button" class="btn btn-primary" onclick="window.whRunIngestOps()">
+                        <i class="fa fa-play" aria-hidden="true"></i> 执行巡检
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whLoadIngestHistory()">
+                        <i class="fa fa-history" aria-hidden="true"></i> 巡检历史
+                    </button>
+                </div>
+                <pre id="whIngestResult" class="text-tertiary" style="font-size:12px; max-height:220px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">状态评估与巡检结果将在此展示（延迟定级 / 新增告警 / 持续告警 / 异常恢复）</pre>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>任务名</th><th>任务ID</th><th>类型</th><th>期望周期</th><th>最近成功入仓</th><th>启用</th><th>操作</th></tr>
+                    </thead>
+                    <tbody id="whIngestBody">
+                    <tr><td colspan="7" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>巡检时间</th><th>摘要</th><th>摘要行</th><th>新增告警</th><th>持续告警</th><th>恢复</th><th>耗时</th></tr>
+                    </thead>
+                    <tbody id="whIngestHistoryBody">
+                    <tr><td colspan="7" class="text-tertiary">加载中…</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
                 <h3 class="panel-title">模型目录 <span class="panel-sub" id="whModelSummary"></span></h3>
             </div>
             <div class="panel-body">

@@ -2390,3 +2390,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：warehouse 页新增「SCD2 物化选项（DWD 层拉链物化——SQL 建模 ↔ 拉链引擎）」区块（表单 + 保存物化选项/物化计划/执行物化/执行历史 四按钮 + 结果区 + 选项表 + 执行历史表）；warehouse.js 新增 8 函数 + 初始化加载。
 - **Oracle 171 真机**（连接器 1570390719229726720 · 常驻 ODS_USER 20 行）：保存选项「用户拉链物化」（dwd_ods_user_scd · keyColumns=ID · config scd2）→ 计划 compiledSql `SELECT * FROM ODS_USER`（ref 展开）→ fresh 执行 build **20 行全开链**（目标表 `"dwd_ods_user_scd"` total=20 · is_current=1 ×20 · valid_to=9999-12-31 ×20）→ 更新 sync → 执行 new=0 changed=0（无差异）；执行历史 2 条；负例 6 项拒绝；页面锚点 11 处全命中；常驻选项与目标表保留（ODS_USER 未改动）。
 - **Wave213Scd2MaterialTest 24 例**——biz **1044 例**全绿。
+
+## 230. Wave214：入仓链路运维对接巡检（入仓任务延迟监控 · 告警 · 异常恢复 · 巡检 0.65/0.85 段播报 · 任务目录回退真机闭环）（2027-01-02）
+
+- **IngestOpsRegistry 纯函数**：期望入仓周期归一（缺省 30 / 1~1440）/ 启用归一 / 时间解析（yyyy-MM-dd HH:mm:ss 或毫秒）/ 任务类型归一（mapping·DATABASE_SYNC→SYNC · validate_sync→COMPARE）/ 延迟计算（时钟偏差归零）/ 延迟定级（≤ 周期 OK · ≤ 3 倍 WARN · 超过 CRITICAL · 无记录 UNKNOWN · 停用 DISABLED）/ 延迟文本（45s·12m·3h20m·2d5h）/ 单监控项与批量评估（手工回填 manual 优先 → 任务目录 updateTime 回退 task-catalog → none UNKNOWN）/ 告警与异常恢复判定（新增告警 · 持续告警 · 异常恢复）/ 汇总与巡检播报行 / 巡检历史环形 50 轮与筛选。
+- **IngestOpsService + IngestOpsController**：监控项落盘 `warehouse-ingest-ops.json`（原子写、任务ID优先 / 任务名忽略大小写 upsert）；巡检历史落盘 `warehouse-ingest-ops-runs.json`（环形 50 轮）；POST /warehouse/ingest-ops/list|status|history（只读白名单 3 端点）+ /save|remove|run（写）；status 只读评估联动既有任务目录 DataCatalogService.tasks 回退最近入仓时间。
+- **巡检对接**：all_check.sh 新增 0.85/5 段「入仓链路运维状态」（/warehouse/ingest-ops/status 播报摘要 + 历史行追加 ingest 摘要）+ 0.65/5 段「入仓链路运维（数仓三链路健康摘要）」（SCD2 物化 / 质量报告 / 指标查询落盘摘要，取最新轮次）。
+- **前端**：warehouse 页新增「入仓链路运维（入仓任务延迟监控 · 告警 · 异常恢复——对接巡检）」区块（表单 + 保存监控项 / 状态评估 / 执行巡检 / 巡检历史 四按钮 + 结果区 + 监控项表 + 巡检历史表）；warehouse.js 新增 9 函数 + 初始化加载；**手册第 26 章 入仓链路运维对接巡检**。
+- **Oracle 171 真机**（连接器 1570390719229726720 · 常驻 ODS_USER 未改动）：保存 4 监控项（用户入仓监控 / 延迟任务B / 严重延迟监控C / 任务目录回退项 ALL-MongoDB同步-MongoDB-170）→ status 正常 2 · 严重 2 · 新增告警 2 → run 第 3 轮落盘 → 更新严重延迟监控C 回填 -1min → status 恢复 1（CRITICAL→OK）+ 持续告警 1（ALL-MongoDB同步-MongoDB-170）→ run 第 4 轮记录恢复；history total=4、过滤与 limit 正常；负例 7 项拒绝；页面锚点 16 处 + JS 8 函数全命中。
+- **Wave214IngestOpsTest 31 例**——biz **1075 例**全绿（1044+31）。

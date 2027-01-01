@@ -2214,3 +2214,36 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 95% 稳态；0.8 段数仓质量播报：模型 1 个 · 检查 2 条 · 通过 2 · 失败 0 · 结论 PASS（runAt 2027-01-02 00:18，历史 12 轮）；站点巡检 67/0 含「文档基线：Wave213」渲染通过 + 内容断言 11/0（GC 4 次 / 累计 0.222s 平均 56ms 最大 139ms）；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0（Wave35-213 单调 + README 落后 PLAN 差 0）；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK）。
 
 - 下一步（Wave214）：数仓方向 F——入仓链路运维对接巡检（入仓任务延迟/异常恢复对接巡检 0.9/1.8 段）；Wave224 路线图剩余：入仓链路运维对接巡检。
+
+## 195. Wave214 交付（2027-01-02 01:15）：入仓链路运维对接巡检（方向 F——入仓任务延迟监控 · 告警 · 异常恢复 · 巡检 0.65/0.85 段播报 · 任务目录回退真机闭环）
+
+- **交付**（数仓方向 F，Wave194 路线图「入仓链路运维：入仓任务延迟监控/告警/异常恢复（对接现有巡检 0.9/1.8 段）」收口）：
+  - **IngestOpsRegistry**（biz/warehouse 纯函数，可单测）：
+    - **normalizeInterval**——期望入仓周期归一（空 → 默认 30 分钟；1~1440 超界拒绝）；**normalizeEnabled**——启用开关归一（true/1/on/yes · false/0/off/no · 其余拒绝）；**parseTime**——时间解析（yyyy-MM-dd HH:mm:ss 或毫秒时间戳，非法 null）；**normalizeType**——任务类型归一（mapping/DATABASE_SYNC→SYNC · validate_sync→COMPARE · ETL 等去空白转大写）；
+    - **computeDelayMs**——延迟计算（无最近成功时间 null；时钟偏差归零）；**delayLevel**——延迟定级（≤ 周期 OK · ≤ 3 倍周期 WARN · 超过 CRITICAL · 无记录 UNKNOWN · 停用 DISABLED）；**formatDelay**——延迟文本（45s / 12m / 3h20m / 2d5h）；
+    - **evaluate / evaluateAll**——单监控项与批量评估（最近成功时间来源：监控项手工回填 manual 优先 → 任务目录 updateTime 回退 task-catalog → 无 none UNKNOWN；停用恒 DISABLED；taskName 缺失回退任务目录名；任务目录按 taskId 关联）；
+    - **detectRecovery**——告警与异常恢复判定（对照上一轮快照：上一轮 WARN/CRITICAL/UNKNOWN → 本轮 OK 记「异常恢复」；本轮 WARN/CRITICAL 且上一轮非告警记「新增告警」；两轮均告警记「持续告警」）；
+    - **summarize**——评估汇总（total/ok/warn/critical/unknown/disabled/alertCount/maxDelayMs/avgDelayMs）；**formatCheckLine**——巡检播报行（「监控 N 项 · 正常 · 延迟 · 严重 · 未知 · 恢复（历史 N 轮）」）；**mergeHistory / filterHistory / countHistory**——巡检历史环形保留 50 轮 + 新 → 旧筛选（taskName 忽略大小写 + limit 缺省 20 / 上限 50）；
+  - **IngestOpsService**（@Service）：**save**（任务名与任务ID至少一项；类型/周期 1~1440 缺省 30/最近成功时间/启用开关；任务ID优先、否则任务名忽略大小写 upsert；任务名缺失按 taskId 从任务目录取名）→ 落盘 `/datasync/run-wave32/data/warehouse-ingest-ops.json`（原子写——先删目标再 move）；**list**（keyword 过滤 + total/enabledCount/disabledCount/taskTypes 汇总）；**remove**（by id）；**status**（只读——监控项 + 既有任务目录 DataCatalogService.tasks 回退最近入仓时间 → 延迟定级 → 对照最近一轮历史判定新增/持续告警与异常恢复，不落盘——页面「状态评估」与巡检 0.85 段共用）；**run**（执行一轮巡检：评估 → 告警/恢复判定 → 一轮快照落盘 `/datasync/run-wave32/data/warehouse-ingest-ops-runs.json` 环形保留 50 轮）；**history**（新 → 旧 + taskName 过滤 + limit + latest）；
+  - **IngestOpsController**：POST /warehouse/ingest-ops/list|status|history（只读白名单 3 端点）+ /save|remove|run（写端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 3 端点；
+  - **巡检对接**：tools/all_check.sh 新增 0.85/5 段「入仓链路运维状态」调用 /warehouse/ingest-ops/status 播报摘要（延迟告警属业务语义不计平台失败——与 0.8 段质量播报一致）+ 巡检历史行追加 ingest:"..." 摘要；新增 0.65/5 段「入仓链路运维（数仓三链路健康摘要）」读取 run-wave32/data 落盘的 SCD2 物化执行历史 / 质量报告轮次 / 指标查询历史摘要（列表取最后一条为最新，仅记录不计失败）；
+  - **前端入仓链路运维区块**：warehouse/index 新增「入仓链路运维（入仓任务延迟监控 · 告警 · 异常恢复——对接巡检）」（表单：任务ID / 任务名 / 任务类型 / 启用 / 连接器ID / 入仓目标表 / 期望入仓周期 / 最近成功入仓时间 + 保存监控项 / 状态评估 / 执行巡检 / 巡检历史 四按钮 + 结果区 + 监控项表 + 巡检历史表）；warehouse.js 新增 9 函数（ingestFormParams / setIngestResult / ingestLevelLine / renderIngestEvaluations / whLoadIngestMonitors / whSaveIngestMonitor / whRemoveIngestMonitor / whShowIngestStatus / whRunIngestOps / whLoadIngestHistory）+ 初始化加载；
+  - **手册新增第 26 章「入仓链路运维对接巡检（数仓方向 F——入仓任务延迟监控 · 告警 · 异常恢复）」**（26.1 入口与操作 / 26.2 延迟定级与告警 · 恢复规则 / 26.3 API 一览）+ 变更记录 Wave214 行 + 文档基线 Wave214（README 第 230 章同步）。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 常驻 ODS_USER 20 行未改动）：
+  - **保存监控项 4 项**：① 用户入仓监控（taskId=1570391929588420608 · Oracle171 · 目标表 dwd_ods_user_scd · 周期 30 · lastSuccessAt 回填 -5min → OK）；② 延迟任务B（刷新 -10min → OK）；③ 严重延迟监控C（ETL · 周期 15 · -90min → CRITICAL）；④ 任务目录回退项（taskId=1570405518395183104 · taskName 留空 → 自动取任务目录名「ALL-MongoDB同步-MongoDB-170」· 无 lastSuccessAt）；
+  - **status 状态评估**：summaryLine=`监控 4 项 · 正常 2 · 延迟 0 · 严重 2 · 未知 0 · 恢复 0（历史 2 轮）`；evaluations：用户入仓监控 OK（5m · manual）· 延迟任务B OK（10m · manual）· 严重延迟监控C CRITICAL（1h30m · manual）· ALL-MongoDB同步-MongoDB-170 CRITICAL（50d9h · source=task-catalog · inCatalog=true）；newAlertCount=2 · catalogTaskCount=12；
+  - **run 第 3 轮**：summaryLine=`监控 4 项 · 正常 2 · 延迟 0 · 严重 2 · 未知 0 · 恢复 0（历史 3 轮）`；newAlertCount=2（严重延迟监控C CRITICAL 1h30m + ALL-MongoDB同步-MongoDB-170 CRITICAL 50d9h）· durationMs=46；
+  - **异常恢复场景**：更新严重延迟监控C lastSuccessAt=-1min → status：summaryLine=`监控 4 项 · 正常 3 · 延迟 0 · 严重 1 · 未知 0 · 恢复 1（历史 3 轮）`；newAlertCount=0 · ongoingAlertCount=1（ALL-MongoDB同步-MongoDB-170 CRITICAL 持续告警）· recoveredCount=1（严重延迟监控C CRITICAL → OK · delay=1m）；
+  - **run 第 4 轮**：summaryLine=`监控 4 项 · 正常 3 · 延迟 0 · 严重 1 · 未知 0 · 恢复 1（历史 4 轮）`；newAlertCount=0 · ongoingAlertCount=1 · recoveredCount=1；recoveries 含严重延迟监控C CRITICAL→OK · ongoingAlerts 含 ALL-MongoDB同步-MongoDB-170 CRITICAL · durationMs=15；
+  - **history**：total=4（新 → 旧 4 轮）；taskName=严重延迟监控C 过滤 → runs=2；limit=1 → runs=1；不存在任务 → runs=0；
+  - **filter**：list keyword=用户 → total=1（用户入仓监控）；status keyword=严重延迟 → 监控 1 项 · 正常 1（历史 4 轮）；
+  - **负例 7 项**：空任务名+任务ID → 「任务名或任务ID至少填写一项（入仓监控项）」；周期 abc → 「期望入仓周期必须为正整数（分钟）: abc」；周期 1441 → 「期望入仓周期须在 1~1440 分钟之间: 1441」；enabled=maybe → 「enabled 仅支持 true / false: maybe」；lastSuccessAt=2027/01/02 → 「最近成功入仓时间格式非法（支持 yyyy-MM-dd HH:mm:ss 或毫秒时间戳）: 2027/01/02」；remove 不存在 id → 「监控项不存在: no-such-id」；remove 空 id → 「监控项 ID 不能为空」；
+  - 页面锚点 **16 处全命中** + JS **8 函数全命中**（/js/warehouse/warehouse.js）；落盘 `warehouse-ingest-ops.json` 4 项 + `warehouse-ingest-ops-runs.json` 4 轮；
+  - **常驻保留**：4 个入仓监控项 + 4 轮巡检历史；**SYSTEM.ODS_USER 未改动**（质量轮询常驻场景不受影响）。
+
+- **测试**：**Wave214IngestOpsTest 31 例**（周期归一 4 例 / 启用归一 2 例 / 时间解析 / 延迟计算 / 延迟定级 / 延迟文本 / 类型归一 / 监控项校验 / 评估 5 例 / 告警与异常恢复判定 4 例 / 汇总 2 例 / 巡检播报 2 例 / 历史环形 / 历史筛选 / 历史计数 / 端到端链路）——biz 全量回归 **1075 例全绿**（surefire 实跑口径；1044 + 本轮 31）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 95% 稳态；0.65 段三链路摘要：SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=15 last=01-02 01:03 models=1 fail=0 / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms；0.8 段数仓质量播报：模型 1 个 · 检查 2 条 · 通过 2 · 失败 0 · 结论 PASS（runAt 2027-01-02 01:03，历史 15 轮）；0.85 段入仓链路播报：监控 4 项 · 正常 3 · 延迟 0 · 严重 1 · 未知 0 · 恢复 0（历史 4 轮）+ 新增告警 0 项 · 持续告警 1 项 · 异常恢复 0 项（任务目录 12 个）；站点巡检 67/0 含「文档基线：Wave214」渲染通过 + 内容断言 11/0（GC 7 次 / 累计 0.245s 平均 35ms 最大 26ms）；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0（Wave35-214 单调 + README 落后 PLAN 差 0）；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK）。
+
+- 下一步（Wave215）：数仓方向 F——入仓链路运维持续深化（延迟告警恢复后通知/阈值分级细化，或巡检 0.9/1.8 段全量对接评估）；Wave224 路线图剩余：数仓方向收尾与复盘。
