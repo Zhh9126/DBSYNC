@@ -136,6 +136,10 @@ public class MetricQueryService {
         run.put("rowCount", outcome.rows.size());
         run.put("truncated", outcome.truncated);
         run.put("durationMs", duration);
+        // Wave211：查询结果血缘标注——传递上游链（原子指标为空清单）
+        List<String> upstream = MetricCatalogRegistry.upstreamChain(displayName, depsOf);
+        run.put("upstream", upstream);
+        run.put("upstreamCount", upstream.size());
 
         JSONObject summary = new JSONObject();
         summary.put("runId", run.getString("runId"));
@@ -150,6 +154,8 @@ public class MetricQueryService {
         summary.put("rowCount", outcome.rows.size());
         summary.put("truncated", outcome.truncated);
         summary.put("durationMs", duration);
+        summary.put("upstream", upstream);
+        summary.put("upstreamCount", upstream.size());
         JSONArray preview = new JSONArray();
         preview.addAll(MetricQueryRegistry.previewRows(outcome.rows, MetricQueryRegistry.PREVIEW_ROWS));
         summary.put("previewRows", preview);

@@ -5,6 +5,7 @@
 /* Wave208：数据质量区块——绑定管理 + 模型级/全量运行 + 报告历史（定时轮询对接巡检） */
 /* Wave209：指标管理区块——指标定义（口径 SQL/维度/派生）+ 编译预览 + 血缘视图 */
 /* Wave210：指标查询执行——口径编译取数（连接器/行数限制）+ 结果表 + 查询历史 */
+/* Wave211：指标目录与血缘收尾——目录视图（主题域分组/维度索引）+ 执行结果上游血缘标注 */
 (function () {
     'use strict';
 
@@ -511,6 +512,11 @@
             + ' · 返回 ' + (d.rowCount || 0) + ' 行'
             + (d.truncated ? '（已截断——达到限制 ' + (d.limit || 0) + '）' : '')
             + ' · 耗时 ' + (d.durationMs || 0) + 'ms');
+        if (d.upstream && d.upstream.length) {
+            lines.push('上游血缘：' + d.upstream.join(' → ') + '（共 ' + (d.upstreamCount || d.upstream.length) + ' 个）');
+        } else {
+            lines.push('上游血缘：无（原子指标）');
+        }
         lines.push('执行 SQL：');
         lines.push(d.executedSql || '');
         setMetricExecSummary(lines.join('\n'));
@@ -661,6 +667,37 @@
                 lines.push('  · ' + n.metricName + ' [' + (n.metricType || '?') + ']'
                     + (n.missing ? '（未登记引用）' : '')
                     + ' 维度 ' + ((n.dimensions && n.dimensions.length) ? n.dimensions.join('/') : '无'));
+            });
+            pre.textContent = lines.join('\n');
+        });
+    };
+
+    /** Wave211：指标目录视图（主题域分组 + 维度索引 + 汇总） */
+    window.whLoadMetricCatalog = function () {
+        setMetricPreview('目录计算中…');
+        doPoster('/warehouse/metrics/catalog', {}, function (response) {
+            var pre = document.getElementById('whMetricPreview');
+            if (!pre) {
+                return;
+            }
+            if (!response || !response.success) {
+                pre.textContent = '目录视图查询失败：' + ((response && response.message) || '未知错误');
+                return;
+            }
+            var d = response.data || {};
+            var lines = [];
+            var s = d.summary || {};
+            lines.push('指标目录：共 ' + (s.total || 0) + ' 个 · 原子 ' + (s.atomicCount || 0)
+                + ' · 派生 ' + (s.derivedCount || 0)
+                + ((s.dimensions && s.dimensions.length) ? ' · 维度 ' + s.dimensions.join('/') : ''));
+            (d.domains || []).forEach(function (g) {
+                lines.push('主题域 [' + (g.domain || '未分组') + ']：' + (g.total || 0) + ' 个'
+                    + '（原子 ' + (g.atomicCount || 0) + ' · 派生 ' + (g.derivedCount || 0) + '）'
+                    + ' —— ' + ((g.metricNames || []).join(' / ')));
+            });
+            var dims = d.dimensions || {};
+            Object.keys(dims).forEach(function (dim) {
+                lines.push('维度 [' + dim + ']：' + (dims[dim] || []).join(' / '));
             });
             pre.textContent = lines.join('\n');
         });

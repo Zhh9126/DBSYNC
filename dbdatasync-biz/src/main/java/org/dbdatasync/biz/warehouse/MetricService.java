@@ -190,14 +190,40 @@ public class MetricService {
         return out;
     }
 
-    /** 指标血缘（只读）：全量指标节点 + 依赖边 + 环 + 拓扑序 */
-    public JSONObject lineage() {
+    /** 指标目录浏览（只读——Wave211 主题域分组 + 维度索引 + 汇总） */
+    public JSONObject catalog() {
         List<JSONObject> all = load();
         JSONArray arr = new JSONArray();
         arr.addAll(all);
-        JSONObject out = MetricRegistry.lineage(arr);
-        JSONObject summary = MetricRegistry.summarize(arr);
-        out.put("summary", summary);
+        JSONObject out = new JSONObject();
+        out.put("domains", new JSONArray(new ArrayList<>(MetricCatalogRegistry.groupByDomain(arr).values())));
+        JSONObject dimensions = new JSONObject();
+        dimensions.putAll(MetricCatalogRegistry.dimensionIndex(arr));
+        out.put("dimensions", dimensions);
+        out.put("summary", MetricRegistry.summarize(arr));
+        return out;
+    }
+
+    /** 指标血缘（只读）：全量血缘图（节点/依赖边/环/拓扑序 + 汇总） */
+    public JSONObject lineage() {
+        return lineage(null);
+    }
+
+    /** 指标血缘（只读，Wave211 重载）：metricName 空 → 全量；非空 → 单指标血缘子图（上游链/深度/相关边/拓扑序） */
+    public JSONObject lineage(String metricName) {
+        String want = metricName == null ? null : metricName.trim();
+        List<JSONObject> all = load();
+        JSONArray arr = new JSONArray();
+        arr.addAll(all);
+        if (want == null || want.isEmpty()) {
+            JSONObject out = MetricRegistry.lineage(arr);
+            out.put("summary", MetricRegistry.summarize(arr));
+            return out;
+        }
+        JSONObject out = MetricCatalogRegistry.lineageOfMetric(arr, want);
+        if (out == null) {
+            throw new IllegalArgumentException("指标不存在: " + want);
+        }
         return out;
     }
 

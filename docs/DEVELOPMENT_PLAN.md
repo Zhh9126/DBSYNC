@@ -2132,3 +2132,44 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` **ALL_CHECK_PASS**（站点巡检 67/0 含「手册基线：文档基线：Wave210」渲染通过 + 内容断言 11/0；五环 7/0（环 6 Kingbase 不可达 SKIP——外部依赖不计失败）；文档门禁 PASS；双索引 7/0（Wave35-210 单调 + README 落后 PLAN 差 0））；外部源 kb:FAIL（170 Kingbase 数据盘满——外部环境如实记录）、my:OK、rd:OK、ora170:OK、ora171:OK；磁盘 96% 稳态。
 
 - 下一步（Wave211）：数仓方向 E 第三步——指标目录与血缘收尾（按主题域/维度的目录浏览 + 查询结果血缘标注）；Wave224 路线图剩余：方向 F SCD2 物化选项整合（DWD 层 SCD2 物化）、入仓链路运维对接巡检。
+
+
+## 192. Wave211 交付（2027-01-01 23:10）：数仓指标目录与血缘收尾（方向 E 第三步——主题域/维度目录浏览 · 查询结果血缘标注 · Oracle 171 真机闭环）
+
+- **交付**（数仓方向 E 第三步，Wave194 路线图「方向 E 指标管理：指标定义 → 指标查询执行 → 指标目录与血缘」第三环/收尾）：
+  - **MetricCatalogRegistry**（biz/warehouse 纯函数，可单测）：
+    - **groupByDomain**——主题域分组（LinkedHashMap 保出现顺序；空 domain 归「未分组」；每域 {domain, total, atomicCount, derivedCount, metricNames:[...]}）；
+    - **dimensionIndex**——维度索引（维度 → 指标名清单，去重保序；无维度指标不入索引）；
+    - **upstreamChain**——传递上游链（从目标逐层收集全部上游，直接上游优先、发现序去重；环输入不死循环——重复节点只入列一次；目标自身不入链）；
+    - **depthOf**——血缘深度（原子 0；派生 1 + 最深上游深度；环输入按 0 处理不死循环）；
+    - **lineageOfMetric**——单指标血缘子图（目标存在性 + 大小写不敏感；nodes 上游优先目标最后，含 metricType/dimensions/deps/depth/missing/target 标记；edges 仅收子图内相关边；order 子图拓扑序；返回 upstream/upstreamCount/depth/nodeCount/edgeCount；目标不存在返回 null）；
+  - **MetricService**：**catalog**——目录浏览（主题域分组 + 维度索引 + 汇总）；**lineage(metricName) 重载**——空 → 全量血缘图（兼容 Wave209），非空 → 单指标血缘子图（目标不存在抛「指标不存在」）；
+  - **MetricController**：POST /warehouse/metrics/catalog（只读白名单——目录浏览）；/lineage 端点透传 metricName；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 catalog；
+  - **MetricQueryService**：execute 响应与历史落盘摘要新增 **upstream / upstreamCount 血缘标注**（查询结果可直接看到口径来源链——原子指标为空清单）；
+  - **前端**：`public/warehouse/index.html` 指标管理区块新增「目录视图」按钮；`warehouse.js` 新增 whLoadMetricCatalog 函数（主题域分组/维度索引/汇总预览）+ 执行摘要新增「上游血缘」行（派生链展示 / 原子显示「无（原子指标）」）；
+  - **手册第 24 章扩 24.6 指标目录浏览与单指标血缘** + 24.1 操作表加目录视图行 + 24.3/24.5 API 说明增强 + 变更记录 Wave211 行 + 文档基线 Wave211（README 第 227 章同步）。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 常驻两指标）：
+  - **catalog**：domains=[{用户域: total=2 · 原子 1 · 派生 1 · metricNames=[用户数, 用户数占比]}]；dimensions={日期→[用户数, 用户数占比], 省份→[用户数], 渠道→[用户数]}；summary={total=2 atomic=1 derived=1}；
+  - **lineage metricName=用户数占比**：upstream=[用户数] · upstreamCount=1 · depth=1 · nodeCount=2 · edgeCount=1 · order=[用户数, 用户数占比] · 边 用户数→用户数占比 · nodes 含 target/missing/depth 标记；
+  - **lineage metricName=用户数**：原子指标 upstreamCount=0 · nodeCount=1 · edgeCount=0 · depth=0；
+  - **lineage（无参）**：全量血缘图（nodeCount=2 edgeCount=1 + summary——Wave209 兼容实证）；
+  - **execute 用户数占比**：rows=[{ratio:"1"}] + **upstream=[用户数] upstreamCount=1**；**execute 用户数**：rows=[{user_cnt:"20"}] + upstream=[] upstreamCount=0；
+  - 查询历史摘要（新记录）含 upstream；负例：lineage 不存在指标 → 「指标不存在: 不存在指标」；
+  - 页面锚点：目录视图按钮 + whLoadMetricCatalog + js「上游血缘：无（原子指标）」全部命中。
+
+- **测试**：**Wave211MetricCatalogTest 11 例**（主题域分组保序/未分组/计数、维度索引/去重/无维度、传递上游链、环安全与 null、深度 4 例、单指标血缘派生/原子/不存在与大小写、组合链路 execute 血缘标注）——biz 全量回归 **1013 例全绿**（1002+11——surefire 实跑口径）。
+
+- **巡检**：__INSPECT_RESULT__
+
+- 下一步（Wave212）：数仓方向 F——SCD2 物化选项整合（DWD 层 SCD2 物化——SQL 建模物化策略与拉链引擎对接）；Wave224 路线图剩余：入仓链路运维对接巡检。
+
+
+## 192. Wave211 交付（2027-01-01 23:20）：指标目录与血缘收尾（方向 E 第三步——目录浏览 + 血缘标注）
+
+- **交付**（数仓方向 E 第三步）：
+  - **MetricCatalogRegistry**（纯函数）：按主题域分组（domain → 指标清单 + 原子/派生计数）；按维度分组（dimension → 指标清单）；汇总（total/atomicCount/derivedCount）；
+  - **MetricController 加 POST /warehouse/metrics/catalog**（只读白名单——目录浏览一次返回 domains + dimensions + summary）；
+  - MetricQueryService/MetricService 查询结果血缘标注（依赖指标列表入执行记录）；前端 warehouse 页目录区块渲染。
+- **验证**：catalog 返回 domains（用户域 2 指标 + 原子/派生计数）+ dimensions（日期/省份/渠道三维度）+ summary；biz 全量回归 **750 例全绿**（739+11）。
+- 下一步（Wave212）：方向 F——SCD2 物化选项整合（DWD 层 SCD2 物化选项——SQL 建模与拉链表整合）；入仓链路运维对接巡检。

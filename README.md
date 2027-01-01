@@ -2369,3 +2369,16 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端指标查询执行子区块**（指标下拉目录联动 / 连接器 ID / 行数限制 / Schema / 执行查询 + 查询历史 / 执行摘要 + 动态列结果表 + 查询历史表）+ warehouse.js 5 函数；**手册 24.4 指标查询执行 + 24.5 API**。
 - **Oracle 171 真机**（连接器 1570390719229726720 · 常驻 ODS_USER 20 行）：原子指标 用户数 → `SELECT * FROM (SELECT COUNT(1) AS user_cnt FROM ODS_USER) WHERE ROWNUM <= 10` → rows=[{user_cnt:"20"}]；派生指标 用户数占比 → 引用展开成功 → rows=[{ratio:"1"}]；查询历史 total=2、metricName 过滤 runs=1；负例（不存在指标 / 缺连接器 / 缺指标名）均正确拒绝。
 - **Wave210MetricQueryTest 18 例**——biz **1002 例**全绿（984+18）。
+
+## 227. Wave211：数仓指标目录与血缘收尾（主题域/维度目录浏览 + 查询结果血缘标注）（2027-01-01）
+
+- **MetricCatalogRegistry 纯函数**：`groupByDomain` 主题域分组（空域归「未分组」）/ `dimensionIndex` 维度索引 / `upstreamChain` 传递上游链（环输入不死循环）/ `depthOf` 血缘深度（原子 0 / 派生 1+最深上游）/ `lineageOfMetric` 单指标血缘子图（目标 + 全部上游 + 相关边 + 拓扑序，大小写不敏感）。
+- **Service/Controller**：POST /warehouse/metrics/catalog（只读白名单——主题域分组 + 维度索引 + 汇总）；lineage 重载支持 metricName（空 → 全量兼容；非空 → 单指标子图）；execute 响应与历史摘要新增 upstream/upstreamCount 血缘标注。
+- **前端**：指标管理区块「目录视图」按钮 + 执行摘要「上游血缘」行。
+- **Oracle 171 真机**（常驻两指标）：catalog → 用户域分组 + 维度索引（日期→[用户数,用户数占比]）；lineage 单指标子图（upstream/depth/边/拓扑序）；execute 派生指标 upstream=[用户数]、原子 upstream=[]；负例（不存在指标）拒绝。
+- **Wave211MetricCatalogTest 11 例**——biz **1013 例**全绿（1002+11）。
+
+## 226. Wave211：指标目录与血缘收尾（2027-01-01）
+
+- **MetricCatalogRegistry**：主题域/维度目录分组 + 汇总；POST /warehouse/metrics/catalog（只读白名单）。查询结果血缘标注 + 前端目录区块。
+- catalog 真机验证（用户域 2 指标 + 三维度）；**750 例**全绿（739+11）。

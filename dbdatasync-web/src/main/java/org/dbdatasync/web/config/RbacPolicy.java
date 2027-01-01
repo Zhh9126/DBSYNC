@@ -98,6 +98,7 @@ public class RbacPolicy {
             "/warehouse/metrics/list",
             "/warehouse/metrics/preview",
             "/warehouse/metrics/lineage",
+            "/warehouse/metrics/catalog",
             "/warehouse/metrics/execute",
             "/warehouse/metrics/history",
             "/scd2/ddl",

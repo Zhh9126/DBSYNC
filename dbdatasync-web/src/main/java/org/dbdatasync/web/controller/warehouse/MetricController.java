@@ -83,11 +83,22 @@ public class MetricController {
         }
     }
 
-    /** 指标血缘（只读——节点/依赖边/环/拓扑序） */
+    /** 指标目录浏览（只读——Wave211 主题域分组 + 维度索引 + 汇总） */
+    @PostMapping("/catalog")
+    public RestResult catalog(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricService.catalog());
+        } catch (Exception e) {
+            logger.warn("指标目录浏览失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标血缘（只读——全量或 metricName 单指标子图：节点/依赖边/上游链/深度/拓扑序） */
     @PostMapping("/lineage")
     public RestResult lineage(HttpServletRequest request) {
         try {
-            return RestResult.restSuccess(metricService.lineage());
+            return RestResult.restSuccess(metricService.lineage(getParams(request).get("metricName")));
         } catch (Exception e) {
             logger.warn("指标血缘查询失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
