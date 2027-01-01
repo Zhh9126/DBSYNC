@@ -2477,7 +2477,7 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - 测试 19 例——biz **1218 例**全绿（1199+19）；手册 26.11 小节 + 基线 Wave223。
 
 
-## 239. Wave224：SQL 模型列级血缘（2027-01-02）
+## 240. Wave224：SQL 模型列级血缘（2027-01-02）
 
 - **ColumnLineageRegistry 纯函数**：模型 SQL 启发式列级解析（ref 展开/FROM 别名归并/列段提取/AS 别名/星号传递/COUNT(*) 聚合全列/函数名不误判）。
 - **/warehouse/sql-model/column-lineage**（只读白名单）；前端「列级血缘」按钮。
