@@ -112,6 +112,36 @@ public class SqlModelScheduleService {
     /**
      * 模型登记列表（只读）：keyword（模型名 / 目标表模糊）可选过滤；返回 total / models + 调度摘要行。
      */
+    /**
+     * 列级血缘（只读——Wave224）：对登记模型的 SQL 做启发式列级解析（目标列 → 源列集合）。
+     * modelName 可选（忽略大小写精确匹配——缺省全部模型）；启发式边界见 ColumnLineageRegistry。
+     */
+    public JSONObject columnLineage(Map<String, String> params) {
+        String want = params == null ? null : params.get("modelName");
+        String wantName = want == null ? "" : want.trim();
+        List<JSONObject> models = loadModels();
+        java.util.List<JSONObject> lineages = new java.util.ArrayList<>();
+        int unresolvedTotal = 0;
+        for (JSONObject m : models) {
+            if (m == null) {
+                continue;
+            }
+            String name = m.getString("modelName");
+            if (!wantName.isEmpty() && name != null && !wantName.equalsIgnoreCase(name.trim())) {
+                continue;
+            }
+            JSONObject lineage = ColumnLineageRegistry.buildColumnLineage(
+                    m.getString("modelName"), m.getString("targetTable"), m.getString("modelSql"));
+            lineages.add(lineage);
+            unresolvedTotal += lineage.getJSONArray("unresolved") == null ? 0 : lineage.getJSONArray("unresolved").size();
+        }
+        JSONObject out = new JSONObject();
+        out.put("lineages", lineages);
+        out.put("total", lineages.size());
+        out.put("unresolvedTotal", unresolvedTotal);
+        return out;
+    }
+
     public JSONObject listModels(Map<String, String> params) {
         String keyword = trimToNull(params == null ? null : params.get("keyword"));
         String lower = keyword == null ? "" : keyword.toLowerCase(Locale.ROOT);

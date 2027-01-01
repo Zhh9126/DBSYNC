@@ -2475,3 +2475,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **七端点**：/warehouse/sql-model/models|schedule|schedule-runs（只读白名单 3 端点）+ /model-save|model-remove|schedule-save|run（写 4 端点）；RbacPolicy 白名单加 3 端点；巡检 0.65 段「SQL 建模调度」摘要行；前端 SQL 建模区块建模调度区（js 6 函数）。
 - 真机验证（Oracle 171 ODS_USER 20 行）：先登记下游再登记上游 → 第 1 轮拓扑顺序 dwd_ods_user_copy（FULL CTAS 20 行）→ dws_ods_user_cnt（1 行）545ms · 第 2 轮幂等重建 577ms；第 3 轮含增量 dwd_ods_user_inc（INCREMENTAL INSERT 20 行）4 模型全成功 1165ms（JDBC 直查目标表行数 20/20/20/20）；第 4 轮 dwd_missing_tgt 失败（ORA-00942）→ 下游 dws_after_missing SKIPPED；环 dws_cyc_a ↔ dws_cyc_b 拒绝、未登记上游 ghost_model 拒绝；定时 tick intervalMinutes=1 60 秒后触发第 6 轮 trigger=schedule；负例 13 项；收尾清理临时模型与临时表、常驻模型 2 个 + 调度恢复 enabled=true 60 分钟；ODS_USER 20 行未改动。
 - 测试 19 例——biz **1218 例**全绿（1199+19）；手册 26.11 小节 + 基线 Wave223。
+
+
+## 239. Wave224：SQL 模型列级血缘（2027-01-02）
+
+- **ColumnLineageRegistry 纯函数**：模型 SQL 启发式列级解析（ref 展开/FROM 别名归并/列段提取/AS 别名/星号传递/COUNT(*) 聚合全列/函数名不误判）。
+- **/warehouse/sql-model/column-lineage**（只读白名单）；前端「列级血缘」按钮。
+- 真机验证：两模型血缘链正确（CNT←dwd.*、*←ODS_USER.*）。
+- 测试 12 例——biz **1230 例**全绿（1218+12）。

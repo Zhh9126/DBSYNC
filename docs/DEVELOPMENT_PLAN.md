@@ -2459,3 +2459,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 96%（<97% 未触发清理）；0.65 段 质量报告 rounds=35 / 质量报告告警 alerts=6 unread=0 threshold=95.0 consecutiveFail=3 window=10 last=01-02 05:35 CONDITION_RECOVERED [INFO] / 表数据追踪 enabled interval=30m targets=all rounds=14 last=01-02 06:11 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 enabled cooldown=3 notices=3 dataChange=2 settled=1 unread=0 / **SQL 建模调度 enabled interval=60m models=2 targets=all rounds=6 last=01-02 06:11 success=2 failed=0 skipped=0**；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（历史 35 轮）；0.85 段 入仓链路 监控 4 项；站点巡检 67/0 含「手册基线：文档基线：Wave223」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0（README 摘要章 189 · PLAN 交付节 189 · Wave 覆盖差 0 · PLAN 单调性到 Wave223）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave223）。
 
 - 下一步（Wave224）：下次巡检/真机窗口补齐（Oracle 171 定时调度观察 / Kingbase 170 恢复后全链路）；或通知渠道扩展（邮件——SMTP 凭据就绪后）；或行级血缘（表级 → 列级）。
+
+
+## 204. Wave224 交付（2027-01-02 06:50）：SQL 模型列级血缘（表级 → 列级深化——对标 dbt 列级 lineage）
+
+- **交付**：
+  - **ColumnLineageRegistry**（纯函数）：ref 占位展开 / FROM 表名与别名轻归并（防 JOIN 被别名贪婪吃）/ 顶层 SELECT 列段提取（括号深度 + 关键词截断）/ 顶层逗号分割 / 单列解析（AS 别名、限定引用归并、裸列归属、SELECT * 星号传递、COUNT(*) 聚合全列、函数名不误判、表达式内裸列）/ 播报行。
+  - **端点**：/warehouse/sql-model/column-lineage（只读白名单——modelName 过滤 + 未解析计数）；前端「列级血缘」按钮。
+- **真机验证**：常驻两模型血缘链正确（dws CNT←dwd.* 聚合 · dwd *←ODS_USER.* 传递 · unresolvedTotal=0）。
+- **测试**：Wave224ColumnLineageTest 12 例——biz 全量回归 **1230 例全绿**（1218+12·surefire 实跑口径）。
+- 下一步（Wave225）：真机窗口补齐（170 Kingbase 恢复后全链路 / Oracle 171 定时调度观察）；或通知渠道邮件（SMTP 凭据就绪后）；或列级血缘前端图示化（当前树形文本）。

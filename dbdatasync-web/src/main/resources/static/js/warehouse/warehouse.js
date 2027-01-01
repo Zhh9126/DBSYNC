@@ -227,6 +227,42 @@
         });
     };
 
+    /** Wave224：列级血缘（模型 SQL 启发式列级解析——目标列 → 源列集合） */
+    window.whSqlModelLineage = function () {
+        doPoster('/warehouse/sql-model/column-lineage', {}, function (response) {
+            var body = document.getElementById('whModelBody');
+            var sum = document.getElementById('whModelSummary');
+            if (!response || !response.success) {
+                if (sum) {
+                    sum.textContent = '列级血缘查询失败：' + ((response && response.message) || '未知错误');
+                }
+                return;
+            }
+            var d = response.data || {};
+            var lines = [];
+            (d.lineages || []).forEach(function (lg) {
+                lines.push(lg.summaryLine || (lg.model + ' ' + (lg.columnCount || 0) + ' 列'));
+                (lg.columns || []).forEach(function (c) {
+                    var srcs = (c.sources || []).map(function (s) {
+                        return s.model + '.' + s.column;
+                    }).join(' + ');
+                    lines.push('  ' + c.target + ' ← ' + (srcs || '?') + (c.star ? '（星号传递）' : ''));
+                });
+            });
+            if (sum) {
+                sum.textContent = '列级血缘：模型 ' + (d.total || 0) + ' 个 · 未解析 ' + (d.unresolvedTotal || 0) + ' 项';
+            }
+            if (body) {
+                var html = '';
+                lines.forEach(function (line) {
+                    html += '<div style="font-size:12px; padding:1px 0; ' + (line.indexOf('  ') === 0 ? 'padding-left:18px;' : '') + '">'
+                        + esc(line) + '</div>';
+                });
+                body.innerHTML = html || '<div class="text-tertiary">暂无登记模型</div>';
+            }
+        });
+    };
+
     /** Wave223：SQL 建模模型登记列表 */
     window.whSqlModelList = function () {
         doPoster('/warehouse/sql-model/models', {}, function (response) {

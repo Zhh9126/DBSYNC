@@ -55,6 +55,17 @@ public class SqlModelController {
     }
 
     /** Wave223：模型登记列表（只读——keyword 可选过滤 + 调度摘要行） */
+    /** 列级血缘（只读白名单——Wave224：模型 SQL 启发式列级解析） */
+    @PostMapping("/column-lineage")
+    public RestResult columnLineage(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.columnLineage(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("列级血缘查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     @PostMapping("/models")
     public RestResult models(HttpServletRequest request) {
         try {
