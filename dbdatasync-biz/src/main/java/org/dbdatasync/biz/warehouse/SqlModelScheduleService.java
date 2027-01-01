@@ -165,6 +165,43 @@ public class SqlModelScheduleService {
     }
 
     /**
+     * 列级血缘图示（只读——Wave226）：当前登记模型列级血缘图 → 分层布局 + （可选）影响高亮 + SVG 渲染。
+     * sourceModel 可选（填写则按 Wave225 影响分析规则高亮源节点与受影响节点；非法源模型拒绝）；
+     * sourceColumn 可选（缺省 * 整表通配）。
+     */
+    public JSONObject columnLineageGraph(Map<String, String> params) {
+        String sourceModel = params == null ? null : params.get("sourceModel");
+        String sourceColumn = params == null ? null : params.get("sourceColumn");
+        List<JSONObject> lineages = currentLineages();
+        JSONObject graph = ColumnLineageImpactRegistry.buildGraph(lineages);
+        JSONObject layout = ColumnLineageGraphRegistry.layout(graph);
+        String source = "";
+        boolean highlighted = false;
+        if (sourceModel != null && !sourceModel.trim().isEmpty()) {
+            JSONObject impact = ColumnLineageImpactRegistry.impactOf(lineages, sourceModel, sourceColumn);
+            layout = ColumnLineageGraphRegistry.markHighlights(layout, impact);
+            source = impact.getString("source");
+            highlighted = true;
+        }
+        String svg = ColumnLineageGraphRegistry.renderSvg(layout);
+        JSONObject out = new JSONObject();
+        out.put("modelCount", Integer.valueOf(lineages.size()));
+        out.put("nodeCount", layout.get("nodeCount"));
+        out.put("edgeCount", layout.get("edgeCount"));
+        out.put("layerCount", layout.get("layerCount"));
+        out.put("width", layout.get("width"));
+        out.put("height", layout.get("height"));
+        out.put("highlighted", Boolean.valueOf(highlighted));
+        out.put("source", source);
+        out.put("sourceCount", layout.get("sourceCount"));
+        out.put("highlightCount", layout.get("highlightCount"));
+        out.put("svg", svg);
+        out.put("layout", layout);
+        out.put("summaryLine", ColumnLineageGraphRegistry.formatDiagramLine(layout));
+        return out;
+    }
+
+    /**
      * 血缘快照保存（写——Wave225）：当前登记模型的列级血缘解析结果落盘
      * warehouse-column-lineage.json（原子写：先删目标再 move）。
      */

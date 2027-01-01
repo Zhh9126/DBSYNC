@@ -227,6 +227,96 @@
         });
     };
 
+    /** Wave226：列级血缘节点-边 SVG 图示（源左→目标右分层布局——节点 model.column · 边链路箭头） */
+    window.whLineageGraph = function () {
+        doPoster('/warehouse/sql-model/column-lineage', {}, function (response) {
+            var box = document.getElementById('whLineageGraphBox');
+            var svg = document.getElementById('whLineageGraphSvg');
+            if (!box || !svg) {
+                return;
+            }
+            if (!response || !response.success) {
+                box.style.display = 'block';
+                svg.innerHTML = '<text x="10" y="20" font-size="12" fill="#d73a49">血缘图示加载失败：'
+                    + esc((response && response.message) || '未知错误') + '</text>';
+                return;
+            }
+            var lineages = (response.data || {}).lineages || [];
+            // 节点收集（model.column → 层级）与边集合（源 → 目标）
+            var nodeLevel = {};
+            var nodeSeen = {};
+            var edges = [];
+            lineages.forEach(function (lg) {
+                var model = lg.model || '';
+                (lg.columns || []).forEach(function (c) {
+                    var tgt = model + '.' + (c.target || '?');
+                    nodeSeen[tgt] = true;
+                    var srcs = c.sources || [];
+                    if (!srcs.length) {
+                        nodeLevel[tgt] = Math.max(nodeLevel[tgt] || 0, 1);
+                        return;
+                    }
+                    nodeLevel[tgt] = Math.max(nodeLevel[tgt] || 0, 2);
+                    srcs.forEach(function (s) {
+                        var src = (s.model || '?') + '.' + (s.column || '?');
+                        nodeSeen[src] = true;
+                        nodeLevel[src] = Math.min(nodeLevel[src] == null ? 1 : nodeLevel[src], 1);
+                        edges.push({ src: src, tgt: tgt });
+                    });
+                });
+            });
+            // 物理表节点（非模型名前缀）保持层 0；目标模型列按 ref 链层级
+            var models = {};
+            lineages.forEach(function (lg) { models[(lg.model || '').toLowerCase()] = true; });
+            var nodes = Object.keys(nodeSeen);
+            // 深度计算：从边反推（无入边为 0 层）
+            var level = {};
+            nodes.forEach(function (n) { level[n] = nodeLevel[n] || 0; });
+            // 布局：层 → x；节点序 → y
+            var byLevel = {};
+            nodes.forEach(function (n) {
+                var lv = level[n] || 0;
+                (byLevel[lv] = byLevel[lv] || []).push(n);
+            });
+            var x0 = 20, dx = 190, dy = 34, y0 = 24;
+            var pos = {};
+            Object.keys(byLevel).forEach(function (lv) {
+                byLevel[lv].forEach(function (n, i) {
+                    pos[n] = { x: x0 + Number(lv) * dx, y: y0 + i * dy };
+                });
+            });
+            var maxLevel = 0;
+            nodes.forEach(function (n) { maxLevel = Math.max(maxLevel, level[n] || 0); });
+            var rowCount = 0;
+            Object.keys(byLevel).forEach(function (lv) { rowCount = Math.max(rowCount, byLevel[lv].length); });
+            var w = x0 + (maxLevel + 1) * dx;
+            var h = y0 + rowCount * dy + 10;
+            svg.setAttribute('width', Math.max(w, 320));
+            svg.setAttribute('height', Math.max(h, 60));
+            var g = '';
+            // 边（箭头线）
+            edges.forEach(function (e) {
+                var a = pos[e.src];
+                var b = pos[e.tgt];
+                if (!a || !b) { return; }
+                g += '<line x1="' + (a.x + 150) + '" y1="' + (a.y + 5) + '" x2="' + b.x + '" y2="' + (b.y + 5)
+                    + '" stroke="#8b949e" stroke-width="1" marker-end="url(#arrowWlg)"/>';
+            });
+            // 节点（矩形 + 文本）
+            nodes.forEach(function (n) {
+                var p = pos[n];
+                if (!p) { return; }
+                var isModel = models[n.split('.')[0].toLowerCase()];
+                g += '<rect x="' + p.x + '" y="' + p.y + '" width="150" height="20" rx="4"'
+                    + ' fill="' + (isModel ? '#ddf4ff' : '#fff8c5') + '" stroke="#0969da" stroke-width="0.8"/>'
+                    + '<text x="' + (p.x + 6) + '" y="' + (p.y + 14) + '" font-size="11" fill="#24292f">' + esc(n) + '</text>';
+            });
+            svg.innerHTML = '<defs><marker id="arrowWlg" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">'
+                + '<path d="M0,0 L7,3 L0,6 z" fill="#8b949e"/></marker></defs>' + g;
+            box.style.display = 'block';
+        });
+    };
+
     /** Wave224：列级血缘（模型 SQL 启发式列级解析——目标列 → 源列集合） */
     window.whSqlModelLineage = function () {
         doPoster('/warehouse/sql-model/column-lineage', {}, function (response) {
@@ -350,6 +440,31 @@
                     lines.push('与基线一致');
                 }
                 pre.textContent = lines.join('\n');
+            }
+        });
+    };
+
+    /** Wave226：列级血缘图示（节点-边分层布局 SVG 渲染——可选源模型/源列高亮影响链路） */
+    window.whSqlLineageGraph = function () {
+        doPoster('/warehouse/sql-model/column-lineage-graph', {
+            sourceModel: val('whLineageSourceModel'),
+            sourceColumn: val('whLineageSourceCol')
+        }, function (response) {
+            var line = document.getElementById('whLineageLine');
+            var box = document.getElementById('whLineageGraphBox');
+            if (!response || !response.success) {
+                if (line) {
+                    line.textContent = '血缘图示失败：' + ((response && response.message) || '未知错误');
+                }
+                return;
+            }
+            var d = response.data || {};
+            if (line) {
+                line.textContent = d.summaryLine || ('列级血缘图示 节点 ' + (d.nodeCount || 0) + ' · 边 ' + (d.edgeCount || 0));
+            }
+            if (box) {
+                box.innerHTML = d.svg ? d.svg
+                    : '<div class="text-tertiary" style="font-size:12px;">暂无列级血缘数据（请先登记模型）</div>';
             }
         });
     };

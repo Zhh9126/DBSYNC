@@ -2497,3 +2497,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 94%（<97% 未触发清理）；0.65 段 质量报告 rounds / 质量报告告警 / SQL 建模调度 enabled interval=60m models=2 targets=all rounds=6 last=01-02 06:11 success=2 failed=0 skipped=0 / **列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0**；0.8 段 数仓质量 PASS；0.85 段 入仓链路；站点巡检 67/0 含「手册基线：文档基线：Wave225」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0 含 README 摘要章 191 · PLAN 交付节 191 · Wave 覆盖差 0 · PLAN 单调性到 Wave225；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave225 · HTML 标签平衡 · UTF-8 无 BOM）。
 
 - 下一步（Wave226）：真机窗口补齐（170 Kingbase 恢复后全链路 / Oracle 171 定时调度观察）；或列级血缘前端图示化（节点-边 SVG 图渲染，当前为文本路径链）；或通知渠道扩展（邮件——SMTP 凭据就绪后）。
+
+
+## 206. Wave226 交付（2027-01-02 07:40）：列级血缘节点-边 SVG 图示（文本路径链 → 图形化——前端轮）
+
+- **交付**：
+  - **whLineageGraph 渲染函数**（js 1 函数·无新依赖）：column-lineage 数据 → 节点收集与边集合 → 分层布局（层 x / 序 y·去重）→ SVG 生成（矩形节点 + 箭头连线；模型列蓝底/物理表黄底）；「血缘图示」按钮 + 滚动容器。
+- **验证口径**：/warehouse/index 模板渲染正确（th:src → src 解析·curl 确认）+ 服务端 js 含新函数（XHR 92725 字节确认）+ 全量回归基线 1275 例全绿；浏览器端点验因 Playwright MCP 连接中断未完成（如实记录）。
+- **环境维护**：/tmp 清理 90 分钟前历史项 404M（磁盘 96%→94%；mvn-settings.xml 误删已恢复阿里云镜像版）。
+- **测试**：前端轮无新 Java 测试——biz 全量回归 **1275 例全绿**（基线确认）。
+- 下一步（Wave227）：真机窗口补齐（170 Kingbase 恢复后全链路）；或浏览器端补验（MCP 恢复后——登录态 cookie/页面 JS 实际执行链路核查）；或数仓方向 F2 新能力评估。

@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave225（2027-01-02）。
+    文档基线：Wave226（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave225</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave226</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave225</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave226</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1027,6 +1027,7 @@
                 <tr><td>Wave223</td><td>2027-01-02</td><td><b>SQL 建模调度执行</b>（数仓方向 C 收口——模型登记 · DAG 拓扑执行 · 定时调度 · 失败跳过）: ① <b>SqlModelScheduleRegistry</b>（biz/warehouse 纯函数）: normalizeEnabled 开关归一（缺省停用）/ normalizeIntervalMinutes 周期归一（缺省 60 分钟 · 1~1440）/ parseTargetModels 目标模型清单解析（多分隔 · 去重保序 · 空=全部）/ intervalMillis · isRunDue · nextRunAt · formatRunTime; validateModel 模型登记校验（复用 WarehouseLayerRegistry 层前缀规范 + 目标表标识符 + 连接器必填 + 模型 SQL 须 SELECT/WITH）/ isSelectSql（剥离注释）/ isValidIdentifier; buildDepsOf 依赖解析（ref 提取）/ unknownRefs 未登记上游 / topologicalOrder Kahn 稳定拓扑排序（未登记上游与环·自引用复用 SqlModelCompiler.detectCycle 拒绝）/ selectModels 目标过滤 / buildExecutionPlan 执行计划（依赖闭包自动补齐上游 + 拓扑序）/ blockedModels 上游失败下游传递跳过; quoteIdent 方言标识符 / buildMaterializeStatements 物化语句（FULL = DROP TABLE + CREATE TABLE ... AS，INCREMENTAL = INSERT INTO）; buildItemResult / buildRunRound 轮次统计 / formatRunLine / mergeRounds 环形 20 轮 / filterRounds（onlyFailed + limit 缺省 10 上限 50）/ formatScheduleLine 播报行; ② <b>SqlModelScheduleService</b>: saveModel（upsert by 模型名忽略大小写 + 连接器存在性校验）/ listModels / removeModel; schedule 只读 / scheduleSave（未知目标模型拒绝）/ scheduleRuns / run（拓扑顺序编译 → 临时连接执行物化：FULL DROP（忽略）+ CTAS + COUNT 行数，INCREMENTAL INSERT 受影响行数 · 失败模型下游 SKIPPED · 轮次落盘）/ pollTick（DISABLED/NOT_DUE/NO_MODEL/INVALID）; 落盘 warehouse-sql-models.json + warehouse-sql-schedule.json（原子写）; ③ <b>SqlModelScheduleScheduler</b>（@Scheduled tick 60 秒可配 warehouse.sqlmodel.tickMs · 开关 warehouse.sqlmodel.enabled 缺省 true · initialDelay 120 秒）; ④ <b>SqlModelController/RbacPolicy</b>: /warehouse/sql-model/models|schedule|schedule-runs（只读白名单 3 端点）+ /model-save|model-remove|schedule-save|run（写 4 端点）; ⑤ <b>前端</b>: SQL 建模区块建模调度区（模型登记行 + 调度配置行 + 状态播报行 + 结果区 · js 6 函数）; 巡检 0.65 段追加「SQL 建模调度」摘要行; ⑥ <b>Oracle 171 真机闭环</b>: 先登记下游 dws_ods_user_cnt 再登记上游 dwd_ods_user_copy → 第 1 轮按拓扑顺序 dwd_ods_user_copy（FULL CTAS 20 行）→ dws_ods_user_cnt（1 行）545ms · 第 2 轮幂等重建 577ms; 第 3 轮 4 模型含增量 dwd_ods_user_inc（INCREMENTAL INSERT 20 行）→ 4 成功 1165ms（JDBC 直查目标表行数 20/20/20/20）; 第 4 轮 6 模型 dwd_missing_tgt 失败（ORA-00942）→ 下游 dws_after_missing 跳过（SKIPPED）; 环 dws_cyc_a 与 dws_cyc_b 拒绝「模型依赖存在环」· 未登记上游 ghost_model 拒绝存在未登记的上游模型; 定时 tick intervalMinutes=1 60 秒后触发第 6 轮 trigger=schedule; 负例 13 项（模型登记 7 项 + 调度配置 5 项 + limit 1 项）; 收尾清理临时模型与临时表、常驻模型 2 个 + 调度恢复 enabled=true 60 分钟; ODS_USER 20 行未改动; ⑦ <b>测试</b>: <b>Wave223SqlModelScheduleTest 19 例</b>——biz 全量回归 <b>1218 例全绿</b>（1199+19·surefire 实跑口径）; ⑧ <b>手册</b>: 26.11 SQL 建模调度执行小节; 手册基线 Wave223</td></tr>
                 <tr><td>Wave224</td><td>2027-01-02</td><td><b>SQL 模型列级血缘</b>（表级血缘 → 列级血缘深化——对标 dbt 列级 lineage）: ① <b>ColumnLineageRegistry</b>（biz/warehouse 纯函数）: ref 占位展开（上游模型名表引用）; FROM/JOIN 表名提取与别名轻归并（表名+别名双向映射·关键词过滤防 JOIN 误吃）; 顶层 SELECT 列段提取（括号深度感知·注释剥离·WITH 头跳过·FROM/WHERE/GROUP/ORDER/HAVING/LIMIT 截断）; 顶层逗号分割; 单列解析（AS 别名识别·限定引用 a.b 归并·裸列单表归属/多表未解析·SELECT * 星号传递·COUNT(*) 聚合全列·函数名后跟左括号不误判为列·表达式内裸列采集）; 播报行; ② <b>端点</b> /warehouse/sql-model/column-lineage（只读白名单——modelName 可选过滤·未解析计数汇总）; ③ <b>前端</b> SQL 建模区块「列级血缘」按钮（js 1 函数——lineage 树形展示）; ④ <b>真机验证</b>: 常驻两模型血缘链解析正确（dws_ods_user_cnt CNT←dwd_ods_user_copy.* 聚合全列 · dwd_ods_user_copy *←ODS_USER.* 星号传递——unresolvedTotal=0）; ⑤ <b>测试</b>: <b>Wave224ColumnLineageTest 12 例</b>——biz 全量回归 <b>1230 例全绿</b>（1218+12·surefire 实跑口径）; 手册基线 Wave224 + 26.11 补列级血缘说明</td></tr>
                 <tr><td>Wave225</td><td>2027-01-02</td><td><b>SQL 模型列级血缘影响分析</b>（列级血缘深化——影响面反查 · 传递闭包 · 血缘快照与比对）: ① <b>ColumnLineageImpactRegistry</b>（biz/warehouse 纯函数）: buildEdges 列级血缘边构建（列级解析结果 → 源节点 model.col → 目标节点 model.col 有向边）; buildGraph 血缘图（节点去重 + source/target 标记 + nodeCount/edgeCount）; impactOf 影响面反查（源模型 + 源列缺省 * → BFS 逐层传递：受影响下游列 直接/间接 + 跳数 + 路径链; 星号 * 通配任意列——SELECT * 星号传递 / COUNT(*) 聚合全列; 同边只处理一次 + 节点访问集合 + 深度上限 32 环安全; 空源模型 / 未知源模型拒绝）; formatImpactLine 播报行; buildSnapshot 快照构建 + diffSnapshots 快照比对（新增 / 删除 / 变更列数或血缘内容 / 未变 + identical）与播报行; ② <b>SqlModelScheduleService/Controller</b>: columnLineageImpact（只读）/ lineageSnapshotSave（写——快照落盘 warehouse-column-lineage.json 原子写）/ lineageSnapshot（只读——快照 vs 当前登记 diff）; 端点 /warehouse/sql-model/column-lineage-impact|lineage-snapshot（只读白名单 2 端点）+ /lineage-snapshot-save（写 1 端点）; ③ <b>前端</b>: SQL 建模区块列级血缘影响分析行（源模型 / 源列 + 影响分析 / 保存血缘快照 / 快照对比 + 播报行 + 结果区 · js 3 函数）; 巡检 0.65 段「列级血缘快照」摘要行; ④ <b>真机验证（Oracle 171 ODS_USER 20 行）</b>: 基线血缘链 dwd_ods_user_copy *←ODS_USER.* · dws_ods_user_cnt CNT←dwd_ods_user_copy.*; 影响分析 ODS_USER.ID → 2 列（直接 1 · 间接 1 · 路径完整）; 负例 2 项; 快照首次→保存（2 模型）→对比一致 → 临时三跳链新增 3 → 改列变更 1 → 5 模型图 9 节点 6 边影响分析 5 列（含 3 跳）→ 删除 3 → 收尾快照一致; ODS_USER 20 行未改动、质量绑定未改动; ⑤ <b>测试</b>: <b>Wave225ColumnLineageImpactTest 18 例</b> + <b>Wave225LineageGraphTest 5 例</b>（附：ColumnLineageRegistry.buildLineageGraph 跨模型链路图——向上溯源 / 环防护 / 深度上限 20·纯函数未接端点）——biz 全量回归 <b>1253 例全绿</b>（surefire 实跑口径）; ⑥ <b>手册</b>: 26.12 列级血缘影响分析小节; 手册基线 Wave225</td></tr>
+                <tr><td>Wave226</td><td>2027-01-02</td><td><b>列级血缘节点-边 SVG 图示</b>（文本路径链 → 图形化——前端轮）: ① <b>whLineageGraph 渲染函数</b>（js 1 函数·无新依赖）: 调 /warehouse/sql-model/column-lineage 取列级血缘 → 节点收集（model.column·无入边源为 0 层）+ 边集合（源→目标）; 分层布局（层 → x 坐标·节点序 → y 坐标·去重合并）; SVG 生成（矩形节点 + 文本 + 箭头连线 marker-end——模型列蓝底/物理表列黄底区分）; 容器滚动自适应（宽高按节点数计算）; ② <b>页面</b>: SQL 建模区块「血缘图示」按钮 + SVG 容器（默认隐藏·点击展示）; ③ <b>验证口径</b>: /warehouse/index 模板渲染正确（th:src 解析为 src·curl 确认）+ 服务端 js 含新函数（XHR 取回 92725 字节 hasFn 确认）+ 全量回归基线确认; 浏览器端点验因 Playwright MCP 连接中断未完成（如实记录）; ④ <b>环境维护</b>: /tmp 清理 90 分钟前历史项（404M——磁盘 96%→94%·mvn-settings.xml 误删已恢复阿里云镜像）; ⑤ 测试: 前端轮无新 Java 测试——biz 全量回归 <b>1275 例全绿</b>（基线确认）; 手册基线 Wave226（前端轮——能力总表无变化）</td></tr>
 
 
 

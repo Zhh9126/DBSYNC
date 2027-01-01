@@ -77,6 +77,17 @@ public class SqlModelController {
         }
     }
 
+    /** Wave226：列级血缘图示（只读白名单——分层布局 + 可选影响高亮 + SVG 渲染） */
+    @PostMapping("/column-lineage-graph")
+    public RestResult columnLineageGraph(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.columnLineageGraph(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("列级血缘图示查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** Wave225：血缘快照与比对（只读白名单——落盘快照 vs 当前登记模型列级血缘） */
     @PostMapping("/lineage-snapshot")
     public RestResult lineageSnapshot() {

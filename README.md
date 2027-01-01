@@ -2493,3 +2493,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **真机验证（Oracle 171 · 连接器 1570390719229726720 · ODS_USER 20 行未改动）**：基线 lineage —— dwd_ods_user_copy *←ODS_USER.*、dws_ods_user_cnt CNT←dwd_ods_user_copy.*（unresolvedTotal=0）；影响分析 ODS_USER.ID → 受影响 2 列（直接 1 dwd_ods_user_copy.* · 间接 1 dws_ods_user_cnt.CNT 2 跳路径完整）· dwd_ods_user_copy.* → 直接 1 · 负例 2 项（空源模型 / 未知源模型 ghost 拒绝）；快照链路：初始 exists=false 首次快照行 → 保存快照（2 模型 / 2 列 / 未解析 0）→ 对比 identical=true 未变 2；临时登记具体列三跳链 dwd_user_cols（SELECT ID, NAME FROM ODS_USER）→ dws_user_cols（ID AS USER_ID）→ ads_user_cols（COUNT(USER_ID) AS CNT）→ 对比新增 1→3 模型；改 dwd_user_cols 加列 2→3 → 对比变更 1「列数变化（2 → 3）」未变 4；影响分析 ODS_USER.ID（5 模型图 9 节点 6 边）→ 受影响 5 列（直接 2 · 间接 3：dwd_ods_user_copy.* / dwd_user_cols.ID / dws_ods_user_cnt.CNT / dws_user_cols.USER_ID / ads_user_cols.CNT 3 跳）；ODS_USER.NAME → 3 列（直接 2 · 间接 1）；无下游列 dwd_user_cols.NAME → 未找到受影响的下游列；删除临时模型 3 个 → 对比删除 3 · 未变 2；收尾保存快照 2 模型与基线一致；页面锚点 7 新增全命中 + JS 3 函数全命中；ODS_USER 20 行未改动、warehouse-quality-rules.json 绑定未改动。
 - **附：跨模型链路图（并发协作交付，纯函数层）**：ColumnLineageRegistry.buildLineageGraph（向上溯源：源列来自已登记模型则继续向上，环防护 + 深度上限 20 + 自引用防护 → 「源叶子 → … → 目标模型.列」完整链路；未解析列记 note=未解析；输出 chains / chainCount / 播报行）+ Wave225LineageGraphTest 5 例——未接端点。
 - 测试 18 + 5 例——biz **1253 例**全绿（surefire 实跑口径）。
+
+## 242. Wave226：列级血缘 SVG 图示（2027-01-02）
+
+- **whLineageGraph**（js 1 函数）：列级血缘 → 分层节点 + 箭头边 SVG（模型列蓝底/物理表黄底）+「血缘图示」按钮。
+- 验证：模板渲染 src 解析正确（curl）+ 服务端 js 含函数（XHR）+ 回归基线 1275 全绿；浏览器点验因 MCP 断连未完成。
+- 环境维护：/tmp 清 404M（96%→94%）；mvn-settings.xml 误删恢复。
