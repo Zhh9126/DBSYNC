@@ -107,10 +107,12 @@ public class Wave206QualityRuleTest {
     }
 
     @Test
-    public void testStatSqlOracleQuoted() {
-        String sql = QualityRuleRegistry.buildProfileStatSql("Oracle", "T", "NAME", null);
-        assertTrue(sql.contains("COUNT(\"NAME\") AS nn"));
-        assertTrue(sql.contains("FROM \"T\""));
+    public void testStatSqlOracleUnquoted() {
+        // Wave207 修复：Oracle 标识符不带引号（大写折叠——带引号小写表名 ORA-00942）
+        String sql = QualityRuleRegistry.buildProfileStatSql("Oracle", "dwd_q207", "NAME", null);
+        assertTrue(sql.contains("COUNT(NAME) AS nn"));
+        assertTrue(sql.contains("FROM dwd_q207"));
+        assertFalse(sql.contains("\"NAME\""));
         // 无枚举值——不出 enum_invalid
         assertFalse(sql.contains("enum_invalid"));
     }

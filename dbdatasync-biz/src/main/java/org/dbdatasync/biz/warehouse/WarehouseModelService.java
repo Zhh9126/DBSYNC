@@ -152,7 +152,7 @@ public class WarehouseModelService {
         }
     }
 
-    /** 持久化（原子写——临时文件+rename） */
+    /** 持久化（原子写——Wave207 修复：moveFile 目标已存在时报 Destination exists，先删目标再 move） */
     private void persist(List<JSONObject> models) {
         try {
             STORE.getParentFile().mkdirs();
@@ -160,6 +160,9 @@ public class WarehouseModelService {
             root.put("models", models);
             File tmp = new File(STORE.getAbsolutePath() + ".tmp");
             FileUtils.writeStringToFile(tmp, root.toJSONString(), StandardCharsets.UTF_8);
+            if (STORE.exists()) {
+                FileUtils.deleteQuietly(STORE);
+            }
             FileUtils.moveFile(tmp, STORE);
         } catch (Exception e) {
             throw new IllegalArgumentException("模型目录保存失败: " + e.getMessage());

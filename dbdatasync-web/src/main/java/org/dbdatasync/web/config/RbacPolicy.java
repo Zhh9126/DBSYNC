@@ -90,6 +90,8 @@ public class RbacPolicy {
             "/warehouse/sql-model/compile",
             "/warehouse/quality/templates",
             "/warehouse/quality/run",
+            "/warehouse/quality/bindings",
+            "/warehouse/quality/bindings/run",
             "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",

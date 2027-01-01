@@ -2044,3 +2044,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **测试**：**Wave206QualityRuleTest 15 例**——biz 全量回归 **686 例全绿**（671+15）；场景清理干净。
 - 巡检 FAIL 1 为环 6 Kingbase（170 数据盘满——外部环境如实记录）；门禁 48/48 通过。
 - 下一步（Wave207）：质量规则绑定数仓模型目录（模型级规则配置 + 定时执行对接巡检）；170 盘恢复后补 KB/MY 真机。
+
+
+## 188. Wave207 交付（2027-01-01 20:30）：质量规则绑定模型目录（模型级规则配置 + runForModel + Oracle 兼容修复）
+
+- **交付**（数仓方向 D 第二步）：
+  - **QualityRuleBindingService**：绑定（modelId+ruleCode+column+threshold/enumValues/baseline——JSON 落盘 warehouse-quality-rules.json）；**buildRuleParams 纯函数**（绑定转检查参数，阈值按规则类型映射 nullThreshold/invalidThreshold/driftPct）；**runForModel**——按模型全部绑定逐条执行（复用 check）一次汇总；
+  - **QualityRuleBindingController**：POST /warehouse/quality/bindings|save|remove|run（bindings+run 只读白名单）。
+- **Oracle 171 真机验证**：模型登记→绑定三规则→runForModel——**checks=3 pass=2 fail=1**（NULL_RATE 10%≤12 通过、UNIQUE_PK 通过、ENUM_VALID 检出 48 重复失败——**规则检出语义正确**）；场景清理干净。
+- **两处 Oracle 兼容修复**：FileUtils.moveFile 目标已存在报 Destination exists——persist 先删目标再 move（两 Service 同修）；Oracle 标识符不带引号（大写折叠——带引号小写表名 ORA-00942）——buildProfileStatSql oracle 分支 q 空。
+- **测试**：Wave207QualityBindingTest 6 例 + Wave206 断言修正——biz 全量回归 **692 例全绿**（686+6）。
+- 下一步（Wave208）：修复「Invalid JSON payload: surrogates not allowed」（用户报障——curl 中文未编码请求体修复）；质量规则定时执行对接巡检。

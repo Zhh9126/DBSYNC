@@ -2341,3 +2341,9 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **QualityRuleRegistry** 四类规则（空值率/主键唯一/枚举合法/行数波动）+ 统计 SQL 构建；POST /warehouse/quality/templates|run（只读白名单）。
 - **Oracle 171 真机检出**：脏数据注入 → ENUM_VALID 95% 非法 FAIL 检出 ✓、其余三规则通过 ✓——语义正确。
 - **Wave206QualityRuleTest 15 例**——biz **686 例**全绿（671+15）。场景清理干净。
+
+## 223. Wave207：质量规则绑定模型目录（2027-01-01）
+
+- **绑定+runForModel**：模型级规则配置（JSON 落盘）→ 一次执行汇总 passCount/failCount/allPass；bind（4 端点——2 只读白名单）。
+- **Oracle 171 真机**：3 绑定 → checks=3 pass=2 fail=1（ENUM_VALID 检出失败——语义正确）。
+- **两处 Oracle 兼容修复**：persist moveFile Destination exists + Oracle 标识符引号。**692 例**全绿（686+6）。

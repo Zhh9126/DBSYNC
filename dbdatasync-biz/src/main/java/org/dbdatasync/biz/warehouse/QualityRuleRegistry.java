@@ -138,7 +138,9 @@ public final class QualityRuleRegistry {
     public static String buildProfileStatSql(String connectorType, String table, String column, List<String> enumValues) {
         String type = connectorType == null ? "" : connectorType.toUpperCase(Locale.ROOT);
         boolean mysql = type.contains("MYSQL");
-        String q = mysql ? "`" : "\"";
+        // Wave207 修复：Oracle 标识符不带引号（Oracle 默认大写折叠——带引号小写表名 ORA-00942）
+        boolean oracle = type.contains("ORACLE");
+        String q = mysql ? "`" : (oracle ? "" : "\"");
         String quotedTable = q + table + q;
         String quotedColumn = q + column + q;
         StringBuilder sb = new StringBuilder("SELECT COUNT(1) AS cnt");
