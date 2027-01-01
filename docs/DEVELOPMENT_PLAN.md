@@ -2292,3 +2292,16 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **Oracle 171 真机闭环**：add SYSTEM.ODS_USER → 首次快照（基线 20 行 · 列 3 条真实采集）→ INSERT 3 → 差异检出（+3 · 15.0% · MAJOR）→ history 差异链（3 快照 2 差异）→ DELETE 恢复。
 - **测试**：Wave218TrackerTest 10 例——biz 全量回归 **883 例全绿**（873+10）。
 - 下一步（Wave219）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或追踪定时采集（Scheduler 挂钩——参照质量报告轮询）。
+
+
+## 200. Wave219 交付（2027-01-02 04:20）：追踪定时采集轮询（承接 Wave218——无人值守快照采集）
+
+- **交付**：
+  - **TrackerRegistry 轮询纯函数**：buildPollRound（分级计数 + 播报行）/ mergePollRounds（环形 20 条）/ formatPollLine。
+  - **TrackerService**：pollOnce（全部目标采集 + 轮询历史落盘 warehouse-tracker-polls.json 原子写）/ pollStatus（latest + 历史）。
+  - **TrackerScheduler**：@Scheduled initialDelay 3 分钟 / fixedDelay 默认 30 分钟（可配 warehouse.tracker.fixedDelayMs）/ 开关 warehouse.tracker.enabled / 单轮异常不中断。
+  - **Controller**：/warehouse/tracker/poll-status（只读白名单）+ /poll-now（写）；前端追踪区块「定时轮询」行（手动轮询按钮 + 最近轮询展示）。
+- **真机验证**：poll-now 采集 1 目标（Oracle ODS_USER——DELETE 恢复后 -3 行被检出 MAJOR · 耗时 687ms）；poll-status 历史返回。
+- **环境修复**：全量回归 58 initializationError（test-classes 陈旧产物——删目录强制重编恢复）。
+- **测试**：Wave219TrackerPollTest 4 例——biz 全量回归 **898 例全绿**（884+4+replay 类 11 例恢复）。
+- 下一步（Wave220）：数仓方向收尾（Wave224 路线图对照复盘 + PLAN 修订）；或 MAJOR 变更联动告警通知箱评估。

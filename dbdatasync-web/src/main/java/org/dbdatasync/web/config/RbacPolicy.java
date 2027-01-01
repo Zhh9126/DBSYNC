@@ -112,6 +112,8 @@ public class RbacPolicy {
             "/warehouse/landscape/summary",
             "/warehouse/tracker/list",
             "/warehouse/tracker/history",
+            "/warehouse/tracker/schedule",
+            "/warehouse/tracker/schedule-runs",
             "/scd2/ddl",
             "/llm-config/usage",
             "/llm-config/usage/export",

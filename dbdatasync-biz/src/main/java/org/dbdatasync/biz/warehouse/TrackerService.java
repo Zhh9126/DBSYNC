@@ -35,6 +35,10 @@ import java.util.Map;
  * 采集快照（JDBC COUNT + 列清单——Oracle user_tab_columns / 其他 information_schema）后与上一快照
  * 差异对比（行数 delta/变化率 + 列增删 + 类型变化 + NONE/MINOR/MAJOR 定级）；每目标环形保留 20 条。</p>
  *
+ * <p>Wave219：追踪定时轮询——配置与轮次落盘 warehouse-tracker-schedule.json（enabled / intervalMinutes /
+ * targetKeys / lastPollAt / roundSeq / rounds 环形 20 轮——原子写）；Scheduler pollTick 到期触发
+ * 自动采集一轮（按目标键过滤 → 复用 collectInto 快照差异 → 轮次记录落盘）；手动可 schedule-run。</p>
+ *
  * @author DBDataSync
  * @version 2.2.1
  * @date 2027-01-02
@@ -46,6 +50,9 @@ public class TrackerService {
 
     /** 追踪落盘文件（targets 数组 + snapshots 按目标键分组） */
     private static final File STORE = new File("/datasync/run-wave32/data/warehouse-trackers.json");
+
+    /** Wave219：定时轮询配置与轮次落盘文件（enabled / intervalMinutes / targetKeys / lastPollAt / rounds） */
+    private static final File SCHEDULE_STORE = new File("/datasync/run-wave32/data/warehouse-tracker-schedule.json");
 
     @Resource
     private ProfileComponent profileComponent;
@@ -152,12 +159,33 @@ public class TrackerService {
         String key = trimToNull(p.getString("targetKey"));
         JSONObject root = loadRoot();
         List<JSONObject> targets = targetsOf(root);
-        List<JSONObject> collected = new ArrayList<>();
+        List<JSONObject> selected = new ArrayList<>();
         for (JSONObject t : targets) {
             if (t == null) {
                 continue;
             }
             if (key != null && !key.equals(t.getString("targetKey"))) {
+                continue;
+            }
+            selected.add(t);
+        }
+        List<JSONObject> collected = collectInto(root, selected);
+        persist(root);
+        JSONObject out = new JSONObject();
+        out.put("collected", collected);
+        out.put("collectedCount", collected.size());
+        out.put("snapshotAt", System.currentTimeMillis());
+        return out;
+    }
+
+    /**
+     * Wave219：采集指定目标列表（JDBC COUNT + 列清单 → 快照入环形 → 与上一快照差异）——snapshot 与定时轮询共用。
+     */
+    private List<JSONObject> collectInto(JSONObject root, List<JSONObject> targets) {
+        JSONObject snapshots = snapshotsOf(root);
+        List<JSONObject> collected = new ArrayList<>();
+        for (JSONObject t : targets) {
+            if (t == null) {
                 continue;
             }
             long now = System.currentTimeMillis();
@@ -166,11 +194,10 @@ public class TrackerService {
             JSONObject snap = TrackerRegistry.buildSnapshot(t.getString("targetKey"),
                     t.getString("connectorId"), t.getString("schema"), t.getString("table"),
                     rowCount, columns, now);
-            List<JSONObject> snaps = snapsForKey(snapshotsOf(root), t.getString("targetKey"));
+            List<JSONObject> snaps = snapsForKey(snapshots, t.getString("targetKey"));
             JSONObject diff = snaps.isEmpty() ? null
                     : TrackerRegistry.diffSnapshot(snaps.get(0), snap);
             List<JSONObject> merged = TrackerRegistry.mergeSnapshots(snaps, snap, TrackerRegistry.MAX_SNAPSHOTS);
-            JSONObject snapshots = snapshotsOf(root);
             snapshots.put(t.getString("targetKey"), merged);
             JSONObject item = new JSONObject();
             item.put("targetKey", t.getString("targetKey"));
@@ -179,13 +206,185 @@ public class TrackerService {
             item.put("diff", diff);
             collected.add(item);
         }
-        root.put("snapshots", snapshotsOf(root));
-        persist(root);
+        root.put("snapshots", snapshots);
+        return collected;
+    }
+
+    /**
+     * Wave219：定时轮询配置与最近轮次（只读）：enabled / intervalMinutes / targetKeys / lastPollAt /
+     * nextPollAt / due / rounds（新 → 旧）+ latestRound + summaryLine。
+     */
+    public JSONObject schedule() {
+        JSONObject root = loadScheduleRoot();
+        int interval = root.getIntValue("intervalMinutes") <= 0
+                ? TrackerRegistry.DEFAULT_POLL_INTERVAL_MINUTES : root.getIntValue("intervalMinutes");
+        long lastPollAt = root.getLongValue("lastPollAt");
+        long now = System.currentTimeMillis();
+        List<JSONObject> rounds = roundsOf(root);
         JSONObject out = new JSONObject();
+        out.put("enabled", root.getBooleanValue("enabled"));
+        out.put("intervalMinutes", interval);
+        out.put("targetKeys", root.getJSONArray("targetKeys") == null ? new JSONArray() : root.getJSONArray("targetKeys"));
+        out.put("lastPollAt", lastPollAt);
+        out.put("updateTime", root.getLongValue("updateTime"));
+        out.put("nextPollAt", TrackerRegistry.nextPollAt(lastPollAt, interval));
+        out.put("due", TrackerRegistry.isPollDue(now, lastPollAt, interval));
+        out.put("rounds", rounds);
+        out.put("roundCount", rounds.size());
+        out.put("latestRound", rounds.isEmpty() ? null : rounds.get(0));
+        out.put("summaryLine", TrackerRegistry.formatScheduleLine(out, rounds));
+        return out;
+    }
+
+    /**
+     * Wave219：保存定时轮询配置（写）：enabled / intervalMinutes（缺省 30 · 1~1440）/ targetKeys（空=全部）；
+     * targetKeys 必须为已存在的追踪目标键（未知键拒绝）。
+     */
+    public synchronized JSONObject scheduleSave(Map<String, String> params) {
+        JSONObject p = params == null ? new JSONObject() : new JSONObject(params);
+        boolean enabled = TrackerRegistry.normalizePollEnabled(p.getString("enabled"));
+        int interval = TrackerRegistry.normalizePollInterval(p.getString("intervalMinutes"));
+        List<String> keys = TrackerRegistry.parseTargetKeys(p.getString("targetKeys"));
+        List<String> unknown = TrackerRegistry.unknownKeys(targetsOf(loadRoot()), keys);
+        if (!unknown.isEmpty()) {
+            throw new IllegalArgumentException("目标键不存在（请先添加追踪目标）: " + String.join(", ", unknown));
+        }
+        JSONObject root = loadScheduleRoot();
+        root.put("enabled", enabled);
+        root.put("intervalMinutes", interval);
+        JSONArray keyArr = new JSONArray();
+        keyArr.addAll(keys);
+        root.put("targetKeys", keyArr);
+        root.put("updateTime", System.currentTimeMillis());
+        persistSchedule(root);
+        JSONObject out = new JSONObject();
+        out.put("saved", true);
+        out.put("enabled", enabled);
+        out.put("intervalMinutes", interval);
+        out.put("targetKeys", keyArr);
+        out.put("nextPollAt", TrackerRegistry.nextPollAt(root.getLongValue("lastPollAt"), interval));
+        out.put("summaryLine", TrackerRegistry.formatScheduleLine(root, roundsOf(root)));
+        return out;
+    }
+
+    /**
+     * Wave219：轮询轮次历史（只读）：onlyChanges 只保留有变化轮次 + limit（缺省 10 · 上限 50）。
+     */
+    public JSONObject scheduleRuns(Map<String, String> params) {
+        JSONObject p = params == null ? new JSONObject() : new JSONObject(params);
+        String only = trimToNull(p.getString("onlyChanges"));
+        boolean onlyChanges = "true".equalsIgnoreCase(only) || "1".equals(only) || "yes".equalsIgnoreCase(only);
+        int limit = parseLimit(p.getString("limit"));
+        JSONObject root = loadScheduleRoot();
+        List<JSONObject> rounds = roundsOf(root);
+        List<JSONObject> filtered = TrackerRegistry.filterPollRounds(rounds, onlyChanges, limit);
+        JSONObject out = new JSONObject();
+        out.put("total", rounds.size());
+        out.put("returned", filtered.size());
+        out.put("onlyChanges", onlyChanges);
+        out.put("rounds", filtered);
+        out.put("summaryLine", TrackerRegistry.formatScheduleLine(root, rounds));
+        return out;
+    }
+
+    /**
+     * Wave219：执行一轮轮询采集（写——trigger=manual 手动 / schedule 定时）：
+     * 按配置目标键过滤 → 快照差异采集落盘 → 轮次记录入环形（新 → 旧）→ lastPollAt 落盘。
+     */
+    public synchronized JSONObject scheduleRun(String trigger) {
+        long startedAt = System.currentTimeMillis();
+        JSONObject scheduleRoot = loadScheduleRoot();
+        JSONObject trackersRoot = loadRoot();
+        List<JSONObject> selected = TrackerRegistry.filterTargetsByKeys(targetsOf(trackersRoot),
+                scheduleTargetKeys(scheduleRoot));
+        if (selected.isEmpty()) {
+            throw new IllegalArgumentException("没有可轮询的追踪目标（请先添加追踪目标）");
+        }
+        List<JSONObject> collected = collectInto(trackersRoot, selected);
+        persist(trackersRoot);
+        long now = System.currentTimeMillis();
+        int roundNo = scheduleRoot.getIntValue("roundSeq") + 1;
+        JSONObject round = TrackerRegistry.buildPollRound(collected, now, now - startedAt);
+        round.put("roundNo", roundNo);
+        round.put("trigger", trigger == null ? "manual" : trigger);
+        List<JSONObject> merged = TrackerRegistry.mergePollRounds(roundsOf(scheduleRoot), round,
+                TrackerRegistry.MAX_POLL_ROUNDS);
+        scheduleRoot.put("rounds", merged);
+        scheduleRoot.put("lastPollAt", now);
+        scheduleRoot.put("roundSeq", roundNo);
+        persistSchedule(scheduleRoot);
+        JSONObject out = new JSONObject();
+        out.put("round", round);
+        out.put("roundNo", roundNo);
+        out.put("summaryLine", round.getString("summaryLine"));
         out.put("collected", collected);
         out.put("collectedCount", collected.size());
-        out.put("snapshotAt", System.currentTimeMillis());
+        out.put("scheduleLine", TrackerRegistry.formatScheduleLine(scheduleRoot, merged));
         return out;
+    }
+
+    /**
+     * Wave219：Scheduler 轮询 tick（定时触发入口）：停用 / 未到期 / 无目标 → 跳过；到期 → 执行一轮 schedule。
+     */
+    public synchronized JSONObject pollTick(long now) {
+        JSONObject scheduleRoot = loadScheduleRoot();
+        JSONObject out = new JSONObject();
+        out.put("executed", false);
+        if (!scheduleRoot.getBooleanValue("enabled")) {
+            out.put("reason", "DISABLED");
+            return out;
+        }
+        int interval = scheduleRoot.getIntValue("intervalMinutes") <= 0
+                ? TrackerRegistry.DEFAULT_POLL_INTERVAL_MINUTES : scheduleRoot.getIntValue("intervalMinutes");
+        long lastPollAt = scheduleRoot.getLongValue("lastPollAt");
+        if (!TrackerRegistry.isPollDue(now, lastPollAt, interval)) {
+            out.put("reason", "NOT_DUE");
+            out.put("nextPollAt", TrackerRegistry.nextPollAt(lastPollAt, interval));
+            return out;
+        }
+        List<JSONObject> selected = TrackerRegistry.filterTargetsByKeys(targetsOf(loadRoot()),
+                scheduleTargetKeys(scheduleRoot));
+        if (selected.isEmpty()) {
+            out.put("reason", "NO_TARGET");
+            return out;
+        }
+        JSONObject run = scheduleRun("schedule");
+        out.put("executed", true);
+        out.put("roundNo", run.get("roundNo"));
+        out.put("summaryLine", run.getString("summaryLine"));
+        out.put("round", run.getJSONObject("round"));
+        return out;
+    }
+
+    /** 配置目标键清单（空 = 全部目标） */
+    private static List<String> scheduleTargetKeys(JSONObject scheduleRoot) {
+        List<String> keys = new ArrayList<>();
+        JSONArray keyArr = scheduleRoot.getJSONArray("targetKeys");
+        if (keyArr != null) {
+            for (int i = 0; i < keyArr.size(); i++) {
+                Object v = keyArr.get(i);
+                if (v != null) {
+                    keys.add(String.valueOf(v));
+                }
+            }
+        }
+        return keys;
+    }
+
+    /** limit 参数解析（空 → 0 缺省；非正整数拒绝） */
+    private static int parseLimit(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return 0;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value <= 0) {
+                throw new IllegalArgumentException("limit 必须为正整数: " + raw);
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("limit 必须为正整数: " + raw);
+        }
     }
 
     /**
@@ -393,6 +592,57 @@ public class TrackerService {
             FileUtils.moveFile(tmp, STORE);
         } catch (Exception e) {
             throw new IllegalStateException("表数据追踪保存失败: " + e.getMessage());
+        }
+    }
+
+    /** Wave219：定时轮询配置读取（无文件 / 读取失败 → 默认停用配置） */
+    private JSONObject loadScheduleRoot() {
+        JSONObject root = null;
+        try {
+            if (SCHEDULE_STORE.exists() && SCHEDULE_STORE.length() > 0) {
+                root = JSON.parseObject(FileUtils.readFileToString(SCHEDULE_STORE, StandardCharsets.UTF_8));
+            }
+        } catch (Exception e) {
+            logger.warn("追踪定时轮询配置读取失败（回退默认）: {}", e.getMessage());
+        }
+        if (root == null) {
+            root = new JSONObject();
+            root.put("enabled", false);
+            root.put("intervalMinutes", TrackerRegistry.DEFAULT_POLL_INTERVAL_MINUTES);
+            root.put("targetKeys", new JSONArray());
+            root.put("lastPollAt", 0L);
+            root.put("rounds", new JSONArray());
+        }
+        return root;
+    }
+
+    /** Wave219：轮次列表读取（新 → 旧） */
+    private static List<JSONObject> roundsOf(JSONObject root) {
+        List<JSONObject> out = new ArrayList<>();
+        JSONArray arr = root.getJSONArray("rounds");
+        if (arr != null) {
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject r = arr.getJSONObject(i);
+                if (r != null) {
+                    out.add(r);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Wave219：定时轮询配置落盘（原子写——先删目标再 move） */
+    private void persistSchedule(JSONObject root) {
+        try {
+            SCHEDULE_STORE.getParentFile().mkdirs();
+            File tmp = new File(SCHEDULE_STORE.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, root.toJSONString(), StandardCharsets.UTF_8);
+            if (SCHEDULE_STORE.exists()) {
+                FileUtils.deleteQuietly(SCHEDULE_STORE);
+            }
+            FileUtils.moveFile(tmp, SCHEDULE_STORE);
+        } catch (Exception e) {
+            throw new IllegalStateException("追踪定时轮询保存失败: " + e.getMessage());
         }
     }
 

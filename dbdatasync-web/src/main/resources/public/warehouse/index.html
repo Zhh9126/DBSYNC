@@ -555,6 +555,18 @@
         <input id="whTrackerKey" class="form-control" style="width:280px;" placeholder="目标键（历史查询——可空=第一条）" />
         <button type="button" class="btn btn-default" onclick="window.whTrackerHistory()">查看历史</button>
     </div>
+    <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+        <select id="whTrackerSchEnabled" class="form-control" style="width:100px;">
+            <option value="true">启用</option>
+            <option value="false">停用</option>
+        </select>
+        <input id="whTrackerSchInterval" class="form-control" style="width:140px;" placeholder="周期（分钟，缺省 30）" />
+        <input id="whTrackerSchKeys" class="form-control" style="width:300px;" placeholder="目标键清单（逗号分隔，空=全部）" />
+        <button type="button" class="btn btn-default" onclick="window.whTrackerScheduleSave()">保存定时配置</button>
+        <button type="button" class="btn btn-default" onclick="window.whTrackerScheduleRun()">立即执行一轮</button>
+        <button type="button" class="btn btn-default" onclick="window.whTrackerScheduleHistory()">调度历史</button>
+    </div>
+    <div id="whTrackerScheduleLine" class="text-tertiary" style="font-size:12px; margin-bottom:6px;">定时采集状态加载中…</div>
     <pre id="whTrackerResult" class="text-tertiary" style="font-size:12px; max-height:200px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">追踪结果将在此展示（快照 / 差异 / 定级）</pre>
     <table class="table table-striped" style="font-size:12px;">
         <thead><tr><th>目标键</th><th>连接器</th><th>Schema</th><th>表名</th><th>快照数</th><th>最近行数</th><th>操作</th></tr></thead>

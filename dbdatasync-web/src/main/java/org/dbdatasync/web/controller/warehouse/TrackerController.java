@@ -86,6 +86,50 @@ public class TrackerController {
         }
     }
 
+    /** Wave219：定时轮询配置与最近轮次（只读——配置 + 到期判定 + 轮次摘要 + 播报行） */
+    @PostMapping("/schedule")
+    public RestResult schedule() {
+        try {
+            return RestResult.restSuccess(trackerService.schedule());
+        } catch (Exception e) {
+            logger.warn("表数据追踪定时轮询配置查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave219：轮询轮次历史（只读——onlyChanges 过滤 + limit） */
+    @PostMapping("/schedule-runs")
+    public RestResult scheduleRuns(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(trackerService.scheduleRuns(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("表数据追踪轮询历史查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave219：保存定时轮询配置（写——enabled / intervalMinutes / targetKeys） */
+    @PostMapping("/schedule-save")
+    public RestResult scheduleSave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(trackerService.scheduleSave(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("表数据追踪定时轮询配置保存失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave219：立即执行一轮轮询采集（写——手动触发，trigger=manual） */
+    @PostMapping("/schedule-run")
+    public RestResult scheduleRun() {
+        try {
+            return RestResult.restSuccess(trackerService.scheduleRun("manual"));
+        } catch (Exception e) {
+            logger.warn("表数据追踪轮询采集失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** 请求参数提取 */
     private Map<String, String> getParams(HttpServletRequest request) {
         Map<String, String> params = new java.util.LinkedHashMap<>();

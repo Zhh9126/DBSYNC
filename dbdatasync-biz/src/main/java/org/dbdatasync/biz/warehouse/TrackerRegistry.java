@@ -3,7 +3,9 @@ package org.dbdatasync.biz.warehouse;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -18,7 +20,12 @@ import java.util.Map;
  * ③ 变更定级——NONE（无变化）/ MINOR（行数变化率 < 1%）/ MAJOR（结构变化或行数变化率 ≥ 10%）；
  * ④ 快照历史——每目标环形保留（新 → 旧）+ 差异链（相邻快照差异序列）。
  *
- * JDBC 采集（COUNT + 列清单）由 TrackerService 承担。
+ * Wave219 定时轮询纯函数：周期/开关归一（normalizePollInterval / normalizePollEnabled）、
+ * 目标键清单解析与过滤（parseTargetKeys / filterTargetsByKeys / unknownKeys）、到期判定
+ * （isPollDue / nextPollAt）、轮询轮次（buildPollRound / mergePollRounds / formatPollLine）、
+ * 轮次筛选（filterPollRounds）与调度播报行（formatScheduleLine）。
+ *
+ * JDBC 采集（COUNT + 列清单）由 TrackerService 承担；定时触发由 TrackerScheduler 承担。
  */
 public final class TrackerRegistry {
 
@@ -213,6 +220,323 @@ public final class TrackerRegistry {
             chain.add(diff);
         }
         return chain;
+    }
+
+    /** 每目标轮询历史环形保留上限 */
+    public static final int MAX_POLL_ROUNDS = 20;
+
+    /** 轮询周期缺省（分钟） */
+    public static final int DEFAULT_POLL_INTERVAL_MINUTES = 30;
+
+    /** 轮询周期上限（分钟） */
+    public static final int MAX_POLL_INTERVAL_MINUTES = 1440;
+
+    /** 轮次筛选缺省条数 */
+    public static final int DEFAULT_POLL_LIMIT = 10;
+
+    /** 轮次筛选上限条数 */
+    public static final int MAX_POLL_LIMIT = 50;
+
+    /**
+     * 轮询周期归一（纯函数，可单测）：空 → 缺省 30 分钟；非正整数拒绝；1~1440 分钟超界拒绝。
+     */
+    public static int normalizePollInterval(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return DEFAULT_POLL_INTERVAL_MINUTES;
+        }
+        int value;
+        try {
+            value = Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("轮询周期必须为正整数（分钟）: " + raw);
+        }
+        if (value <= 0) {
+            throw new IllegalArgumentException("轮询周期必须为正整数（分钟）: " + raw);
+        }
+        if (value > MAX_POLL_INTERVAL_MINUTES) {
+            throw new IllegalArgumentException("轮询周期须在 1~" + MAX_POLL_INTERVAL_MINUTES + " 分钟之间: " + raw);
+        }
+        return value;
+    }
+
+    /**
+     * 轮询开关归一（纯函数，可单测）：空 → 缺省启用；true/1/on/yes · false/0/off/no · 其余拒绝。
+     */
+    public static boolean normalizePollEnabled(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return true;
+        }
+        String v = raw.trim().toLowerCase(Locale.ROOT);
+        if ("true".equals(v) || "1".equals(v) || "on".equals(v) || "yes".equals(v)) {
+            return true;
+        }
+        if ("false".equals(v) || "0".equals(v) || "off".equals(v) || "no".equals(v)) {
+            return false;
+        }
+        throw new IllegalArgumentException("enabled 仅支持 true / false: " + raw);
+    }
+
+    /**
+     * 目标键清单解析（纯函数，可单测）：逗号/中文逗号/分号/空白分隔，小写归一，去重保序；
+     * 空 → 空列表（语义=全部追踪目标）。
+     */
+    public static List<String> parseTargetKeys(String raw) {
+        List<String> out = new ArrayList<>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return out;
+        }
+        String[] parts = raw.trim().split("[,，;；\\s]+");
+        for (String part : parts) {
+            String key = part == null ? "" : part.trim().toLowerCase(Locale.ROOT);
+            if (!key.isEmpty() && !out.contains(key)) {
+                out.add(key);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 按目标键清单过滤追踪目标（纯函数，可单测）：keys 空 → 全部目标；否则按 targetKey 忽略大小写匹配，
+     * 保持 targets 原顺序。
+     */
+    public static List<JSONObject> filterTargetsByKeys(List<JSONObject> targets, List<String> keys) {
+        List<JSONObject> out = new ArrayList<>();
+        if (targets == null) {
+            return out;
+        }
+        List<String> normalized = new ArrayList<>();
+        if (keys != null) {
+            for (String k : keys) {
+                String key = k == null ? "" : k.trim().toLowerCase(Locale.ROOT);
+                if (!key.isEmpty()) {
+                    normalized.add(key);
+                }
+            }
+        }
+        for (JSONObject t : targets) {
+            if (t == null) {
+                continue;
+            }
+            if (normalized.isEmpty()) {
+                out.add(t);
+                continue;
+            }
+            String key = t.getString("targetKey");
+            if (key != null && normalized.contains(key.trim().toLowerCase(Locale.ROOT))) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 未知目标键（纯函数，可单测）：返回 keys 中不存在于 targets 的项（保序）——save 校验用。
+     */
+    public static List<String> unknownKeys(List<JSONObject> targets, List<String> keys) {
+        List<String> unknown = new ArrayList<>();
+        if (keys == null || keys.isEmpty()) {
+            return unknown;
+        }
+        List<String> existing = new ArrayList<>();
+        if (targets != null) {
+            for (JSONObject t : targets) {
+                if (t != null) {
+                    String key = t.getString("targetKey");
+                    if (key != null) {
+                        existing.add(key.trim().toLowerCase(Locale.ROOT));
+                    }
+                }
+            }
+        }
+        for (String k : keys) {
+            String key = k == null ? "" : k.trim().toLowerCase(Locale.ROOT);
+            if (!key.isEmpty() && !existing.contains(key)) {
+                unknown.add(key);
+            }
+        }
+        return unknown;
+    }
+
+    /**
+     * 轮询周期毫秒（纯函数，可单测）：分钟 → 毫秒（<=0 回退缺省周期）。
+     */
+    public static long intervalMillis(int intervalMinutes) {
+        int minutes = intervalMinutes <= 0 ? DEFAULT_POLL_INTERVAL_MINUTES : intervalMinutes;
+        return minutes * 60_000L;
+    }
+
+    /**
+     * 到期判定（纯函数，可单测）：从未执行（lastPollAt <= 0）→ 立即到期；
+     * 否则距上次轮询已满一个周期才到期。
+     */
+    public static boolean isPollDue(long now, long lastPollAt, int intervalMinutes) {
+        if (lastPollAt <= 0L) {
+            return true;
+        }
+        return now - lastPollAt >= intervalMillis(intervalMinutes);
+    }
+
+    /**
+     * 下次到期时间（纯函数，可单测）：从未执行 → 0（立即到期）；否则 lastPollAt + 周期毫秒。
+     */
+    public static long nextPollAt(long lastPollAt, int intervalMinutes) {
+        if (lastPollAt <= 0L) {
+            return 0L;
+        }
+        return lastPollAt + intervalMillis(intervalMinutes);
+    }
+
+    /**
+     * 轮询时间格式（纯函数，可单测）：MM-dd HH:mm（<=0 回退占位符）。
+     */
+    public static String formatPollTime(long ms) {
+        if (ms <= 0L) {
+            return "—";
+        }
+        return new SimpleDateFormat("MM-dd HH:mm", Locale.ROOT).format(new Date(ms));
+    }
+
+    /**
+     * 调度播报行（纯函数，可单测）：
+     * 「定时采集 启用 · 周期 30 分钟 · 目标 全部 · 最近 01-02 04:30 采集 1 目标（重大 0 · 轻微 0 · 无变化 1 · 基线 0）· 历史 3 轮」。
+     */
+    public static String formatScheduleLine(JSONObject schedule, List<JSONObject> rounds) {
+        if (schedule == null) {
+            return "定时采集 未配置";
+        }
+        boolean enabled = schedule.getBooleanValue("enabled");
+        int interval = schedule.getIntValue("intervalMinutes");
+        JSONArray keys = schedule.getJSONArray("targetKeys");
+        int keyCount = keys == null ? 0 : keys.size();
+        StringBuilder sb = new StringBuilder();
+        sb.append("定时采集 ").append(enabled ? "启用" : "停用");
+        sb.append(" · 周期 ").append(interval <= 0 ? DEFAULT_POLL_INTERVAL_MINUTES : interval).append(" 分钟");
+        sb.append(" · 目标 ").append(keyCount == 0 ? "全部" : keyCount + " 个");
+        int roundCount = rounds == null ? 0 : rounds.size();
+        if (roundCount == 0) {
+            sb.append(" · 尚无轮次");
+            return sb.toString();
+        }
+        JSONObject latest = rounds.get(0);
+        if (latest == null) {
+            sb.append(" · 尚无轮次");
+            return sb.toString();
+        }
+        sb.append(" · 最近 ").append(formatPollTime(latest.getLongValue("pollAt")));
+        sb.append(" 采集 ").append(latest.getIntValue("collectedCount")).append(" 目标");
+        sb.append("（重大 ").append(latest.getIntValue("majorCount"))
+                .append(" · 轻微 ").append(latest.getIntValue("minorCount"))
+                .append(" · 无变化 ").append(latest.getIntValue("noneCount"))
+                .append(" · 基线 ").append(latest.getIntValue("baselineCount")).append("）");
+        sb.append(" · 历史 ").append(roundCount).append(" 轮");
+        return sb.toString();
+    }
+
+    /**
+     * 轮次筛选（纯函数，可单测）：新 → 旧；onlyChanges=true 仅保留有变化轮次（重大或轻微 > 0）；
+     * limit 缺省 10 / 上限 50。
+     */
+    public static List<JSONObject> filterPollRounds(List<JSONObject> rounds, boolean onlyChanges, int limit) {
+        List<JSONObject> out = new ArrayList<>();
+        if (rounds == null) {
+            return out;
+        }
+        int keep = limit <= 0 ? DEFAULT_POLL_LIMIT : Math.min(limit, MAX_POLL_LIMIT);
+        for (JSONObject r : rounds) {
+            if (r == null) {
+                continue;
+            }
+            if (onlyChanges && r.getIntValue("majorCount") + r.getIntValue("minorCount") <= 0) {
+                continue;
+            }
+            out.add(r);
+            if (out.size() >= keep) {
+                break;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 轮询条目构造（纯函数，可单测）：collected 为 snapshot 输出的采集项列表
+     * （item.diff.changeLevel 取 NONE/MINOR/MAJOR 计数；diff 为 null 计入 baseline）。
+     */
+    public static JSONObject buildPollRound(List<JSONObject> collected, long now, long durationMs) {
+        int total = 0;
+        int major = 0;
+        int minor = 0;
+        int none = 0;
+        int baseline = 0;
+        if (collected != null) {
+            for (JSONObject item : collected) {
+                if (item == null) {
+                    continue;
+                }
+                total++;
+                JSONObject diff = item.getJSONObject("diff");
+                if (diff == null) {
+                    baseline++;
+                    continue;
+                }
+                String level = diff.getString("changeLevel");
+                if (LEVEL_MAJOR.equals(level)) {
+                    major++;
+                } else if (LEVEL_MINOR.equals(level)) {
+                    minor++;
+                } else {
+                    none++;
+                }
+            }
+        }
+        JSONObject round = new JSONObject();
+        round.put("pollAt", now);
+        round.put("collectedCount", total);
+        round.put("majorCount", major);
+        round.put("minorCount", minor);
+        round.put("noneCount", none);
+        round.put("baselineCount", baseline);
+        round.put("durationMs", Math.max(durationMs, 0L));
+        round.put("summaryLine", formatPollLine(round));
+        return round;
+    }
+
+    /**
+     * 轮询历史合并（纯函数，可单测）：新条目插头部（新 → 旧），环形截断 maxKeep。
+     */
+    public static List<JSONObject> mergePollRounds(List<JSONObject> rounds,
+                                                   JSONObject newRound, int maxKeep) {
+        List<JSONObject> out = new ArrayList<>();
+        if (newRound != null) {
+            out.add(newRound);
+        }
+        if (rounds != null) {
+            for (JSONObject r : rounds) {
+                if (r != null) {
+                    out.add(r);
+                }
+            }
+        }
+        int keep = maxKeep <= 0 ? MAX_POLL_ROUNDS : maxKeep;
+        if (out.size() > keep) {
+            out = new ArrayList<>(out.subList(0, keep));
+        }
+        return out;
+    }
+
+    /**
+     * 轮询播报行（纯函数，可单测）：
+     * 「采集 4 目标 · 重大 1 · 轻微 0 · 无变化 2 · 基线 1 · 耗时 85ms」。
+     */
+    public static String formatPollLine(JSONObject round) {
+        if (round == null) {
+            return "无轮询记录";
+        }
+        return "采集 " + round.getIntValue("collectedCount") + " 目标"
+                + " · 重大 " + round.getIntValue("majorCount")
+                + " · 轻微 " + round.getIntValue("minorCount")
+                + " · 无变化 " + round.getIntValue("noneCount")
+                + " · 基线 " + round.getIntValue("baselineCount")
+                + " · 耗时 " + round.getLongValue("durationMs") + "ms";
     }
 
     /** 变更级别中文 */

@@ -1328,6 +1328,99 @@
         });
     };
 
+    /** Wave219：表数据追踪——定时轮询配置与状态加载 */
+    window.whTrackerScheduleLoad = function () {
+        doPoster('/warehouse/tracker/schedule', {}, function (response) {
+            var line = document.getElementById('whTrackerScheduleLine');
+            if (!response || !response.success) {
+                if (line) {
+                    line.textContent = '定时采集状态加载失败：' + ((response && response.message) || '未知错误');
+                }
+                return;
+            }
+            var d = response.data || {};
+            var en = document.getElementById('whTrackerSchEnabled');
+            if (en) {
+                en.value = d.enabled ? 'true' : 'false';
+            }
+            var iv = document.getElementById('whTrackerSchInterval');
+            if (iv) {
+                iv.value = d.intervalMinutes || 30;
+            }
+            var ks = document.getElementById('whTrackerSchKeys');
+            if (ks) {
+                ks.value = (d.targetKeys || []).join(',');
+            }
+            if (line) {
+                line.textContent = d.summaryLine || '';
+            }
+        });
+    };
+
+    /** Wave219：保存定时轮询配置 */
+    window.whTrackerScheduleSave = function () {
+        var en = document.getElementById('whTrackerSchEnabled');
+        doPoster('/warehouse/tracker/schedule-save', {
+            enabled: en ? en.value : 'true',
+            intervalMinutes: tval('whTrackerSchInterval'),
+            targetKeys: tval('whTrackerSchKeys')
+        }, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (pre) {
+                    pre.textContent = '定时配置已保存：' + (d.summaryLine || '');
+                }
+                window.whTrackerScheduleLoad();
+            } else if (pre) {
+                pre.textContent = '定时配置保存失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave219：立即执行一轮轮询采集 */
+    window.whTrackerScheduleRun = function () {
+        doPoster('/warehouse/tracker/schedule-run', {}, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = ['第 ' + (d.roundNo || 0) + ' 轮 · ' + (d.summaryLine || '')];
+                (d.collected || []).forEach(function (c) {
+                    var diff = c.diff;
+                    lines.push('[' + (c.table || '') + '] 行数 ' + ((c.snapshot || {}).rowCount == null ? '—' : c.snapshot.rowCount)
+                        + (diff ? ' · 差异: ' + (diff.summaryLine || '') : ' · 首次快照（基线）'));
+                });
+                if (pre) {
+                    pre.textContent = lines.join('\n');
+                }
+                window.whTrackerLoad();
+                window.whTrackerScheduleLoad();
+            } else if (pre) {
+                pre.textContent = '轮询采集失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave219：轮询轮次历史 */
+    window.whTrackerScheduleHistory = function () {
+        doPoster('/warehouse/tracker/schedule-runs', { limit: 10 }, function (response) {
+            var pre = document.getElementById('whTrackerResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = ['轮询历史（显示 ' + (d.returned || 0) + ' / 共 ' + (d.total || 0) + ' 轮）'];
+                (d.rounds || []).forEach(function (r) {
+                    lines.push('#' + (r.roundNo || '-') + ' ' + fmtTime(r.pollAt) + ' [' + (r.trigger || 'manual')
+                        + '] ' + (r.summaryLine || ''));
+                });
+                if (pre) {
+                    pre.textContent = lines.join('\n');
+                }
+            } else if (pre) {
+                pre.textContent = '轮询历史查询失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
     /** Wave218：追踪输入框取值 */
     function tval(id) {
         var el = document.getElementById(id);
@@ -1398,6 +1491,7 @@
     document.addEventListener('DOMContentLoaded', function () {
         window.whLoadLandscape();
         window.whTrackerLoad();
+        window.whTrackerScheduleLoad();
         window.whLoadLayers();
         window.whLoadModels();
         window.whLoadQualityTemplates();

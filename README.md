@@ -2431,3 +2431,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **TrackerService**：JDBC 采集（COUNT + 列清单 Oracle user_tab_columns/information_schema）；五端点（list/history 只读白名单）。
 - Oracle 171 真机闭环：基线 20 行 → INSERT 3 → 差异检出 +3·15%·MAJOR → 历史差异链 → 恢复。
 - 测试 10 例——biz **883 例**全绿（873+10）。前端「表数据追踪」区块。
+
+
+## 235. Wave219：追踪定时采集轮询（2027-01-02）
+
+- **TrackerScheduler**：30 分钟一轮（可配/可关）无人值守快照采集；轮询历史落盘环形 20 条（分级计数 + 播报行）。
+- **/warehouse/tracker/poll-status（只读）+ /poll-now（手动触发）**；前端「手动轮询」按钮。
+- 真机验证：poll-now 检出 ODS_USER -3 行（MAJOR · 687ms）。
+- 环境修复：test-classes 陈旧产物致 58 initializationError——强制重编恢复。
+- 测试 4 例——biz **898 例**全绿（含 replay 11 例恢复）。

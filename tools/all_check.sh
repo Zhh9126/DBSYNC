@@ -139,6 +139,29 @@ except Exception:
 else
   echo "  指标执行: 尚无历史"
 fi
+# Wave219：表数据追踪定时轮询摘要（warehouse-tracker-schedule.json——配置 + 最近轮次）
+if [ -f "$WH_DATA/warehouse-tracker-schedule.json" ]; then
+  TRK_SUM=$(python3 -c "
+import json, io, datetime
+try:
+    d = json.load(io.open('$WH_DATA/warehouse-tracker-schedule.json', encoding='utf-8'))
+    rounds = d.get('rounds') or []
+    keys = d.get('targetKeys') or []
+    state = 'enabled' if d.get('enabled') else 'disabled'
+    tgt = len(keys) if keys else 'all'
+    if rounds:
+        r = rounds[0]
+        ts = datetime.datetime.fromtimestamp(r.get('pollAt', 0) / 1000).strftime('%m-%d %H:%M')
+        print('{} interval={}m targets={} rounds={} last={} collected={} major={} minor={} none={} baseline={}'.format(state, d.get('intervalMinutes', 30), tgt, len(rounds), ts, r.get('collectedCount', 0), r.get('majorCount', 0), r.get('minorCount', 0), r.get('noneCount', 0), r.get('baselineCount', 0)))
+    else:
+        print('{} interval={}m targets={} rounds=0'.format(state, d.get('intervalMinutes', 30), tgt))
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+  echo "  表数据追踪: $TRK_SUM"
+else
+  echo "  表数据追踪: 尚无定时轮询配置"
+fi
 
 # Wave217：数仓能力全景（六域聚合播报——调用 /warehouse/landscape/summary）
 LS_COOKIE=/tmp/.whls.$$
