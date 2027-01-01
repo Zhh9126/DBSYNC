@@ -2466,3 +2466,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **六端点**：/warehouse/quality/reports/trend|alerts|alert-config|export（只读白名单）+ /reports/alert-save + /reports/alerts/mark-read（写）；runAll 每轮落盘后评估告警并落盘 warehouse-quality-alerts.json；巡检 0.65 段「质量报告告警」摘要行。
 - 真机验证（Oracle 171 ODS_USER 20 行）：注入 3 行 NULL NAME → 第 1 轮 3 告警 CRITICAL（PASS_RATE_LOW · CONSECUTIVE_FAIL · CONDITION_FAILED）→ 第 2 轮 2 告警（CONSECUTIVE_FAIL consec 2）→ 恢复 20 行第 3 轮 1 告警（CONDITION_RECOVERED INFO）；告警箱 6 条 mark-read 未读 6→0；trend window=5 平均 80.0% 最低 50.0% 方向 WORSENING；export limit=5 含 2 行 FAIL；负例 12 项；配置恢复 95/3/10。
 - 测试 20 例——biz **1199 例**全绿（1179+20）。
+
+
+## 239. Wave223：SQL 建模调度执行（2027-01-02）
+
+- **SqlModelScheduleRegistry 纯函数**：配置归一（开关缺省停用 / 周期缺省 60 分钟 · 1~1440 / 目标模型清单多分隔去重保序 / intervalMillis · isRunDue · nextRunAt · formatRunTime）；模型登记校验 validateModel（复用 WarehouseLayerRegistry 层前缀规范 + 目标表标识符 + 连接器必填 + 模型 SQL 须 SELECT/WITH）/ isSelectSql（剥离注释）/ isValidIdentifier；DAG 编排 buildDepsOf（ref 提取）· unknownRefs · topologicalOrder（Kahn 稳定排序；未登记上游 / 环·自引用复用 SqlModelCompiler.detectCycle 拒绝）· selectModels · buildExecutionPlan（依赖闭包自动补齐上游 + 拓扑序）· blockedModels（上游失败下游传递跳过）；物化语句 quoteIdent + buildMaterializeStatements（FULL = DROP TABLE + CREATE TABLE ... AS；INCREMENTAL = INSERT INTO）；轮次 buildItemResult / buildRunRound / formatRunLine / mergeRounds 环形 20 轮 / filterRounds（onlyFailed + limit 缺省 10 上限 50）/ formatScheduleLine。
+- **SqlModelScheduleService/Scheduler**：saveModel（模型名忽略大小写 upsert + 连接器存在性校验）/ listModels / removeModel；schedule 只读 / scheduleSave（未知目标模型拒绝）/ scheduleRuns / run（拓扑顺序编译 → 临时连接执行物化：FULL DROP（忽略）+ CTAS + COUNT 行数，INCREMENTAL INSERT 受影响行数 · 失败模型下游 SKIPPED · 轮次落盘）/ pollTick；落盘 warehouse-sql-models.json + warehouse-sql-schedule.json（原子写）；定时器 @Scheduled tick 60 秒可配 warehouse.sqlmodel.tickMs · 开关 warehouse.sqlmodel.enabled 缺省 true。
+- **七端点**：/warehouse/sql-model/models|schedule|schedule-runs（只读白名单 3 端点）+ /model-save|model-remove|schedule-save|run（写 4 端点）；RbacPolicy 白名单加 3 端点；巡检 0.65 段「SQL 建模调度」摘要行；前端 SQL 建模区块建模调度区（js 6 函数）。
+- 真机验证（Oracle 171 ODS_USER 20 行）：先登记下游再登记上游 → 第 1 轮拓扑顺序 dwd_ods_user_copy（FULL CTAS 20 行）→ dws_ods_user_cnt（1 行）545ms · 第 2 轮幂等重建 577ms；第 3 轮含增量 dwd_ods_user_inc（INCREMENTAL INSERT 20 行）4 模型全成功 1165ms（JDBC 直查目标表行数 20/20/20/20）；第 4 轮 dwd_missing_tgt 失败（ORA-00942）→ 下游 dws_after_missing SKIPPED；环 dws_cyc_a ↔ dws_cyc_b 拒绝、未登记上游 ghost_model 拒绝；定时 tick intervalMinutes=1 60 秒后触发第 6 轮 trigger=schedule；负例 13 项；收尾清理临时模型与临时表、常驻模型 2 个 + 调度恢复 enabled=true 60 分钟；ODS_USER 20 行未改动。
+- 测试 19 例——biz **1218 例**全绿（1199+19）；手册 26.11 小节 + 基线 Wave223。

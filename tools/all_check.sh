@@ -212,6 +212,35 @@ except Exception:
 else
   echo "  表数据追踪通知: 尚无变更通知记录"
 fi
+# Wave223：SQL 建模调度摘要（warehouse-sql-schedule.json + warehouse-sql-models.json——模型登记数 + 最近轮次）
+if [ -f "$WH_DATA/warehouse-sql-schedule.json" ]; then
+  SQLMD_SUM=$(python3 -c "
+import json, io, datetime
+try:
+    d = json.load(io.open('$WH_DATA/warehouse-sql-schedule.json', encoding='utf-8'))
+    rounds = d.get('rounds') or []
+    model_count = 0
+    try:
+        m = json.load(io.open('$WH_DATA/warehouse-sql-models.json', encoding='utf-8'))
+        model_count = len(m.get('models') or [])
+    except Exception:
+        pass
+    state = 'enabled' if d.get('enabled') else 'disabled'
+    tgts = d.get('targetModels') or []
+    tgt = len(tgts) if tgts else 'all'
+    if rounds:
+        r = rounds[0]
+        ts = datetime.datetime.fromtimestamp(r.get('runAt', 0) / 1000).strftime('%m-%d %H:%M')
+        print('{} interval={}m models={} targets={} rounds={} last={} success={} failed={} skipped={}'.format(state, d.get('intervalMinutes', 60), model_count, tgt, len(rounds), ts, r.get('successCount', 0), r.get('failedCount', 0), r.get('skippedCount', 0)))
+    else:
+        print('{} interval={}m models={} targets={} rounds=0'.format(state, d.get('intervalMinutes', 60), model_count, tgt))
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+  echo "  SQL 建模调度: $SQLMD_SUM"
+else
+  echo "  SQL 建模调度: 尚无调度配置"
+fi
 
 # Wave217：数仓能力全景（六域聚合播报——调用 /warehouse/landscape/summary）
 LS_COOKIE=/tmp/.whls.$$

@@ -202,6 +202,135 @@
         });
     };
 
+    /** Wave223：SQL 建模模型登记（模型名/层码/目标表/连接器 + 模型 SQL 编辑区） */
+    window.whSqlModelSave = function () {
+        var modelSql = val('whModelSql');
+        doPoster('/warehouse/sql-model/model-save', {
+            modelName: val('whSqlModelName'),
+            layerCode: val('whSqlModelLayer'),
+            targetTable: val('whSqlModelTarget'),
+            connectorId: val('whSqlModelConnector'),
+            modelSql: modelSql
+        }, function (response) {
+            var pre = document.getElementById('whSqlRunResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (pre) {
+                    pre.textContent = '模型已登记：' + (d.modelName || '') + ' → ' + (d.targetTable || '')
+                        + ' · 层 ' + (d.layerCode || '') + ' · 物化 ' + (d.materialization || 'FULL')
+                        + ' · 依赖：' + ((d.refs || []).join(', ') || '无');
+                }
+                window.whSqlScheduleLoad();
+            } else if (pre) {
+                pre.textContent = '模型登记失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave223：SQL 建模模型登记列表 */
+    window.whSqlModelList = function () {
+        doPoster('/warehouse/sql-model/models', {}, function (response) {
+            var pre = document.getElementById('whSqlRunResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = ['SQL 建模模型（共 ' + (d.total || 0) + ' 个）'];
+                (d.models || []).forEach(function (m) {
+                    lines.push('· ' + (m.modelName || '') + ' [' + (m.layerCode || '') + ' → ' + (m.targetTable || '')
+                        + '] 连接器 ' + (m.connectorId || '') + ' · 物化 ' + (m.materialization || 'FULL')
+                        + ' · 依赖：' + ((m.refs || []).join(', ') || '无'));
+                });
+                if (pre) {
+                    pre.textContent = lines.join('\n');
+                }
+            } else if (pre) {
+                pre.textContent = '模型列表查询失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave223：SQL 建模调度配置保存 */
+    window.whSqlSchSave = function () {
+        var en = document.getElementById('whSqlSchEnabled');
+        doPoster('/warehouse/sql-model/schedule-save', {
+            enabled: en ? en.value : 'false',
+            intervalMinutes: val('whSqlSchInterval'),
+            targetModels: val('whSqlSchTargets')
+        }, function (response) {
+            var pre = document.getElementById('whSqlRunResult');
+            if (response && response.success) {
+                if (pre) {
+                    pre.textContent = '调度配置已保存：' + ((response.data || {}).summaryLine || '');
+                }
+                window.whSqlScheduleLoad();
+            } else if (pre) {
+                pre.textContent = '调度配置保存失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave223：立即执行一轮 SQL 建模调度（DAG 拓扑顺序物化） */
+    window.whSqlSchRun = function () {
+        var pre = document.getElementById('whSqlRunResult');
+        if (pre) {
+            pre.textContent = '执行中…';
+        }
+        doPoster('/warehouse/sql-model/run', {}, function (response) {
+            if (pre) {
+                if (response && response.success) {
+                    var d = response.data || {};
+                    var lines = [d.summaryLine || ''];
+                    (d.items || []).forEach(function (it) {
+                        lines.push('#' + (it.modelName || '') + ' [' + (it.status || '') + '] → '
+                            + (it.targetTable || '') + ' · ' + (it.materialization || '')
+                            + (it.rowCount != null ? ' · 行数 ' + it.rowCount : '')
+                            + ' · 耗时 ' + (it.durationMs || 0) + 'ms'
+                            + (it.error ? ' · ' + it.error : ''));
+                    });
+                    lines.push(d.scheduleLine || '');
+                    pre.textContent = lines.join('\n');
+                } else {
+                    pre.textContent = '调度执行失败：' + ((response && response.message) || '未知错误');
+                }
+            }
+            window.whSqlScheduleLoad();
+        });
+    };
+
+    /** Wave223：SQL 建模调度轮次历史 */
+    window.whSqlSchRuns = function () {
+        doPoster('/warehouse/sql-model/schedule-runs', { limit: 10 }, function (response) {
+            var pre = document.getElementById('whSqlRunResult');
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = ['调度轮次历史（显示 ' + (d.returned || 0) + ' / 共 ' + (d.total || 0) + ' 轮）'];
+                (d.rounds || []).forEach(function (r) {
+                    lines.push('第 ' + (r.roundNo || '-') + ' 轮 ' + fmtTime(r.runAt) + ' · ' + (r.trigger || '')
+                        + ' · ' + (r.summaryLine || ''));
+                });
+                if (pre) {
+                    pre.textContent = lines.join('\n');
+                }
+            } else if (pre) {
+                pre.textContent = '轮次历史查询失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave223：SQL 建模调度状态加载（播报行） */
+    window.whSqlScheduleLoad = function () {
+        doPoster('/warehouse/sql-model/schedule', {}, function (response) {
+            var line = document.getElementById('whSqlScheduleLine');
+            if (!line) {
+                return;
+            }
+            if (response && response.success) {
+                line.textContent = (response.data || {}).summaryLine || '';
+            } else {
+                line.textContent = 'SQL 建模调度状态加载失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
     /** Wave208：规则模板下拉加载 */
     window.whLoadQualityTemplates = function () {
         doPoster('/warehouse/quality/templates', {}, function (response) {
@@ -1782,6 +1911,7 @@
         window.whTrackerScheduleLoad();
         window.whTrackerNotifyLoad();
         window.whLoadLayers();
+        window.whSqlScheduleLoad();
         window.whLoadModels();
         window.whLoadQualityTemplates();
         window.whLoadQualityBindings();

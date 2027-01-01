@@ -4,6 +4,7 @@
 package org.dbdatasync.web.controller.warehouse;
 
 import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.SqlModelScheduleService;
 import org.dbdatasync.biz.warehouse.SqlModelService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,12 +19,15 @@ import java.util.Map;
 /**
  * Wave203：dbt 风格 SQL 建模端点（方向 C——编译预览只读）。
  *
+ * <p>Wave223：SQL 建模调度执行——模型登记（models/model-save/model-remove）+ 调度配置
+ * （schedule/schedule-save/schedule-runs）+ 立即执行一轮（run）。</p>
+ *
  * <p>POST /warehouse/sql-model/compile（只读白名单）：模型 SQL 的 ref 解析预览
  * + 依赖提取 + 物化策略判定——编译产物可复制到 ETL 管道 SQL 节点执行（整合而非另起炉灶）。</p>
  *
  * @author DBDataSync
- * @version 2.1.7
- * @date 2026-12-31
+ * @version 2.2.2
+ * @date 2027-01-02
  */
 @RestController
 @RequestMapping("/warehouse/sql-model")
@@ -34,6 +38,9 @@ public class SqlModelController {
     @Resource
     private SqlModelService sqlModelService;
 
+    @Resource
+    private SqlModelScheduleService sqlModelScheduleService;
+
     /**
      * 编译预览（只读）：modelSql 必填；incrementalWhere 可选（增量模型条件）。
      */
@@ -43,6 +50,83 @@ public class SqlModelController {
             return RestResult.restSuccess(sqlModelService.compilePreview(getParams(request)));
         } catch (Exception e) {
             logger.warn("SQL 建模编译失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave223：模型登记列表（只读——keyword 可选过滤 + 调度摘要行） */
+    @PostMapping("/models")
+    public RestResult models(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.listModels(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("SQL 建模模型列表查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave223：保存模型登记（写——模型名/层码/目标表/连接器/模型 SQL，模型名 upsert） */
+    @PostMapping("/model-save")
+    public RestResult modelSave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.saveModel(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("SQL 建模模型登记失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave223：删除模型登记（写——by id） */
+    @PostMapping("/model-remove")
+    public RestResult modelRemove(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.removeModel(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("SQL 建模模型删除失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave223：调度配置与最近轮次（只读——配置 + 到期判定 + 轮次摘要 + 播报行） */
+    @PostMapping("/schedule")
+    public RestResult schedule() {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.schedule());
+        } catch (Exception e) {
+            logger.warn("SQL 建模调度配置查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave223：保存调度配置（写——enabled / intervalMinutes / targetModels） */
+    @PostMapping("/schedule-save")
+    public RestResult scheduleSave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.scheduleSave(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("SQL 建模调度配置保存失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave223：调度轮次历史（只读——onlyFailed 过滤 + limit） */
+    @PostMapping("/schedule-runs")
+    public RestResult scheduleRuns(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.scheduleRuns(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("SQL 建模调度轮次历史查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave223：立即执行一轮调度（写——模型 DAG 拓扑顺序编译 + 物化执行） */
+    @PostMapping("/run")
+    public RestResult run() {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.run("manual"));
+        } catch (Exception e) {
+            logger.warn("SQL 建模调度执行失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

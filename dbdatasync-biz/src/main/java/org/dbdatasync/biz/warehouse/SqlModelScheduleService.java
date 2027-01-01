@@ -1,0 +1,614 @@
+/**
+ * DBDataSync Copyright 2020-2026 All Rights Reserved.
+ */
+package org.dbdatasync.biz.warehouse;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import org.apache.commons.io.FileUtils;
+import org.dbdatasync.connector.base.ConnectorFactory;
+import org.dbdatasync.parser.ProfileComponent;
+import org.dbdatasync.parser.util.ConnectorServiceContextUtil;
+import org.dbdatasync.sdk.connector.ConnectorInstance;
+import org.dbdatasync.sdk.connector.DefaultConnectorServiceContext;
+import org.dbdatasync.sdk.connector.database.DatabaseConnectorInstance;
+import org.dbdatasync.sdk.model.ConnectorConfig;
+import org.dbdatasync.sdk.spi.ConnectorService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import javax.annotation.Resource;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Wave223：SQL 建模调度执行服务（数仓方向 C 收口——模型 DAG 调度执行）。
+ *
+ * <p>模型登记落盘 warehouse-sql-models.json（modelName / layerCode / targetTable / connectorId /
+ * modelSql / incrementalWhere——按模型名忽略大小写 upsert）；调度配置与轮次历史落盘
+ * warehouse-sql-schedule.json（enabled / intervalMinutes / targetModels / lastRunAt / roundSeq /
+ * rounds 环形 20 轮——原子写）；run 按 ref 依赖拓扑顺序编译（SqlModelCompiler）并在模型指定
+ * 连接器上执行物化（FULL = DROP + CTAS，INCREMENTAL = INSERT INTO），上游失败下游跳过；
+ * 定时触发由 SqlModelScheduleScheduler 调用 pollTick。</p>
+ *
+ * @author DBDataSync
+ * @version 2.2.2
+ * @date 2027-01-02
+ */
+@Service("sqlModelScheduleService")
+public class SqlModelScheduleService {
+
+    private final Logger logger = LoggerFactory.getLogger(getClass());
+
+    /** SQL 建模模型登记落盘文件 */
+    private static final File MODEL_STORE = new File("/datasync/run-wave32/data/warehouse-sql-models.json");
+
+    /** SQL 建模调度配置与轮次历史落盘文件 */
+    private static final File SCHEDULE_STORE = new File("/datasync/run-wave32/data/warehouse-sql-schedule.json");
+
+    @Resource
+    private ProfileComponent profileComponent;
+
+    @Resource
+    private ConnectorFactory connectorFactory;
+
+    /**
+     * 模型登记（写，upsert by 模型名忽略大小写）：模型名 + 层码（ODS/DWD/DWS/ADS）+ 目标表
+     * （须符合层命名规范）+ 连接器 + 模型 SQL（SELECT/WITH，可含 {{ ref('模型名') }} 占位）。
+     */
+    public synchronized JSONObject saveModel(Map<String, String> params) {
+        Map<String, String> p = params == null ? new LinkedHashMap<String, String>() : params;
+        String modelName = trimToNull(p.get("modelName"));
+        String layerCode = trimToNull(p.get("layerCode"));
+        String targetTable = trimToNull(p.get("targetTable"));
+        String connectorId = trimToNull(p.get("connectorId"));
+        String modelSql = trimToNull(p.get("modelSql"));
+        String error = SqlModelScheduleRegistry.validateModel(modelName, layerCode, targetTable, connectorId, modelSql);
+        if (!error.isEmpty()) {
+            throw new IllegalArgumentException(error);
+        }
+        assertConnectorExists(connectorId);
+        List<JSONObject> models = loadModels();
+        JSONObject entry = null;
+        for (JSONObject m : models) {
+            String name = trimToNull(m.getString("modelName"));
+            if (name != null && name.equalsIgnoreCase(modelName)) {
+                entry = m;
+                break;
+            }
+        }
+        long now = System.currentTimeMillis();
+        if (entry == null) {
+            entry = new JSONObject();
+            entry.put("id", UUID.randomUUID().toString());
+            entry.put("createTime", Long.valueOf(now));
+            models.add(entry);
+        }
+        String stripped = Scd2MaterialRegistry.stripConfig(modelSql);
+        entry.put("modelName", modelName);
+        entry.put("layerCode", WarehouseLayerRegistry.normalizeLayerCode(layerCode));
+        entry.put("targetTable", targetTable);
+        entry.put("connectorId", connectorId);
+        entry.put("modelSql", modelSql);
+        entry.put("incrementalWhere", trimOrEmpty(p.get("incrementalWhere")));
+        entry.put("description", trimOrEmpty(p.get("description")));
+        entry.put("refs", SqlModelCompiler.extractRefs(stripped));
+        entry.put("materialization", SqlModelCompiler.materializationOf(stripped));
+        entry.put("updateTime", Long.valueOf(now));
+        persistModels(models);
+        return entry;
+    }
+
+    /**
+     * 模型登记列表（只读）：keyword（模型名 / 目标表模糊）可选过滤；返回 total / models + 调度摘要行。
+     */
+    public JSONObject listModels(Map<String, String> params) {
+        String keyword = trimToNull(params == null ? null : params.get("keyword"));
+        String lower = keyword == null ? "" : keyword.toLowerCase(Locale.ROOT);
+        List<JSONObject> matched = new ArrayList<>();
+        for (JSONObject m : loadModels()) {
+            if (m == null) {
+                continue;
+            }
+            if (!lower.isEmpty()) {
+                String blob = (trim(m.getString("modelName")) + " " + trim(m.getString("targetTable"))
+                        + " " + trim(m.getString("description"))).toLowerCase(Locale.ROOT);
+                if (!blob.contains(lower)) {
+                    continue;
+                }
+            }
+            matched.add(m);
+        }
+        JSONObject scheduleRoot = loadScheduleRoot();
+        JSONObject out = new JSONObject();
+        out.put("total", Integer.valueOf(matched.size()));
+        out.put("models", matched);
+        out.put("layers", WarehouseLayerRegistry.layerCodes());
+        out.put("summaryLine", SqlModelScheduleRegistry.formatScheduleLine(scheduleRoot, roundsOf(scheduleRoot)));
+        return out;
+    }
+
+    /** 模型登记删除（写，by id） */
+    public synchronized JSONObject removeModel(Map<String, String> params) {
+        String id = trimToNull(params == null ? null : params.get("id"));
+        if (id == null) {
+            throw new IllegalArgumentException("模型 ID 不能为空");
+        }
+        List<JSONObject> models = loadModels();
+        boolean removed = models.removeIf(m -> id.equals(m.getString("id")));
+        if (!removed) {
+            throw new IllegalArgumentException("模型不存在: " + id);
+        }
+        persistModels(models);
+        JSONObject out = new JSONObject();
+        out.put("removed", id);
+        out.put("total", Integer.valueOf(models.size()));
+        return out;
+    }
+
+    /**
+     * 调度配置与最近轮次（只读）：enabled / intervalMinutes / targetModels / lastRunAt /
+     * nextRunAt / due / rounds（新 → 旧）+ latestRound + modelCount + summaryLine。
+     */
+    public JSONObject schedule() {
+        JSONObject root = loadScheduleRoot();
+        int interval = root.getIntValue("intervalMinutes") <= 0
+                ? SqlModelScheduleRegistry.DEFAULT_INTERVAL_MINUTES : root.getIntValue("intervalMinutes");
+        long lastRunAt = root.getLongValue("lastRunAt");
+        long now = System.currentTimeMillis();
+        List<JSONObject> rounds = roundsOf(root);
+        JSONObject out = new JSONObject();
+        out.put("enabled", Boolean.valueOf(root.getBooleanValue("enabled")));
+        out.put("intervalMinutes", Integer.valueOf(interval));
+        out.put("targetModels", root.getJSONArray("targetModels") == null
+                ? new JSONArray() : root.getJSONArray("targetModels"));
+        out.put("lastRunAt", Long.valueOf(lastRunAt));
+        out.put("updateTime", Long.valueOf(root.getLongValue("updateTime")));
+        out.put("nextRunAt", Long.valueOf(SqlModelScheduleRegistry.nextRunAt(lastRunAt, interval)));
+        out.put("due", Boolean.valueOf(SqlModelScheduleRegistry.isRunDue(now, lastRunAt, interval)));
+        out.put("modelCount", Integer.valueOf(loadModels().size()));
+        out.put("rounds", rounds);
+        out.put("roundCount", Integer.valueOf(rounds.size()));
+        out.put("latestRound", rounds.isEmpty() ? null : rounds.get(0));
+        out.put("summaryLine", SqlModelScheduleRegistry.formatScheduleLine(out, rounds));
+        return out;
+    }
+
+    /**
+     * 保存调度配置（写）：enabled（缺省 false）/ intervalMinutes（缺省 60 · 1~1440）/
+     * targetModels（空=全部；未知模型拒绝）。
+     */
+    public synchronized JSONObject scheduleSave(Map<String, String> params) {
+        Map<String, String> p = params == null ? new LinkedHashMap<String, String>() : params;
+        boolean enabled = SqlModelScheduleRegistry.normalizeEnabled(p.get("enabled"));
+        int interval = SqlModelScheduleRegistry.normalizeIntervalMinutes(p.get("intervalMinutes"));
+        List<String> targets = SqlModelScheduleRegistry.parseTargetModels(p.get("targetModels"));
+        List<String> known = new ArrayList<>();
+        for (JSONObject m : loadModels()) {
+            String name = trimToNull(m == null ? null : m.getString("modelName"));
+            if (name != null) {
+                known.add(name.toLowerCase(Locale.ROOT));
+            }
+        }
+        List<String> unknown = new ArrayList<>();
+        for (String t : targets) {
+            String key = t.toLowerCase(Locale.ROOT);
+            if (!known.contains(key) && !unknown.contains(key)) {
+                unknown.add(t);
+            }
+        }
+        if (!unknown.isEmpty()) {
+            throw new IllegalArgumentException("目标模型不存在（请先登记模型）: " + String.join(", ", unknown));
+        }
+        JSONObject root = loadScheduleRoot();
+        root.put("enabled", Boolean.valueOf(enabled));
+        root.put("intervalMinutes", Integer.valueOf(interval));
+        JSONArray targetArr = new JSONArray();
+        targetArr.addAll(targets);
+        root.put("targetModels", targetArr);
+        root.put("updateTime", Long.valueOf(System.currentTimeMillis()));
+        persistSchedule(root);
+        JSONObject out = new JSONObject();
+        out.put("saved", Boolean.TRUE);
+        out.put("enabled", Boolean.valueOf(enabled));
+        out.put("intervalMinutes", Integer.valueOf(interval));
+        out.put("targetModels", targetArr);
+        out.put("nextRunAt", Long.valueOf(SqlModelScheduleRegistry.nextRunAt(root.getLongValue("lastRunAt"), interval)));
+        out.put("summaryLine", SqlModelScheduleRegistry.formatScheduleLine(root, roundsOf(root)));
+        return out;
+    }
+
+    /**
+     * 轮次历史（只读）：onlyFailed 仅保留有失败或跳过的轮次 + limit（缺省 10 · 上限 50）。
+     */
+    public JSONObject scheduleRuns(Map<String, String> params) {
+        Map<String, String> p = params == null ? new LinkedHashMap<String, String>() : params;
+        String only = trimToNull(p.get("onlyFailed"));
+        boolean onlyFailed = "true".equalsIgnoreCase(only) || "1".equals(only) || "yes".equalsIgnoreCase(only);
+        int limit = parseLimit(p.get("limit"));
+        JSONObject root = loadScheduleRoot();
+        List<JSONObject> rounds = roundsOf(root);
+        List<JSONObject> filtered = SqlModelScheduleRegistry.filterRounds(rounds, onlyFailed, limit);
+        JSONObject out = new JSONObject();
+        out.put("total", Integer.valueOf(rounds.size()));
+        out.put("returned", Integer.valueOf(filtered.size()));
+        out.put("onlyFailed", Boolean.valueOf(onlyFailed));
+        out.put("rounds", filtered);
+        out.put("summaryLine", SqlModelScheduleRegistry.formatScheduleLine(root, rounds));
+        return out;
+    }
+
+    /**
+     * 执行一轮（写——trigger=manual 手动 / schedule 定时）：目标模型过滤 → 依赖闭包 + 拓扑排序 →
+     * 逐模型编译（ref 解析）+ 连接器物化执行（FULL = DROP + CTAS，INCREMENTAL = INSERT INTO）→
+     * 上游失败下游跳过 → 轮次落盘（环形 20 轮）+ lastRunAt / roundSeq。
+     */
+    public synchronized JSONObject run(String trigger) {
+        long startedAt = System.currentTimeMillis();
+        JSONObject scheduleRoot = loadScheduleRoot();
+        List<JSONObject> models = loadModels();
+        List<JSONObject> plan = SqlModelScheduleRegistry.buildExecutionPlan(models, targetModelsOf(scheduleRoot));
+        if (plan.isEmpty()) {
+            throw new IllegalArgumentException("没有可执行的 SQL 模型（请先登记模型）");
+        }
+        Map<String, String> registry = new LinkedHashMap<>();
+        Map<String, JSONObject> modelByLower = new LinkedHashMap<>();
+        for (JSONObject m : models) {
+            String name = trimToNull(m == null ? null : m.getString("modelName"));
+            if (name == null) {
+                continue;
+            }
+            registry.put(name, trim(m.getString("targetTable")));
+            modelByLower.put(name.toLowerCase(Locale.ROOT), m);
+        }
+        Map<String, List<String>> depsOf = new LinkedHashMap<>();
+        List<String> order = new ArrayList<>();
+        for (JSONObject p : plan) {
+            String name = p.getString("modelName");
+            JSONArray refs = p.getJSONArray("refs");
+            depsOf.put(name, refs == null ? new ArrayList<String>() : refs.toJavaList(String.class));
+            order.add(name);
+        }
+        Set<String> failedLower = new HashSet<>();
+        List<JSONObject> items = new ArrayList<>();
+        for (JSONObject p : plan) {
+            String name = p.getString("modelName");
+            String targetTable = p.getString("targetTable");
+            String materialization = p.getString("materialization");
+            Set<String> blocked = SqlModelScheduleRegistry.blockedModels(order, depsOf, failedLower);
+            if (blocked.contains(name.toLowerCase(Locale.ROOT))) {
+                items.add(SqlModelScheduleRegistry.buildItemResult(name, SqlModelScheduleRegistry.STATUS_SKIPPED,
+                        targetTable, materialization, 0L, null, blockedReason(name, depsOf, failedLower)));
+                continue;
+            }
+            JSONObject model = modelByLower.get(name.toLowerCase(Locale.ROOT));
+            long t0 = System.currentTimeMillis();
+            try {
+                String stripped = Scd2MaterialRegistry.stripConfig(model.getString("modelSql"));
+                String compiled = SqlModelCompiler.compile(stripped, registry, trimToNull(model.getString("incrementalWhere")));
+                if (!SqlModelScheduleRegistry.isSelectSql(compiled)) {
+                    throw new IllegalArgumentException("编译后 SQL 非 SELECT / WITH 查询，拒绝执行");
+                }
+                String connectorId = p.getString("connectorId");
+                String connectorType = connectorType(connectorId);
+                List<String> statements = SqlModelScheduleRegistry.buildMaterializeStatements(
+                        connectorType, targetTable, compiled, materialization);
+                Long rowCount = executeMaterialize(connectorId, connectorType, statements, materialization, targetTable);
+                JSONObject item = SqlModelScheduleRegistry.buildItemResult(name, SqlModelScheduleRegistry.STATUS_SUCCESS,
+                        targetTable, materialization, System.currentTimeMillis() - t0, rowCount, "");
+                item.put("executedSql", statements.get(statements.size() - 1));
+                items.add(item);
+            } catch (Exception e) {
+                failedLower.add(name.toLowerCase(Locale.ROOT));
+                logger.warn("SQL 建模模型执行失败（{}）: {}", name, e.getMessage());
+                items.add(SqlModelScheduleRegistry.buildItemResult(name, SqlModelScheduleRegistry.STATUS_FAILED,
+                        targetTable, materialization, System.currentTimeMillis() - t0, null, brief(e.getMessage())));
+            }
+        }
+        long now = System.currentTimeMillis();
+        int roundNo = scheduleRoot.getIntValue("roundSeq") + 1;
+        JSONObject round = SqlModelScheduleRegistry.buildRunRound(items, now, now - startedAt);
+        round.put("roundNo", Integer.valueOf(roundNo));
+        round.put("trigger", trigger == null ? "manual" : trigger);
+        List<JSONObject> merged = SqlModelScheduleRegistry.mergeRounds(roundsOf(scheduleRoot), round,
+                SqlModelScheduleRegistry.MAX_ROUNDS);
+        scheduleRoot.put("rounds", merged);
+        scheduleRoot.put("lastRunAt", Long.valueOf(now));
+        scheduleRoot.put("roundSeq", Integer.valueOf(roundNo));
+        persistSchedule(scheduleRoot);
+        JSONObject out = new JSONObject();
+        out.put("round", round);
+        out.put("roundNo", Integer.valueOf(roundNo));
+        out.put("items", items);
+        out.put("executedCount", Integer.valueOf(items.size()));
+        out.put("successCount", round.get("successCount"));
+        out.put("failedCount", round.get("failedCount"));
+        out.put("skippedCount", round.get("skippedCount"));
+        out.put("summaryLine", round.getString("summaryLine"));
+        out.put("scheduleLine", SqlModelScheduleRegistry.formatScheduleLine(scheduleRoot, merged));
+        return out;
+    }
+
+    /**
+     * Scheduler tick（定时触发入口）：停用 / 未到期 / 无模型 → 跳过；到期 → 执行一轮 schedule。
+     */
+    public synchronized JSONObject pollTick(long now) {
+        JSONObject root = loadScheduleRoot();
+        JSONObject out = new JSONObject();
+        out.put("executed", Boolean.FALSE);
+        if (!root.getBooleanValue("enabled")) {
+            out.put("reason", "DISABLED");
+            return out;
+        }
+        int interval = root.getIntValue("intervalMinutes") <= 0
+                ? SqlModelScheduleRegistry.DEFAULT_INTERVAL_MINUTES : root.getIntValue("intervalMinutes");
+        long lastRunAt = root.getLongValue("lastRunAt");
+        if (!SqlModelScheduleRegistry.isRunDue(now, lastRunAt, interval)) {
+            out.put("reason", "NOT_DUE");
+            out.put("nextRunAt", Long.valueOf(SqlModelScheduleRegistry.nextRunAt(lastRunAt, interval)));
+            return out;
+        }
+        if (loadModels().isEmpty()) {
+            out.put("reason", "NO_MODEL");
+            return out;
+        }
+        try {
+            JSONObject run = run("schedule");
+            out.put("executed", Boolean.TRUE);
+            out.put("roundNo", run.get("roundNo"));
+            out.put("summaryLine", run.getString("summaryLine"));
+            out.put("round", run.getJSONObject("round"));
+            return out;
+        } catch (IllegalArgumentException e) {
+            out.put("reason", "INVALID");
+            out.put("message", e.getMessage());
+            return out;
+        }
+    }
+
+    /** 物化执行（临时连接，用后即关）：FULL = DROP（失败忽略）+ CTAS + COUNT 行数；INCREMENTAL = INSERT 受影响行数 */
+    private Long executeMaterialize(String connectorId, String connectorType, List<String> statements,
+                                    String materialization, String targetTable) {
+        ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
+        DefaultConnectorServiceContext context = ConnectorServiceContextUtil.buildConnectorServiceContext(
+                "sql-model-schedule", connectorId, null, null, connectorId, null, null, false);
+        ConnectorService service = connectorFactory.getConnectorService(config);
+        ConnectorInstance temp = null;
+        try {
+            temp = service.connect(config, context);
+            if (!(temp instanceof DatabaseConnectorInstance)) {
+                throw new IllegalArgumentException("连接器类型不支持 SQL 建模调度执行: " + config.getConnectorType());
+            }
+            DatabaseConnectorInstance db = (DatabaseConnectorInstance) temp;
+            Object outcome = db.execute(conn -> {
+                if ("INCREMENTAL".equalsIgnoreCase(materialization)) {
+                    int affected = conn.update(statements.get(0));
+                    return Long.valueOf(affected);
+                }
+                try {
+                    conn.execute(statements.get(0));
+                } catch (Exception ignore) {
+                    // 目标表不存在（首次物化）——DROP 失败可忽略，随后 CTAS 重建
+                }
+                conn.execute(statements.get(1));
+                return conn.query("SELECT COUNT(*) FROM " + SqlModelScheduleRegistry.quoteIdent(connectorType, targetTable),
+                        rs -> rs.next() ? Long.valueOf(rs.getLong(1)) : Long.valueOf(0L));
+            });
+            if (outcome instanceof Number) {
+                return Long.valueOf(((Number) outcome).longValue());
+            }
+            return null;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("模型物化执行失败: " + brief(e.getMessage()));
+        } finally {
+            if (temp != null) {
+                try {
+                    service.disconnect(temp);
+                } catch (Exception ignore) {
+                    // 临时连接关闭失败可忽略
+                }
+            }
+        }
+    }
+
+    /** 连接器存在性校验（登记前置校验——未知连接器拒绝登记） */
+    private void assertConnectorExists(String connectorId) {
+        try {
+            ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
+            if (config == null) {
+                throw new IllegalArgumentException("连接器不存在: " + connectorId);
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("连接器不存在: " + connectorId);
+        }
+    }
+
+    /** 连接器类型名（方言标识符引用用） */
+    private String connectorType(String connectorId) {
+        try {
+            return profileComponent.getConnector(connectorId).getConfig().getConnectorType();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** 上游失败跳过原因（首个失败上游 + 传递跳过） */
+    private static String blockedReason(String name, Map<String, List<String>> depsOf, Set<String> failedLower) {
+        List<String> refs = depsOf.get(name);
+        if (refs != null) {
+            for (String ref : refs) {
+                if (ref != null && failedLower.contains(ref.trim().toLowerCase(Locale.ROOT))) {
+                    return "上游模型执行失败，跳过: " + ref;
+                }
+            }
+        }
+        return "上游模型执行失败（传递跳过）";
+    }
+
+    /** 调度目标模型清单（空 = 全部模型） */
+    private static List<String> targetModelsOf(JSONObject scheduleRoot) {
+        List<String> targets = new ArrayList<>();
+        JSONArray arr = scheduleRoot == null ? null : scheduleRoot.getJSONArray("targetModels");
+        if (arr != null) {
+            for (int i = 0; i < arr.size(); i++) {
+                Object v = arr.get(i);
+                if (v != null && !String.valueOf(v).trim().isEmpty()) {
+                    targets.add(String.valueOf(v).trim());
+                }
+            }
+        }
+        return targets;
+    }
+
+    /** 读模型登记（空文件容错） */
+    private List<JSONObject> loadModels() {
+        return loadList(MODEL_STORE, "models");
+    }
+
+    /** 读轮次列表（新 → 旧） */
+    private static List<JSONObject> roundsOf(JSONObject root) {
+        List<JSONObject> out = new ArrayList<>();
+        JSONArray arr = root == null ? null : root.getJSONArray("rounds");
+        if (arr != null) {
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject r = arr.getJSONObject(i);
+                if (r != null) {
+                    out.add(r);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 读调度配置与历史（无文件 / 读取失败 → 默认停用配置） */
+    private JSONObject loadScheduleRoot() {
+        JSONObject root = null;
+        try {
+            if (SCHEDULE_STORE.exists() && SCHEDULE_STORE.length() > 0) {
+                root = JSON.parseObject(FileUtils.readFileToString(SCHEDULE_STORE, StandardCharsets.UTF_8));
+            }
+        } catch (Exception e) {
+            logger.warn("SQL 建模调度配置读取失败（回退默认）: {}", e.getMessage());
+        }
+        if (root == null) {
+            root = new JSONObject();
+            root.put("enabled", Boolean.FALSE);
+            root.put("intervalMinutes", Integer.valueOf(SqlModelScheduleRegistry.DEFAULT_INTERVAL_MINUTES));
+            root.put("targetModels", new JSONArray());
+            root.put("lastRunAt", Long.valueOf(0L));
+            root.put("rounds", new JSONArray());
+        }
+        return root;
+    }
+
+    private List<JSONObject> loadList(File store, String arrayKey) {
+        try {
+            if (!store.exists() || store.length() == 0) {
+                return new ArrayList<>();
+            }
+            JSONObject root = JSON.parseObject(FileUtils.readFileToString(store, StandardCharsets.UTF_8));
+            JSONArray arr = root == null ? null : root.getJSONArray(arrayKey);
+            List<JSONObject> out = new ArrayList<>();
+            if (arr != null) {
+                for (int i = 0; i < arr.size(); i++) {
+                    JSONObject item = arr.getJSONObject(i);
+                    if (item != null) {
+                        out.add(item);
+                    }
+                }
+            }
+            return out;
+        } catch (Exception e) {
+            logger.warn("SQL 建模模型登记读取失败（回退空）: {}", e.getMessage());
+            return new ArrayList<>();
+        }
+    }
+
+    private void persistModels(List<JSONObject> models) {
+        persistList(MODEL_STORE, "models", models, "SQL 建模模型登记保存失败");
+    }
+
+    private void persistSchedule(JSONObject root) {
+        try {
+            SCHEDULE_STORE.getParentFile().mkdirs();
+            File tmp = new File(SCHEDULE_STORE.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, root.toJSONString(), StandardCharsets.UTF_8);
+            if (SCHEDULE_STORE.exists()) {
+                FileUtils.deleteQuietly(SCHEDULE_STORE);
+            }
+            FileUtils.moveFile(tmp, SCHEDULE_STORE);
+        } catch (Exception e) {
+            throw new IllegalStateException("SQL 建模调度保存失败: " + e.getMessage());
+        }
+    }
+
+    private void persistList(File store, String arrayKey, List<JSONObject> list, String errorPrefix) {
+        try {
+            store.getParentFile().mkdirs();
+            JSONObject root = new JSONObject();
+            root.put(arrayKey, list);
+            File tmp = new File(store.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, root.toJSONString(), StandardCharsets.UTF_8);
+            if (store.exists()) {
+                FileUtils.deleteQuietly(store);
+            }
+            FileUtils.moveFile(tmp, store);
+        } catch (Exception e) {
+            throw new IllegalArgumentException(errorPrefix + ": " + e.getMessage());
+        }
+    }
+
+    /** 历史 limit 解析：空 → 0（缺省）；非正整数拒绝 */
+    private static int parseLimit(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return 0;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            if (value <= 0) {
+                throw new IllegalArgumentException("limit 必须为正整数: " + raw);
+            }
+            return value;
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("limit 必须为正整数: " + raw);
+        }
+    }
+
+    private static String brief(String message) {
+        if (message == null) {
+            return "";
+        }
+        String oneLine = message.replaceAll("\\s+", " ").trim();
+        return oneLine.length() <= 300 ? oneLine : oneLine.substring(0, 300) + "…";
+    }
+
+    private static String trim(String raw) {
+        return raw == null ? "" : raw.trim();
+    }
+
+    private static String trimOrEmpty(String raw) {
+        return raw == null ? "" : raw.trim();
+    }
+
+    private static String trimToNull(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String t = raw.trim();
+        return t.isEmpty() ? null : t;
+    }
+}

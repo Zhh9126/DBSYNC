@@ -2423,3 +2423,39 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **交付说明**：本轮实现由并发自动化会话于 05:35:58 提交推送（7481f31）；本会话完成接管收尾与深度验证——biz 全量回归 1199 例全绿 → biz install → 服务重启 → 真机全链路闭环（注入脏数据触发 6 条告警 · 恢复 · 已读 · 趋势/导出/负例 12 项）→ 文档描述更正（四类告警 · 方向枚举 IMPROVING/WORSENING/STABLE/NONE · 26.10 小节）。
 
 - 下一步（Wave223）：SQL 建模调度执行（方向 C 收口——无外部依赖）；或按真机窗口补齐。
+
+
+## 204. Wave223 交付（2027-01-02 06:15）：SQL 建模调度执行（模型登记 · DAG 拓扑物化 · 定时调度 · 失败跳过）
+
+- **交付**（数仓方向 C 收口——SQL 建模从「编译预览」推进到「登记 + DAG 调度执行」）：
+  - **SqlModelScheduleRegistry**（biz/warehouse 纯函数，可单测）：
+    - **配置归一**——normalizeEnabled 开关归一（缺省停用 · true/1/on/yes · false/0/off/no · 其余拒绝）/ normalizeIntervalMinutes 周期归一（缺省 60 分钟 · 1~1440）/ parseTargetModels 目标模型清单解析（逗号/中文逗号/分号/空白分隔 · 去重保序 · 空=全部）/ intervalMillis / isRunDue（从未执行立即到期）/ nextRunAt / formatRunTime；
+    - **模型登记校验**——validateModel（复用 WarehouseLayerRegistry.validateModelEntry 层前缀规范 + 目标表标识符 + 连接器必填 + 模型 SQL 须 SELECT/WITH 查询）/ isSelectSql（剥离 -- 行注释与 /* */ 块注释后判定）/ isValidIdentifier（字母下划线开头 · 字母数字下划线 $ # · 长度 1~128）；
+    - **DAG 编排**——buildDepsOf（模型名 → refs——stripConfig 后提取）/ unknownRefs（「引用方 → 未登记 ref」清单）/ topologicalOrder（Kahn 算法稳定排序——同层按登记顺序；未登记上游与环·自引用复用 SqlModelCompiler.detectCycle 拒绝）/ selectModels（目标清单空=全部；未知目标拒绝）/ buildExecutionPlan（依赖闭包自动补齐上游 + 拓扑序 + 计划条目 order/modelName/layerCode/targetTable/connectorId/materialization/refs）/ blockedModels（上游失败下游传递跳过）；
+    - **物化语句**——quoteIdent（Oracle 无引号 / MySQL 反引号 / 其他双引号——与 Scd2MaterializeRegistry 方言一致）/ buildMaterializeStatements（FULL = DROP TABLE + CREATE TABLE ... AS 编译 SQL；INCREMENTAL = INSERT INTO 目标表 编译 SQL）；
+    - **轮次与播报**——buildItemResult / buildRunRound（成功·失败·跳过统计 + allSuccess + 执行顺序）/ formatRunLine / mergeRounds（环形 20 轮新 → 旧）/ filterRounds（onlyFailed + limit 缺省 10 上限 50）/ formatScheduleLine；
+  - **SqlModelScheduleService**：saveModel（upsert by 模型名忽略大小写 + 连接器存在性校验）/ listModels（keyword 过滤）/ removeModel；schedule（只读）/ scheduleSave（未知目标模型拒绝）/ scheduleRuns / run（拓扑顺序编译 → 临时连接执行物化：FULL DROP（首次不存在忽略）+ CTAS + COUNT 行数，INCREMENTAL INSERT 受影响行数 · 失败模型下游 SKIPPED · 轮次落盘）/ pollTick（DISABLED/NOT_DUE/NO_MODEL/INVALID）；落盘 `/datasync/run-wave32/data/warehouse-sql-models.json` + `warehouse-sql-schedule.json`（原子写——先删目标再 move）；
+  - **SqlModelScheduleScheduler**（@Component @Scheduled tick 60 秒可配 warehouse.sqlmodel.tickMs · 开关 warehouse.sqlmodel.enabled 缺省 true · initialDelay 120 秒 · 异常记日志不中断）；
+  - **SqlModelController**：POST /warehouse/sql-model/models|schedule|schedule-runs（只读白名单 3 端点）+ /sql-model/model-save|model-remove|schedule-save|run（写 4 端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 3 端点；
+  - **前端**：warehouse 页 SQL 建模区块追加建模调度区（模型登记行：模型名 / 层码下拉 / 目标表 / 连接器 + 登记模型 / 模型列表；调度配置行：启用停用 / 周期 / 目标模型 + 保存调度 / 立即执行 / 执行历史；调度状态播报行 + 结果区）；warehouse.js 新增 6 函数（whSqlModelSave / whSqlModelList / whSqlSchSave / whSqlSchRun / whSqlSchRuns / whSqlScheduleLoad）+ DOMContentLoaded 加载；
+  - **巡检对接**：tools/all_check.sh 0.65 段追加「SQL 建模调度」摘要行（读 warehouse-sql-schedule.json + warehouse-sql-models.json 输出 enabled/interval/models/targets/rounds/last/success/failed/skipped——仅记录不计失败）；
+  - **手册**：新增 26.11 SQL 建模调度执行小节 + 变更记录 Wave223 行 + 文档基线 Wave223。
+
+- **Oracle 171 真机闭环（连接器 1570390719229726720 · SYSTEM.ODS_USER 常驻 20 行）**：
+  - **初始态**：schedule 缺省（停用 · 周期 60 分钟 · 目标 全部 · 尚无轮次）· models total=0；
+  - **模型登记**（先登记下游再登记上游——验证拓扑与登记顺序无关）：dws_ods_user_cnt（DWS · `SELECT COUNT(*) AS CNT FROM {{ ref('dwd_ods_user_copy') }}` · refs=[dwd_ods_user_copy] · FULL）+ dwd_ods_user_copy（DWD · `SELECT * FROM ODS_USER` · FULL）→ models total=2；增量模型 dwd_ods_user_inc（`SELECT * FROM ODS_USER WHERE {{ incremental_where() }}` · incrementalWhere=`ID > 0` → materialization=INCREMENTAL）；
+  - **负例 13 项**：modelName 空 → 「模型名不能为空」；layerCode=XYZ → 「层码无效（合法值 ODS/DWD/DWS/ADS）」；DWD 层目标表 dws_x → 「表名「dws_x」不符合「DWD」层命名规范（前缀 dwd_）」；连接器空 → 「连接器 ID 不能为空」；连接器 999999 → 「连接器不存在: 999999」；SQL=DELETE → 「模型 SQL 须为 SELECT / WITH 查询（可含 {{ ref('模型名') }} 占位）」；SQL 空 → 「模型 SQL 不能为空」；enabled=maybe → 「enabled 仅支持 true / false: maybe」；intervalMinutes=abc/0 → 「调度周期必须为正整数（分钟）: ...」；=1441 → 「调度周期须在 1~1440 分钟之间: 1441」；targetModels=no_such_model → 「目标模型不存在（请先登记模型）: no_such_model」；schedule-runs limit=abc → 「limit 必须为正整数: abc」；
+  - **第 1 轮**（手动 · 2 模型）：顺序 **dwd_ods_user_copy → dws_ods_user_cnt**——dwd_ods_user_copy FULL SUCCESS rowCount=20 · dws_ods_user_cnt FULL SUCCESS rowCount=1 · 耗时 545ms；**第 2 轮**幂等重建（DROP + CTAS）同样 2 成功 · 577ms；
+  - **第 3 轮**（4 模型 · 含增量）：JDBC 预建空表 dwd_ods_user_inc → 登记 dwd_ods_user_inc（INCREMENTAL）+ dws_inc_cnt（依赖它）→ 顺序 dwd_ods_user_copy → dwd_ods_user_inc → dws_ods_user_cnt → dws_inc_cnt · 4 成功 · 1165ms（dwd_ods_user_inc INCREMENTAL rowCount=20 · executedSql=`INSERT INTO dwd_ods_user_inc SELECT * FROM ODS_USER WHERE ID > 0`）；JDBC 直查目标表：dwd_ods_user_copy=20 行 · dws_ods_user_cnt CNT=20 · dwd_ods_user_inc=20 行 · dws_inc_cnt CNT=20；
+  - **第 4 轮**（6 模型 · 失败与跳过）：登记 dwd_missing_tgt（INCREMENTAL · 目标表不存在）+ dws_after_missing（依赖它）→ dwd_missing_tgt **FAILED**（ORA-00942: table or view does not exist）· dws_after_missing **SKIPPED**（上游模型执行失败，跳过: dwd_missing_tgt）· 其余 4 成功 · 1408ms；
+  - **环与未登记上游拒绝**：相互引用 dws_cyc_a / dws_cyc_b → run 拒绝「模型依赖存在环: dws_cyc_a → dws_cyc_b → dws_cyc_a」（不落轮次）；dws_bad_ref（ref ghost_model）→ run 拒绝「存在未登记的上游模型: dws_bad_ref → ghost_model」；
+  - **第 5 轮**（清理后常驻 2 模型）：dwd_ods_user_copy → dws_ods_user_cnt · 2 成功 · 627ms；**定时调度 tick**：intervalMinutes=1 → 60 秒后调度器到期触发 **第 6 轮 trigger=schedule**（2 成功 · 636ms）→ 恢复 intervalMinutes=60；
+  - **历史查询**：schedule-runs total=6 · onlyFailed=true → returned=1（第 4 轮 失败 1 跳过 1）；schedule 播报行 `SQL 建模调度 启用 · 周期 60 分钟 · 目标 全部 · 最近 01-02 06:11 执行 2 模型（成功 2 · 失败 0 · 跳过 0） · 历史 6 轮`；
+  - **收尾清理与恢复**：删除临时模型（dwd_ods_user_inc / dws_inc_cnt / dwd_missing_tgt / dws_after_missing / dws_cyc_a / dws_cyc_b / dws_bad_ref）与临时表（DROP TABLE dwd_ods_user_inc / dws_inc_cnt）→ 常驻模型 2 个（dwd_ods_user_copy / dws_ods_user_cnt）· 常驻目标表 2 张（DWD_ODS_USER_COPY 20 行 · DWS_ODS_USER_CNT CNT=20）；调度恢复 enabled=true · 60 分钟 · 目标全部；ODS_USER 20 行未改动；`warehouse-quality-rules.json` 绑定未改动；
+  - 页面锚点 9 新增全命中（whSqlModelName / whSqlModelLayer / whSqlModelTarget / whSqlModelConnector / whSqlSchEnabled / whSqlSchInterval / whSqlSchTargets / whSqlScheduleLine / whSqlRunResult）+ JS 6 函数全命中（/js/warehouse/warehouse.js）。
+
+- **测试**：**Wave223SqlModelScheduleTest 19 例**（配置归一 3 例 / 调度时序 1 例 / 模型登记校验 1 例 / SQL 只读与标识符 1 例 / 依赖解析 1 例 / 未登记上游 1 例 / 拓扑稳定 1 例 / 环拒绝 1 例 / 目标过滤 1 例 / 执行计划闭包 1 例 / 上游失败阻塞 1 例 / 物化语句 1 例 / 轮次构造 1 例 / 播报行 1 例 / 环形合并与筛选 1 例 / 调度播报行 1 例 / 端到端链路 1 例）——biz 全量回归 **1218 例全绿**（1199 + 本轮 19 · surefire 实跑口径）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（服务健康 200；磁盘 96%（<97% 未触发清理）；0.65 段 质量报告 rounds=35 / 质量报告告警 alerts=6 unread=0 threshold=95.0 consecutiveFail=3 window=10 last=01-02 05:35 CONDITION_RECOVERED [INFO] / 表数据追踪 enabled interval=30m targets=all rounds=14 last=01-02 06:11 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 enabled cooldown=3 notices=3 dataChange=2 settled=1 unread=0 / **SQL 建模调度 enabled interval=60m models=2 targets=all rounds=6 last=01-02 06:11 success=2 failed=0 skipped=0**；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（历史 35 轮）；0.85 段 入仓链路 监控 4 项；站点巡检 67/0 含「手册基线：文档基线：Wave223」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0（README 摘要章 189 · PLAN 交付节 189 · Wave 覆盖差 0 · PLAN 单调性到 Wave223）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave223）。
+
+- 下一步（Wave224）：下次巡检/真机窗口补齐（Oracle 171 定时调度观察 / Kingbase 170 恢复后全链路）；或通知渠道扩展（邮件——SMTP 凭据就绪后）；或行级血缘（表级 → 列级）。

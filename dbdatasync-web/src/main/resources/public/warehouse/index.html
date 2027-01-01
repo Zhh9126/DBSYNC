@@ -111,6 +111,35 @@
                     </div>
                 </div>
                 <pre id="whCompileResult" class="text-tertiary" style="font-size:12px; max-height:260px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">编译结果将在此展示（compiledSql / 物化策略 / 依赖 / 环校验）</pre>
+                <div style="border-top:1px dashed #d0d7de; padding-top:10px; margin-top:10px;">
+                    <label class="form-label">建模调度执行（Wave223——模型登记后按 ref 依赖拓扑顺序物化）</label>
+                    <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                        <input id="whSqlModelName" class="form-control" style="width:170px;" placeholder="模型名（如 dwd_ods_user_copy）" />
+                        <select id="whSqlModelLayer" class="form-control" style="width:90px;">
+                            <option value="ODS">ODS</option>
+                            <option value="DWD" selected>DWD</option>
+                            <option value="DWS">DWS</option>
+                            <option value="ADS">ADS</option>
+                        </select>
+                        <input id="whSqlModelTarget" class="form-control" style="width:170px;" placeholder="目标表（层前缀——如 dwd_xxx）" />
+                        <input id="whSqlModelConnector" class="form-control" style="width:190px;" placeholder="连接器 ID" />
+                        <button type="button" class="btn btn-primary" onclick="window.whSqlModelSave()">登记模型</button>
+                        <button type="button" class="btn btn-default" onclick="window.whSqlModelList()">模型列表</button>
+                    </div>
+                    <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                        <select id="whSqlSchEnabled" class="form-control" style="width:100px;">
+                            <option value="true">启用</option>
+                            <option value="false" selected>停用</option>
+                        </select>
+                        <input id="whSqlSchInterval" class="form-control" style="width:170px;" placeholder="调度周期（分钟，缺省 60）" />
+                        <input id="whSqlSchTargets" class="form-control" style="width:280px;" placeholder="目标模型（逗号分隔，空=全部）" />
+                        <button type="button" class="btn btn-default" onclick="window.whSqlSchSave()">保存调度</button>
+                        <button type="button" class="btn btn-primary" onclick="window.whSqlSchRun()">立即执行</button>
+                        <button type="button" class="btn btn-default" onclick="window.whSqlSchRuns()">执行历史</button>
+                    </div>
+                    <div id="whSqlScheduleLine" class="text-tertiary" style="font-size:12px; margin-bottom:6px;">SQL 建模调度状态加载中…</div>
+                    <pre id="whSqlRunResult" class="text-tertiary" style="font-size:12px; max-height:260px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">模型登记 / 调度执行结果将在此展示（拓扑顺序 / 物化状态 / 行数）</pre>
+                </div>
             </div>
         </section>
 
