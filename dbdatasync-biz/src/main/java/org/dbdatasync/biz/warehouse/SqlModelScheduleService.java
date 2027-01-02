@@ -7,6 +7,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import org.apache.commons.io.FileUtils;
+import org.dbdatasync.biz.scd.Scd2BuildService;
+import org.dbdatasync.biz.scd.Scd2SyncService;
 import org.dbdatasync.connector.base.ConnectorFactory;
 import org.dbdatasync.parser.ProfileComponent;
 import org.dbdatasync.parser.util.ConnectorServiceContextUtil;
@@ -65,6 +67,12 @@ public class SqlModelScheduleService {
     @Resource
     private ConnectorFactory connectorFactory;
 
+    @Resource
+    private Scd2BuildService scd2BuildService;
+
+    @Resource
+    private Scd2SyncService scd2SyncService;
+
     /**
      * 模型登记（写，upsert by 模型名忽略大小写）：模型名 + 层码（ODS/DWD/DWS/ADS）+ 目标表
      * （须符合层命名规范）+ 连接器 + 模型 SQL（SELECT/WITH，可含 {{ ref('模型名') }} 占位）。
@@ -81,6 +89,18 @@ public class SqlModelScheduleService {
             throw new IllegalArgumentException(error);
         }
         assertConnectorExists(connectorId);
+        String materialization = Scd2MaterialRegistry.resolveMaterialization(modelSql, p.get("materialization"));
+        List<String> scd2Keys = new ArrayList<>();
+        String scd2Strategy = null;
+        if (Scd2MaterialRegistry.MAT_SCD2.equals(materialization)) {
+            scd2Keys = Scd2ScheduleBridgeRegistry.resolveKeyColumns(modelSql, p.get("keyColumns"));
+            String scd2Error = Scd2ScheduleBridgeRegistry.validateScd2Model(
+                    WarehouseLayerRegistry.normalizeLayerCode(layerCode), targetTable, scd2Keys);
+            if (!scd2Error.isEmpty()) {
+                throw new IllegalArgumentException(scd2Error);
+            }
+            scd2Strategy = Scd2ScheduleBridgeRegistry.resolveStrategy(modelSql, p.get("scd2Strategy"));
+        }
         List<JSONObject> models = loadModels();
         JSONObject entry = null;
         for (JSONObject m : models) {
@@ -106,7 +126,15 @@ public class SqlModelScheduleService {
         entry.put("incrementalWhere", trimOrEmpty(p.get("incrementalWhere")));
         entry.put("description", trimOrEmpty(p.get("description")));
         entry.put("refs", SqlModelCompiler.extractRefs(stripped));
-        entry.put("materialization", SqlModelCompiler.materializationOf(stripped));
+        entry.put("materialization", materialization);
+        JSONArray scd2KeyArr = new JSONArray();
+        scd2KeyArr.addAll(scd2Keys);
+        entry.put("keyColumns", scd2KeyArr);
+        if (scd2Strategy != null) {
+            entry.put("scd2Strategy", scd2Strategy);
+        } else {
+            entry.remove("scd2Strategy");
+        }
         entry.put("updateTime", Long.valueOf(now));
         persistModels(models);
         return entry;
@@ -486,6 +514,24 @@ public class SqlModelScheduleService {
                 }
                 String connectorId = p.getString("connectorId");
                 String connectorType = connectorType(connectorId);
+                if (Scd2MaterialRegistry.MAT_SCD2.equals(materialization)) {
+                    JSONArray keyArr = p.getJSONArray("keyColumns");
+                    List<String> keys = keyArr == null ? new ArrayList<String>() : keyArr.toJavaList(String.class);
+                    JSONObject scd2 = executeScd2Materialize(connectorId, connectorType, targetTable, compiled,
+                            keys, p.getString("scd2Strategy"));
+                    JSONObject item = SqlModelScheduleRegistry.buildItemResult(name, SqlModelScheduleRegistry.STATUS_SUCCESS,
+                            targetTable, materialization, System.currentTimeMillis() - t0,
+                            Long.valueOf(scd2.getLongValue("rowCount")), "");
+                    item.put("executedSql", "CREATE TABLE "
+                            + Scd2ScheduleBridgeRegistry.quoteScd2Ident(connectorType, scd2.getString("stagingTable"))
+                            + " AS " + compiled);
+                    item.put("scd2Strategy", scd2.getString("declaredStrategy"));
+                    item.put("effectiveStrategy", scd2.getString("effectiveStrategy"));
+                    item.put("stagingTable", scd2.getString("stagingTable"));
+                    item.put("scd2Summary", scd2.getString("summary"));
+                    items.add(item);
+                    continue;
+                }
                 List<String> statements = SqlModelScheduleRegistry.buildMaterializeStatements(
                         connectorType, targetTable, compiled, materialization);
                 Long rowCount = executeMaterialize(connectorId, connectorType, statements, materialization, targetTable);
@@ -558,6 +604,130 @@ public class SqlModelScheduleService {
             out.put("reason", "INVALID");
             out.put("message", e.getMessage());
             return out;
+        }
+    }
+
+    /**
+     * SCD2 物化执行（Wave227——config materialized='scd2' 的 DWD 模型）：中间表 CTAS（模型编译 SQL）→
+     * 目标拉链表存在性探查 → auto 策略落地（存在 sync / 不存在 fresh）→ 拉链引擎（fresh/rebuild=build · sync=sync）
+     * → 目标拉链表行数统计 → 中间表清理（finally，失败忽略）。
+     */
+    private JSONObject executeScd2Materialize(String connectorId, String connectorType, String targetTable,
+                                              String compiledSql, List<String> keyColumns, String declaredStrategy) {
+        String stagingTable = Scd2ScheduleBridgeRegistry.stageTableOf(targetTable);
+        String strategy = Scd2ScheduleBridgeRegistry.resolveStrategy(null, declaredStrategy);
+        List<String> stagingStatements = Scd2ScheduleBridgeRegistry.buildStagingStatements(
+                connectorType, stagingTable, compiledSql);
+        try {
+            executeDdlQuiet(connectorId, stagingStatements.get(0));
+            executeDdl(connectorId, stagingStatements.get(1));
+            boolean targetExists = tableExists(connectorId, connectorType, targetTable);
+            String effective = Scd2ScheduleBridgeRegistry.effectiveStrategy(strategy, targetExists);
+            Map<String, String> engineParams = Scd2ScheduleBridgeRegistry.buildEngineParams(
+                    connectorId, stagingTable, targetTable, effective, keyColumns);
+            JSONObject result;
+            if (Scd2MaterialRegistry.STRATEGY_SYNC.equals(effective)) {
+                result = scd2SyncService.sync(engineParams);
+            } else {
+                result = scd2BuildService.build(engineParams);
+            }
+            Long rowCount = countRows(connectorId, connectorType, targetTable);
+            JSONObject out = new JSONObject();
+            out.put("stagingTable", stagingTable);
+            out.put("declaredStrategy", strategy);
+            out.put("effectiveStrategy", effective);
+            out.put("rowCount", rowCount == null ? Long.valueOf(0L) : rowCount);
+            out.put("result", result);
+            out.put("summary", Scd2ScheduleBridgeRegistry.summarize(strategy, effective, result));
+            return out;
+        } finally {
+            try {
+                executeDdl(connectorId, Scd2ScheduleBridgeRegistry.buildDropStagingStatement(connectorType, stagingTable));
+            } catch (Exception ignore) {
+                // 中间表清理失败不阻断主链路
+            }
+        }
+    }
+
+    /** DDL 执行（忽略失败——DROP 目标不存在等） */
+    private void executeDdlQuiet(String connectorId, String sql) {
+        try {
+            executeDdl(connectorId, sql);
+        } catch (Exception ignore) {
+            // 忽略
+        }
+    }
+
+    /** DDL 执行（临时连接，用后即关——失败上抛） */
+    private void executeDdl(String connectorId, String sql) {
+        ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
+        DefaultConnectorServiceContext context = ConnectorServiceContextUtil.buildConnectorServiceContext(
+                "sql-model-scd2", connectorId, null, null, connectorId, null, null, false);
+        ConnectorService service = connectorFactory.getConnectorService(config);
+        ConnectorInstance temp = null;
+        try {
+            temp = service.connect(config, context);
+            if (!(temp instanceof DatabaseConnectorInstance)) {
+                throw new IllegalArgumentException("连接器类型不支持 SQL 建模调度执行: " + config.getConnectorType());
+            }
+            DatabaseConnectorInstance db = (DatabaseConnectorInstance) temp;
+            db.execute(conn -> {
+                conn.execute(sql);
+                return null;
+            });
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("SCD2 中间表执行失败: " + brief(e.getMessage()));
+        } finally {
+            if (temp != null) {
+                try {
+                    service.disconnect(temp);
+                } catch (Exception ignore) {
+                    // 临时连接关闭失败可忽略
+                }
+            }
+        }
+    }
+
+    /** 目标拉链表存在性探查（COUNT 探查——异常=不存在） */
+    private boolean tableExists(String connectorId, String connectorType, String table) {
+        try {
+            return countRows(connectorId, connectorType, table) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 表行数（SELECT COUNT(*)——方言引号与拉链引擎一致；失败上抛） */
+    private Long countRows(String connectorId, String connectorType, String table) {
+        ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
+        DefaultConnectorServiceContext context = ConnectorServiceContextUtil.buildConnectorServiceContext(
+                "sql-model-scd2", connectorId, null, null, connectorId, null, null, false);
+        ConnectorService service = connectorFactory.getConnectorService(config);
+        ConnectorInstance temp = null;
+        try {
+            temp = service.connect(config, context);
+            if (!(temp instanceof DatabaseConnectorInstance)) {
+                throw new IllegalArgumentException("连接器类型不支持 SQL 建模调度执行: " + config.getConnectorType());
+            }
+            DatabaseConnectorInstance db = (DatabaseConnectorInstance) temp;
+            Object outcome = db.execute(conn -> conn.query(
+                    "SELECT COUNT(*) FROM " + Scd2ScheduleBridgeRegistry.quoteScd2Ident(connectorType, table),
+                    rs -> rs.next() ? Long.valueOf(rs.getLong(1)) : Long.valueOf(0L)));
+            return outcome instanceof Number ? Long.valueOf(((Number) outcome).longValue()) : null;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("SCD2 目标表行数查询失败: " + brief(e.getMessage()));
+        } finally {
+            if (temp != null) {
+                try {
+                    service.disconnect(temp);
+                } catch (Exception ignore) {
+                    // 临时连接关闭失败可忽略
+                }
+            }
         }
     }
 

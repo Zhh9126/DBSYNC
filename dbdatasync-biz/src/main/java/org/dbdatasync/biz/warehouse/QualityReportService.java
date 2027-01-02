@@ -46,6 +46,8 @@ public class QualityReportService {
 
     /** Wave222：阈值告警落盘文件（config + alerts 环形 100 + lastReadAt） */
     private static final File ALERT_STORE = new File("/datasync/run-wave32/data/warehouse-quality-alerts.json");
+    /** Wave227：质量告警通知联动落盘文件（enabled/cooldownRounds/notifications/lastReadAt/states/webhook） */
+    private static final File NOTIFY_STORE = new File("/datasync/run-wave32/data/warehouse-quality-notify.json");
 
     /** 环形保留轮数（超限淘汰最老一轮） */
     static final int MAX_ROUNDS = 100;
@@ -104,6 +106,9 @@ public class QualityReportService {
         JSONObject alertEval = evaluateAndPersistAlerts(merged);
         round.put("alertCount", alertEval.getIntValue("alertCount"));
         round.put("alertLine", alertEval.getString("alertLine"));
+        JSONObject notifyEval = alertEval.getJSONObject("notify");
+        round.put("notifyCount", notifyEval == null ? 0 : notifyEval.getIntValue("notifyCount"));
+        round.put("notifyLine", notifyEval == null ? "" : notifyEval.getString("summaryLine"));
         persist(merged);
         return round;
     }
@@ -442,11 +447,330 @@ public class QualityReportService {
             root.put("lastAlertAt", now);
         }
         persistAlertRoot(root);
+        // Wave227：通知联动——fresh 告警按冷却计划生成通知 → 通知箱合并落盘 → webhook 配置启用时投递
+        JSONObject notifyOutcome = notifyAlerts(fresh);
         JSONObject out = new JSONObject();
         out.put("alertCount", fresh.size());
         out.put("alerts", fresh);
         out.put("alertLine", QualityTrendRegistry.formatAlertSummary(alertListOf(root), parseLong(root.get("lastReadAt"))));
+        out.put("notify", notifyOutcome);
         return out;
+    }
+
+    /**
+     * 通知联动（Wave227）：开关关 → 跳过；fresh 告警 → 冷却计划 → 通知箱合并落盘 →
+     * webhook 配置启用时按类型过滤真实投递（结果回写重新落盘）；返回通知摘要。
+     * 轮次序号 roundSeq 独立递增（不受报告环形 100 轮上限影响——冷却按通知轮次序号计算）。
+     */
+    private JSONObject notifyAlerts(List<JSONObject> fresh) {
+        JSONObject root = loadNotifyRoot();
+        JSONObject outcome = new JSONObject();
+        int roundNo = root.getIntValue("roundSeq") + 1;
+        root.put("roundSeq", roundNo);
+        if (!root.getBooleanValue("enabled")) {
+            outcome.put("notifyCount", 0);
+            outcome.put("summaryLine", "质量通知联动未启用");
+            return outcome;
+        }
+        int cooldown = root.getIntValue("cooldownRounds");
+        JSONObject planned = QualityNotifyRegistry.planQualityNotifications(fresh,
+                root.getJSONObject("states"), roundNo, cooldown);
+        root.put("states", planned.getJSONObject("states"));
+        root.put("lastRoundNo", roundNo);
+        List<JSONObject> added = new ArrayList<>();
+        JSONArray arr = planned.getJSONArray("notifications");
+        if (arr != null) {
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject n = arr.getJSONObject(i);
+                if (n != null) {
+                    added.add(n);
+                }
+            }
+        }
+        JSONObject webhookDelivery = null;
+        if (!added.isEmpty()) {
+            List<JSONObject> merged = QualityNotifyRegistry.mergeNotifications(notifyListOf(root), added,
+                    QualityNotifyRegistry.MAX_NOTIFICATIONS);
+            webhookDelivery = deliverQualityWebhook(merged, added, System.currentTimeMillis());
+            JSONArray boxArr = new JSONArray();
+            boxArr.addAll(merged);
+            root.put("notifications", boxArr);
+            root.put("lastNotifyAt", System.currentTimeMillis());
+        }
+        persistNotifyRoot(root);
+        outcome.put("notifyCount", added.size());
+        outcome.put("suppressedCount", planned.getIntValue("suppressedCount"));
+        outcome.put("summaryLine", planned.getString("summaryLine"));
+        if (webhookDelivery != null) {
+            outcome.put("webhookDelivery", webhookDelivery);
+        }
+        return outcome;
+    }
+
+    /**
+     * 通知配置查询（只读——Wave227）：开关/冷却/通知数/未读 + webhook 配置（secret 脱敏）。
+     */
+    public JSONObject notifyConfig() {
+        JSONObject root = loadNotifyRoot();
+        List<JSONObject> box = notifyListOf(root);
+        JSONObject out = new JSONObject();
+        out.put("enabled", root.getBooleanValue("enabled"));
+        out.put("cooldownRounds", root.getIntValue("cooldownRounds"));
+        out.put("notifyCount", box.size());
+        out.put("unread", IngestAlertRegistry.unreadCount(box, parseLong(root.get("lastReadAt"))));
+        JSONObject webhook = root.getJSONObject("webhook");
+        JSONObject wh = new JSONObject();
+        wh.put("configured", webhook != null && !webhook.getString("url").isEmpty());
+        if (webhook != null) {
+            wh.put("url", webhook.getString("url"));
+            wh.put("timeoutMs", webhook.getIntValue("timeoutMs"));
+            wh.put("retry", webhook.getIntValue("retry"));
+            wh.put("enabled", !isFalse(webhook.get("enabled")));
+        }
+        out.put("webhook", wh);
+        return out;
+    }
+
+    /**
+     * 通知配置保存（写——Wave227）：开关 / 冷却轮数 / webhook 三参（url·超时·重试·类型）。
+     */
+    public synchronized JSONObject notifySave(Map<String, String> params) {
+        JSONObject p = params == null ? new JSONObject() : new JSONObject(params);
+        JSONObject root = loadNotifyRoot();
+        if (p.containsKey("enabled")) {
+            root.put("enabled", QualityNotifyRegistry.normalizeNotifyEnabled(p.getString("enabled")));
+        }
+        if (p.containsKey("cooldownRounds")) {
+            root.put("cooldownRounds", QualityNotifyRegistry.normalizeCooldownRounds(p.getString("cooldownRounds")));
+        }
+        if (p.containsKey("webhookUrl")) {
+            JSONObject webhook = new JSONObject();
+            webhook.put("url", trimToEmpty(p.getString("webhookUrl")));
+            if (webhook.getString("url").isEmpty()) {
+                root.put("webhook", webhook);
+            } else {
+                if (!webhook.getString("url").toLowerCase(Locale.ROOT).startsWith("http")) {
+                    throw new IllegalArgumentException("webhook URL 必须以 http 开头");
+                }
+                int timeout = WebhookRegistry.DEFAULT_TIMEOUT_MS;
+                if (p.containsKey("webhookTimeoutMs")) {
+                    timeout = Integer.parseInt(trimToEmpty(p.getString("webhookTimeoutMs")));
+                    if (timeout < WebhookRegistry.MIN_TIMEOUT_MS || timeout > WebhookRegistry.MAX_TIMEOUT_MS) {
+                        throw new IllegalArgumentException("超时毫秒须在 " + WebhookRegistry.MIN_TIMEOUT_MS + "~" + WebhookRegistry.MAX_TIMEOUT_MS + " 之间");
+                    }
+                }
+                int retry = WebhookRegistry.DEFAULT_RETRY;
+                if (p.containsKey("webhookRetry")) {
+                    retry = Integer.parseInt(trimToEmpty(p.getString("webhookRetry")));
+                    if (retry < 0 || retry > 3) {
+                        throw new IllegalArgumentException("重试次数须在 0~3 之间");
+                    }
+                }
+                webhook.put("timeoutMs", timeout);
+                webhook.put("retry", retry);
+                webhook.put("types", java.util.Collections.singletonList(QualityNotifyRegistry.TYPE_QUALITY_ALERT));
+                webhook.put("enabled", !"false".equalsIgnoreCase(trimToEmpty(p.getString("webhookEnabled"))));
+            }
+            root.put("webhook", webhook);
+        }
+        persistNotifyRoot(root);
+        return notifyConfig();
+    }
+
+    /**
+     * 通知历史（只读——Wave227）：新 → 旧 + 未读 + 播报行。
+     */
+    public JSONObject notifyHistory(Integer limit) {
+        JSONObject root = loadNotifyRoot();
+        List<JSONObject> box = notifyListOf(root);
+        int size = limit == null || limit <= 0 ? 20 : Math.min(limit, 100);
+        List<JSONObject> out = new ArrayList<>();
+        for (int i = 0; i < box.size() && out.size() < size; i++) {
+            out.add(box.get(i));
+        }
+        JSONObject result = new JSONObject();
+        result.put("total", box.size());
+        result.put("notifications", out);
+        result.put("unread", IngestAlertRegistry.unreadCount(box, parseLong(root.get("lastReadAt"))));
+        result.put("lastReadAt", parseLong(root.get("lastReadAt")));
+        return result;
+    }
+
+    /**
+     * 标记通知已读（写——Wave227）：lastReadAt 落盘。
+     */
+    public synchronized JSONObject notifyMarkRead() {
+        JSONObject root = loadNotifyRoot();
+        long now = System.currentTimeMillis();
+        root.put("lastReadAt", now);
+        persistNotifyRoot(root);
+        List<JSONObject> box = notifyListOf(root);
+        JSONObject out = new JSONObject();
+        out.put("lastReadAt", now);
+        out.put("unread", IngestAlertRegistry.unreadCount(box, Long.valueOf(now)));
+        out.put("total", box.size());
+        return out;
+    }
+
+    /** 通知箱列表提取（空容错） */
+    private static List<JSONObject> notifyListOf(JSONObject root) {
+        List<JSONObject> out = new ArrayList<>();
+        JSONArray arr = root == null ? null : root.getJSONArray("notifications");
+        if (arr != null) {
+            for (int i = 0; i < arr.size(); i++) {
+                JSONObject n = arr.getJSONObject(i);
+                if (n != null) {
+                    out.add(n);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 通知根加载（缺省停用 + 冷却 3） */
+    private JSONObject loadNotifyRoot() {
+        try {
+            if (!NOTIFY_STORE.exists() || NOTIFY_STORE.length() == 0) {
+                return defaultNotifyRoot();
+            }
+            JSONObject root = JSON.parseObject(FileUtils.readFileToString(NOTIFY_STORE, StandardCharsets.UTF_8));
+            if (root == null) {
+                return defaultNotifyRoot();
+            }
+            if (!root.containsKey("enabled")) {
+                root.put("enabled", false);
+            }
+            if (root.getIntValue("cooldownRounds") <= 0 && !root.containsKey("cooldownRounds")) {
+                root.put("cooldownRounds", QualityNotifyRegistry.DEFAULT_COOLDOWN_ROUNDS);
+            }
+            return root;
+        } catch (Exception e) {
+            logger.warn("质量通知数据读取失败（回退默认）: {}", e.getMessage());
+            return defaultNotifyRoot();
+        }
+    }
+
+    private static JSONObject defaultNotifyRoot() {
+        JSONObject root = new JSONObject();
+        root.put("enabled", false);
+        root.put("cooldownRounds", QualityNotifyRegistry.DEFAULT_COOLDOWN_ROUNDS);
+        root.put("notifications", new ArrayList<JSONObject>());
+        root.put("states", new JSONObject());
+        return root;
+    }
+
+    /** 通知根落盘（原子写——先删目标再 move） */
+    private void persistNotifyRoot(JSONObject root) {
+        try {
+            NOTIFY_STORE.getParentFile().mkdirs();
+            File tmp = new File(NOTIFY_STORE.getAbsolutePath() + ".tmp");
+            FileUtils.writeStringToFile(tmp, root.toJSONString(), StandardCharsets.UTF_8);
+            if (NOTIFY_STORE.exists()) {
+                FileUtils.deleteQuietly(NOTIFY_STORE);
+            }
+            FileUtils.moveFile(tmp, NOTIFY_STORE);
+        } catch (Exception e) {
+            logger.warn("质量通知保存失败: {}", e.getMessage());
+        }
+    }
+
+    /** webhook 投递（Wave227——复用 WebhookRegistry 纯函数 + 轻量 postJson 副本） */
+    private JSONObject deliverQualityWebhook(List<JSONObject> merged, List<JSONObject> added, long now) {
+        JSONObject out = new JSONObject();
+        JSONObject webhook = loadNotifyRoot().getJSONObject("webhook");
+        if (webhook == null || webhook.getString("url") == null || webhook.getString("url").isEmpty()
+                || isFalse(webhook.get("enabled"))) {
+            out.put("status", "SKIPPED");
+            out.put("reason", "质量通知 webhook 未配置或已停用");
+            return out;
+        }
+        List<JSONObject> matched = WebhookRegistry.filterByTypes(added, null);
+        if (matched.isEmpty()) {
+            out.put("status", "SKIPPED");
+            out.put("reason", "本轮无通知可投递");
+            return out;
+        }
+        JSONObject payload = WebhookRegistry.buildPayload(matched, now);
+        JSONObject result = postQualityJson(webhook, payload, now);
+        boolean sent = "SENT".equals(result.getString("status"));
+        WebhookRegistry.applyDeliveryResult(matched, sent, result.getString("error"), now);
+        JSONArray boxArr = new JSONArray();
+        boxArr.addAll(merged);
+        JSONObject root = loadNotifyRoot();
+        root.put("notifications", boxArr);
+        persistNotifyRoot(root);
+        out.put("status", result.getString("status"));
+        out.put("httpCode", result.get("httpCode"));
+        out.put("deliveredCount", matched.size());
+        out.put("error", result.get("error"));
+        out.put("durationMs", result.get("durationMs"));
+        return out;
+    }
+
+    /** 轻量 HTTP POST（Wave227——与追踪通知同模式：HttpURLConnection + JSON + 超时重试） */
+    private JSONObject postQualityJson(JSONObject config, JSONObject payload, long now) {
+        String url = config.getString("url");
+        int timeoutMs = config.getIntValue("timeoutMs") > 0 ? config.getIntValue("timeoutMs") : WebhookRegistry.DEFAULT_TIMEOUT_MS;
+        int retry = config.getIntValue("retry");
+        String body = payload.toJSONString();
+        String lastError = "";
+        Integer lastCode = null;
+        for (int attempt = 0; attempt <= retry; attempt++) {
+            java.net.HttpURLConnection conn = null;
+            long begin = System.currentTimeMillis();
+            try {
+                conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(timeoutMs);
+                conn.setReadTimeout(timeoutMs);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+                conn.setFixedLengthStreamingMode(bytes.length);
+                try (java.io.OutputStream os = conn.getOutputStream()) {
+                    os.write(bytes);
+                    os.flush();
+                }
+                int code = conn.getResponseCode();
+                lastCode = code;
+                if ("SENT".equals(WebhookRegistry.classifyResponse(code))) {
+                    JSONObject out = new JSONObject();
+                    out.put("status", "SENT");
+                    out.put("httpCode", code);
+                    out.put("attempt", attempt + 1);
+                    out.put("durationMs", System.currentTimeMillis() - begin);
+                    return out;
+                }
+                lastError = "HTTP " + code;
+            } catch (Exception e) {
+                lastError = e.getClass().getSimpleName() + ": " + e.getMessage();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        }
+        JSONObject out = new JSONObject();
+        out.put("status", "FAILED");
+        out.put("httpCode", lastCode);
+        out.put("error", lastError);
+        out.put("attempts", retry + 1);
+        out.put("durationMs", System.currentTimeMillis() - now);
+        return out;
+    }
+
+    private static boolean isFalse(Object raw) {
+        if (raw == null) {
+            return false;
+        }
+        if (raw instanceof Boolean) {
+            return !((Boolean) raw).booleanValue();
+        }
+        return "false".equalsIgnoreCase(String.valueOf(raw).trim());
+    }
+
+    private static String trimToEmpty(String raw) {
+        return raw == null ? "" : raw.trim();
     }
 
     /** 告警箱列表提取（空容错） */

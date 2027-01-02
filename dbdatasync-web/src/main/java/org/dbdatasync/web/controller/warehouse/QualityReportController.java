@@ -140,6 +140,52 @@ public class QualityReportController {
         }
     }
 
+    /** 通知联动配置查询（只读白名单——Wave227：开关/冷却/通知数/未读 + webhook 脱敏） */
+    @PostMapping("/reports/notify-config")
+    public RestResult notifyConfig() {
+        try {
+            return RestResult.restSuccess(qualityReportService.notifyConfig());
+        } catch (Exception e) {
+            logger.warn("质量通知配置查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 通知历史（只读白名单——Wave227：新 → 旧 + 未读） */
+    @PostMapping("/reports/notify-history")
+    public RestResult notifyHistory(HttpServletRequest request) {
+        try {
+            String limitRaw = request.getParameter("limit");
+            Integer limit = limitRaw == null || limitRaw.trim().isEmpty() ? null : Integer.valueOf(limitRaw.trim());
+            return RestResult.restSuccess(qualityReportService.notifyHistory(limit));
+        } catch (Exception e) {
+            logger.warn("质量通知历史查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 通知配置保存（写——Wave227：开关/冷却 + webhook 三参） */
+    @PostMapping("/reports/notify-save")
+    public RestResult notifySave(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(qualityReportService.notifySave(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("质量通知配置保存失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 标记通知已读（写——Wave227） */
+    @PostMapping("/reports/notify-mark-read")
+    public RestResult notifyMarkRead() {
+        try {
+            return RestResult.restSuccess(qualityReportService.notifyMarkRead());
+        } catch (Exception e) {
+            logger.warn("质量通知已读标记失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** 请求参数提取 */
     private Map<String, String> getParams(HttpServletRequest request) {
         Map<String, String> params = new LinkedHashMap<>();

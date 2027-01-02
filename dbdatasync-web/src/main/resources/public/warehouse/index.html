@@ -129,6 +129,22 @@
                         <button type="button" class="btn btn-default" onclick="window.whLineageGraph()">血缘图示</button>
                     </div>
                     <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+                        <select id="whSqlModelMat" class="form-control" style="width:190px;" title="物化策略（Wave227——SCD2 拉链物化进入 DAG 调度）">
+                            <option value="">物化：自动（config / 增量占位）</option>
+                            <option value="FULL">FULL 全量重建</option>
+                            <option value="INCREMENTAL">INCREMENTAL 增量</option>
+                            <option value="SCD2">SCD2 拉链物化（限 DWD）</option>
+                        </select>
+                        <input id="whSqlModelKeys" class="form-control" style="width:190px;" placeholder="业务主键列（SCD2 必填——如 ID）" />
+                        <select id="whSqlModelScd2Strategy" class="form-control" style="width:170px;" title="SCD2 策略（auto=目标存在 sync / 不存在 fresh）">
+                            <option value="auto" selected>SCD2 策略：auto</option>
+                            <option value="fresh">fresh 全量开链</option>
+                            <option value="rebuild">rebuild 封全重开</option>
+                            <option value="sync">sync 增量拉链</option>
+                        </select>
+                        <label class="form-label" style="margin:0; font-weight:normal;">SCD2 物化：模型 SQL 先物化中间表 → 拉链引擎（fresh/rebuild/sync）→ 清理中间表</label>
+                    </div>
+                    <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
                         <select id="whSqlSchEnabled" class="form-control" style="width:100px;">
                             <option value="true">启用</option>
                             <option value="false" selected>停用</option>
@@ -267,9 +283,22 @@
                     <button type="button" class="btn btn-default" onclick="window.whQualityExport()">
                         <i class="fa fa-download" aria-hidden="true"></i> 导出 CSV
                     </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityNotifyLoad()">
+                        <i class="fa fa-bell-o" aria-hidden="true"></i> 通知配置
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityNotifyConfig()">
+                        <i class="fa fa-toggle-on" aria-hidden="true"></i> 通知联动
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityNotifyHistory()">
+                        <i class="fa fa-list" aria-hidden="true"></i> 通知历史
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityNotifyRead()">
+                        <i class="fa fa-check-square-o" aria-hidden="true"></i> 标记已读
+                    </button>
                 </div>
                 <pre id="whQualityTrendLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">趋势分析加载中…</pre>
                 <pre id="whQualityAlertLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">告警摘要加载中…</pre>
+                <pre id="whQualityNotifyLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">质量通知联动加载中…</pre>
                 <table class="table" style="margin-top:12px;">
                     <thead>
                     <tr><th>告警时间</th><th>类型</th><th>级别</th><th>通过率</th><th>连续失败</th><th>说明</th></tr>

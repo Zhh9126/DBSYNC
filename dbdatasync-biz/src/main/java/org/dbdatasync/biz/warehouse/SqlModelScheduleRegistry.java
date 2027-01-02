@@ -478,8 +478,24 @@ public final class SqlModelScheduleRegistry {
             item.put("layerCode", m == null ? "" : String.valueOf(m.getString("layerCode")));
             item.put("targetTable", m == null || m.getString("targetTable") == null ? "" : m.getString("targetTable").trim());
             item.put("connectorId", m == null || m.getString("connectorId") == null ? "" : m.getString("connectorId").trim());
-            String sql = m == null ? "" : Scd2MaterialRegistry.stripConfig(m.getString("modelSql"));
-            item.put("materialization", SqlModelCompiler.materializationOf(sql));
+            String modelSql = m == null ? null : m.getString("modelSql");
+            String savedMat = m == null ? null : m.getString("materialization");
+            String mat = savedMat == null || savedMat.trim().isEmpty()
+                    ? Scd2MaterialRegistry.resolveMaterialization(modelSql, null)
+                    : Scd2MaterialRegistry.resolveMaterialization(modelSql, savedMat);
+            item.put("materialization", mat);
+            if (Scd2MaterialRegistry.MAT_SCD2.equals(mat)) {
+                String rawKeys = "";
+                JSONArray savedKeys = m == null ? null : m.getJSONArray("keyColumns");
+                if (savedKeys != null && !savedKeys.isEmpty()) {
+                    rawKeys = String.join(",", savedKeys.toJavaList(String.class));
+                }
+                JSONArray keyArr = new JSONArray();
+                keyArr.addAll(Scd2ScheduleBridgeRegistry.resolveKeyColumns(modelSql, rawKeys));
+                item.put("keyColumns", keyArr);
+                String savedStrategy = m == null ? null : m.getString("scd2Strategy");
+                item.put("scd2Strategy", Scd2ScheduleBridgeRegistry.resolveStrategy(modelSql, savedStrategy));
+            }
             JSONArray refs = new JSONArray();
             if (subDeps.get(name) != null) {
                 refs.addAll(subDeps.get(name));

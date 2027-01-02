@@ -202,7 +202,7 @@
         });
     };
 
-    /** Wave223：SQL 建模模型登记（模型名/层码/目标表/连接器 + 模型 SQL 编辑区） */
+    /** Wave223：SQL 建模模型登记（模型名/层码/目标表/连接器 + 模型 SQL 编辑区）· Wave227：SCD2 物化选项 */
     window.whSqlModelSave = function () {
         var modelSql = val('whModelSql');
         doPoster('/warehouse/sql-model/model-save', {
@@ -210,6 +210,9 @@
             layerCode: val('whSqlModelLayer'),
             targetTable: val('whSqlModelTarget'),
             connectorId: val('whSqlModelConnector'),
+            materialization: val('whSqlModelMat'),
+            keyColumns: val('whSqlModelKeys'),
+            scd2Strategy: val('whSqlModelScd2Strategy'),
             modelSql: modelSql
         }, function (response) {
             var pre = document.getElementById('whSqlRunResult');
@@ -218,6 +221,9 @@
                 if (pre) {
                     pre.textContent = '模型已登记：' + (d.modelName || '') + ' → ' + (d.targetTable || '')
                         + ' · 层 ' + (d.layerCode || '') + ' · 物化 ' + (d.materialization || 'FULL')
+                        + (d.materialization === 'SCD2'
+                            ? '（主键 ' + ((d.keyColumns || []).join(', ') || '-') + ' · 策略 ' + (d.scd2Strategy || 'auto') + '）'
+                            : '')
                         + ' · 依赖：' + ((d.refs || []).join(', ') || '无');
                 }
                 window.whSqlScheduleLoad();
@@ -479,6 +485,9 @@
                 (d.models || []).forEach(function (m) {
                     lines.push('· ' + (m.modelName || '') + ' [' + (m.layerCode || '') + ' → ' + (m.targetTable || '')
                         + '] 连接器 ' + (m.connectorId || '') + ' · 物化 ' + (m.materialization || 'FULL')
+                        + (m.materialization === 'SCD2'
+                            ? '（主键 ' + ((m.keyColumns || []).join(', ') || '-') + ' · 策略 ' + (m.scd2Strategy || 'auto') + '）'
+                            : '')
                         + ' · 依赖：' + ((m.refs || []).join(', ') || '无'));
                 });
                 if (pre) {
@@ -526,6 +535,7 @@
                             + (it.targetTable || '') + ' · ' + (it.materialization || '')
                             + (it.rowCount != null ? ' · 行数 ' + it.rowCount : '')
                             + ' · 耗时 ' + (it.durationMs || 0) + 'ms'
+                            + (it.scd2Summary ? ' · ' + it.scd2Summary : '')
                             + (it.error ? ' · ' + it.error : ''));
                     });
                     lines.push(d.scheduleLine || '');
@@ -733,6 +743,81 @@
         });
     };
 
+    /** Wave227：质量通知联动配置查询（只读——开关/冷却/通知数/未读/webhook） */
+    window.whQualityNotifyLoad = function () {
+        var line = document.getElementById('whQualityNotifyLine');
+        if (!line) {
+            return;
+        }
+        doPoster('/warehouse/quality/reports/notify-config', {}, function (response) {
+            if (!response || !response.success) {
+                line.textContent = '通知配置查询失败：' + ((response && response.message) || '未知错误');
+                return;
+            }
+            var d = response.data || {};
+            var wh = d.webhook || {};
+            line.textContent = '质量通知联动 ' + (d.enabled ? '启用' : '停用')
+                + ' · 冷却 ' + (d.cooldownRounds == null ? 3 : d.cooldownRounds) + ' 轮'
+                + ' · 通知 ' + (d.notifyCount || 0) + ' 条 · 未读 ' + (d.unread || 0)
+                + ' · webhook ' + (wh.configured ? (wh.enabled === false ? '已配置（停用）' : '已配置') : '未配置');
+        });
+    };
+
+    /** Wave227：质量通知联动配置（开关/冷却——弹 prompt 简易输入） */
+    window.whQualityNotifyConfig = function () {
+        var enabled = confirm('启用质量通知联动？（确定=启用 · 取消=停用）');
+        var cooldown = prompt('冷却轮数（同类型告警间隔轮数·0~20·缺省 3）', '3');
+        var line = document.getElementById('whQualityNotifyLine');
+        doPoster('/warehouse/quality/reports/notify-save', {
+            enabled: String(enabled),
+            cooldownRounds: cooldown || '3'
+        }, function (response) {
+            if (response && response.success) {
+                var d = response.data || {};
+                if (line) {
+                    line.textContent = '质量通知联动已保存：' + (d.enabled ? '启用' : '停用')
+                        + ' · 冷却 ' + (d.cooldownRounds == null ? 3 : d.cooldownRounds) + ' 轮'
+                        + ' · 通知 ' + (d.notifyCount || 0) + ' 条 · 未读 ' + (d.unread || 0);
+                }
+            } else if (line) {
+                line.textContent = '通知配置保存失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave227：质量通知历史（新 → 旧 + 未读） */
+    window.whQualityNotifyHistory = function () {
+        doPoster('/warehouse/quality/reports/notify-history', { limit: 20 }, function (response) {
+            var line = document.getElementById('whQualityNotifyLine');
+            if (!line) {
+                return;
+            }
+            if (!response || !response.success) {
+                line.textContent = '通知历史查询失败：' + ((response && response.message) || '未知错误');
+                return;
+            }
+            var d = response.data || {};
+            var lines = ['质量通知 ' + (d.total || 0) + ' 条 · 未读 ' + (d.unread || 0)];
+            (d.notifications || []).forEach(function (n) {
+                lines.push('  [' + (n.qualityType || '') + ' · ' + (n.level || '') + '] ' + (n.message || ''));
+            });
+            line.textContent = lines.join('\n');
+        });
+    };
+
+    /** Wave227：质量通知标记已读 */
+    window.whQualityNotifyRead = function () {
+        doPoster('/warehouse/quality/reports/notify-mark-read', {}, function (response) {
+            var line = document.getElementById('whQualityNotifyLine');
+            if (response && response.success) {
+                if (line) {
+                    line.textContent = '质量通知已全部标记已读：未读 ' + (response.data.unread || 0);
+                }
+            } else if (line) {
+                line.textContent = '通知标记已读失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
     /** Wave222：质量报告趋势分析（窗口空则取落盘配置——播报行 + 趋势点列表） */
     window.whQualityTrendLoad = function () {
         var line = document.getElementById('whQualityTrendLine');
@@ -2161,6 +2246,7 @@
         window.whLoadQualityReports();
         window.whQualityAlertConfigLoad();
         window.whQualityAlertLoad();
+        window.whQualityNotifyLoad();
         window.whQualityTrendLoad();
         window.whLoadMetrics();
         window.whLoadMetricHistory();

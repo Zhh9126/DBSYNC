@@ -2507,3 +2507,15 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **环境维护**：/tmp 清理 90 分钟前历史项 404M（磁盘 96%→94%；mvn-settings.xml 误删已恢复阿里云镜像版）。
 - **测试**：前端轮无新 Java 测试——biz 全量回归 **1275 例全绿**（基线确认）。
 - 下一步（Wave227）：真机窗口补齐（170 Kingbase 恢复后全链路）；或浏览器端补验（MCP 恢复后——登录态 cookie/页面 JS 实际执行链路核查）；或数仓方向 F2 新能力评估。
+
+
+## 207. Wave227 交付（2027-01-02 09:20）：质量告警通知联动 + SCD2 调度桥接（双能力合并）
+
+- **交付 1——质量告警通知联动**（复刻 Wave220 模式）：
+  - **QualityNotifyRegistry**（纯函数）：告警→通知条目（QUALITY_ALERT·四类透传）/ 冷却计划（同类型 N 轮·恢复类直通）/ 通知箱环形 200 / 播报行。
+  - **QualityReportService**：告警评估后联动通知（落盘 warehouse-quality-notify.json + webhook 独立配置投递）；四端点 /warehouse/quality/reports/notify-config|notify-history（只读白名单）+ notify-save|notify-mark-read（写）；前端三按钮（js 3 函数）。
+  - **真机验证**：四端点 200（save 启用冷却 2 生效 / mark-read lastReadAt 落盘）；负例（非 http URL 拒绝）。
+- **交付 2——SCD2 调度桥接**（并发会话交付）：Scd2ScheduleBridgeRegistry 纯函数 + SqlModelSchedule* 扩展（SCD2 物化模型纳入建模调度统一编排）+ 巡检 0.65 段 SCD2 计数。
+- **过程修复**：端点路径统一（/reports/ 前缀——Controller/js/RBAC 三处对齐）。
+- **测试**：Wave227QualityNotifyTest 9 例 + Wave227Scd2ScheduleBridgeTest 19 例——biz 全量回归 **1303 例全绿**（1275+28）。
+- 下一步（Wave228）：通知渠道收敛评估（质量/追踪/血缘通知一体化）；或 SCD2 桥接真机闭环（Oracle 171）；或浏览器端补验。

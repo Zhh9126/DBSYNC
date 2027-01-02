@@ -2499,3 +2499,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **whLineageGraph**（js 1 函数）：列级血缘 → 分层节点 + 箭头边 SVG（模型列蓝底/物理表黄底）+「血缘图示」按钮。
 - 验证：模板渲染 src 解析正确（curl）+ 服务端 js 含函数（XHR）+ 回归基线 1275 全绿；浏览器点验因 MCP 断连未完成。
 - 环境维护：/tmp 清 404M（96%→94%）；mvn-settings.xml 误删恢复。
+
+
+## 243. Wave227：质量告警通知联动 + SCD2 调度桥接（2027-01-02）
+
+- **QualityNotifyRegistry 纯函数**：告警→通知（QUALITY_ALERT 四类）/冷却计划（恢复类直通）/环形 200；四端点（notify-config/history 只读白名单 + save/mark-read 写）；前端三按钮。
+- **SCD2 调度桥接**（并发会话）：Scd2ScheduleBridgeRegistry + 建模调度统一编排 + 巡检 SCD2 计数。
+- 真机：四端点 200 + 负例拒绝；路径三处对齐（/reports/ 前缀）。
+- 测试 28 例（9+19）——biz **1303 例**全绿（1275+28）。

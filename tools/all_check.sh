@@ -220,9 +220,12 @@ try:
     d = json.load(io.open('$WH_DATA/warehouse-sql-schedule.json', encoding='utf-8'))
     rounds = d.get('rounds') or []
     model_count = 0
+    scd2_count = 0
     try:
         m = json.load(io.open('$WH_DATA/warehouse-sql-models.json', encoding='utf-8'))
-        model_count = len(m.get('models') or [])
+        ml = m.get('models') or []
+        model_count = len(ml)
+        scd2_count = sum(1 for x in ml if str(x.get('materialization', '')).upper() == 'SCD2')
     except Exception:
         pass
     state = 'enabled' if d.get('enabled') else 'disabled'
@@ -231,9 +234,9 @@ try:
     if rounds:
         r = rounds[0]
         ts = datetime.datetime.fromtimestamp(r.get('runAt', 0) / 1000).strftime('%m-%d %H:%M')
-        print('{} interval={}m models={} targets={} rounds={} last={} success={} failed={} skipped={}'.format(state, d.get('intervalMinutes', 60), model_count, tgt, len(rounds), ts, r.get('successCount', 0), r.get('failedCount', 0), r.get('skippedCount', 0)))
+        print('{} interval={}m models={} scd2={} targets={} rounds={} last={} success={} failed={} skipped={}'.format(state, d.get('intervalMinutes', 60), model_count, scd2_count, tgt, len(rounds), ts, r.get('successCount', 0), r.get('failedCount', 0), r.get('skippedCount', 0)))
     else:
-        print('{} interval={}m models={} targets={} rounds=0'.format(state, d.get('intervalMinutes', 60), model_count, tgt))
+        print('{} interval={}m models={} scd2={} targets={} rounds=0'.format(state, d.get('intervalMinutes', 60), model_count, scd2_count, tgt))
 except Exception:
     print('解析失败')
 " 2>/dev/null)
