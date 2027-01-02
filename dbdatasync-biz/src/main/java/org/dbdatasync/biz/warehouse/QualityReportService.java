@@ -48,6 +48,8 @@ public class QualityReportService {
     private static final File ALERT_STORE = new File("/datasync/run-wave32/data/warehouse-quality-alerts.json");
     /** Wave227：质量告警通知联动落盘文件（enabled/cooldownRounds/notifications/lastReadAt/states/webhook） */
     private static final File NOTIFY_STORE = new File("/datasync/run-wave32/data/warehouse-quality-notify.json");
+    /** Wave230：通知渠道统一配置落盘文件（NotifyChannelService 落盘——统一渠道生效时优先于独立配置） */
+    private static final File UNIFIED_CHANNEL_STORE = new File("/datasync/run-wave32/data/warehouse-notify-channel.json");
 
     /** 环形保留轮数（超限淘汰最老一轮） */
     static final int MAX_ROUNDS = 100;
@@ -674,24 +676,29 @@ public class QualityReportService {
         }
     }
 
-    /** webhook 投递（Wave227——复用 WebhookRegistry 纯函数 + 轻量 postJson 副本） */
+    /** webhook 投递（Wave227——复用 WebhookRegistry 纯函数 + 轻量 postJson 副本；Wave230 接入通知渠道统一配置——统一渠道优先） */
     private JSONObject deliverQualityWebhook(List<JSONObject> merged, List<JSONObject> added, long now) {
         JSONObject out = new JSONObject();
         JSONObject webhook = loadNotifyRoot().getJSONObject("webhook");
-        if (webhook == null || webhook.getString("url") == null || webhook.getString("url").isEmpty()
-                || isFalse(webhook.get("enabled"))) {
+        // Wave230：投递生效配置——统一渠道优先（UNIFIED 生效 → 统一 url/超时/重试/secret）；回退渠道独立配置
+        JSONObject config = NotifyChannelRegistry.resolveDelivery(NotifyChannelRegistry.CHANNEL_QUALITY,
+                loadUnifiedChannelConfig(), webhook);
+        if (!config.getBooleanValue("deliverable")) {
             out.put("status", "SKIPPED");
             out.put("reason", "质量通知 webhook 未配置或已停用");
+            out.put("source", config.getString("source"));
             return out;
         }
-        List<JSONObject> matched = WebhookRegistry.filterByTypes(added, null);
+        List<String> types = config.getList("types", String.class);
+        List<JSONObject> matched = WebhookRegistry.filterByTypes(added, types);
         if (matched.isEmpty()) {
             out.put("status", "SKIPPED");
             out.put("reason", "本轮无通知可投递");
+            out.put("source", config.getString("source"));
             return out;
         }
         JSONObject payload = WebhookRegistry.buildPayload(matched, now);
-        JSONObject result = postQualityJson(webhook, payload, now);
+        JSONObject result = postQualityJson(config, payload, now);
         boolean sent = "SENT".equals(result.getString("status"));
         WebhookRegistry.applyDeliveryResult(matched, sent, result.getString("error"), now);
         JSONArray boxArr = new JSONArray();
@@ -704,7 +711,23 @@ public class QualityReportService {
         out.put("deliveredCount", matched.size());
         out.put("error", result.get("error"));
         out.put("durationMs", result.get("durationMs"));
+        out.put("source", config.getString("source"));
+        out.put("sourceText", config.getString("sourceText"));
+        out.put("deliveryLine", NotifyChannelRegistry.formatDeliveryLine(NotifyChannelRegistry.CHANNEL_QUALITY, config, result, matched.size()));
         return out;
+    }
+
+    /** Wave230：读通知渠道统一配置（无文件/解析失败返回 null——统一渠道未配置） */
+    private JSONObject loadUnifiedChannelConfig() {
+        try {
+            if (!UNIFIED_CHANNEL_STORE.exists() || UNIFIED_CHANNEL_STORE.length() == 0) {
+                return null;
+            }
+            return JSON.parseObject(FileUtils.readFileToString(UNIFIED_CHANNEL_STORE, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.warn("通知渠道统一配置读取失败（回退独立配置）: {}", e.getMessage());
+            return null;
+        }
     }
 
     /** 轻量 HTTP POST（Wave227——与追踪通知同模式：HttpURLConnection + JSON + 超时重试） */
@@ -712,6 +735,8 @@ public class QualityReportService {
         String url = config.getString("url");
         int timeoutMs = config.getIntValue("timeoutMs") > 0 ? config.getIntValue("timeoutMs") : WebhookRegistry.DEFAULT_TIMEOUT_MS;
         int retry = config.getIntValue("retry");
+        // Wave230：secret 请求头（统一渠道 / 独立配置的 secret 生效——X-Webhook-Secret）
+        String secret = config.getString("secret") == null ? "" : config.getString("secret").trim();
         String body = payload.toJSONString();
         String lastError = "";
         Integer lastCode = null;
@@ -725,6 +750,9 @@ public class QualityReportService {
                 conn.setReadTimeout(timeoutMs);
                 conn.setDoOutput(true);
                 conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                if (!secret.isEmpty()) {
+                    conn.setRequestProperty(WebhookRegistry.SECRET_HEADER, secret);
+                }
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 conn.setFixedLengthStreamingMode(bytes.length);
                 try (java.io.OutputStream os = conn.getOutputStream()) {

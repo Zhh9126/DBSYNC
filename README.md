@@ -2528,3 +2528,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **真机（Oracle 171 · 本机 echo server · ODS_USER 未触碰 · 质量规则文件未改动）**：基线 0/3 未配置；负例 9 项；UNIFIED channels=INGEST,TRACKER → 生效 UNIFIED（secret 脱敏 secretSet=true）；连通测试 INGEST/TRACKER/QUALITY → SENT HTTP 200（echo 收到 source=DBDataSync-notify-channel JSON + X-Webhook-Secret 头）；停用 → 全 NONE；独立配置回退（独立启用 → CHANNEL · UNIFIED 覆盖 → UNIFIED · mode=INDEPENDENT → 回 CHANNEL）；失败路径 ConnectException 重试 attempts 1/3；收尾清理后恢复 0/3；页面锚点 14 + JS 4 函数全命中。
 - **巡检**：all_check.sh 0.65 段追加「通知渠道」摘要行（仅记录不计失败）；手册 26.14 小节 + 变更记录 Wave229 行 + 基线 Wave229。
 - 测试 16 例——biz **1343 例**全绿（1327+16）。
+
+
+## 246. Wave230：统一配置接入三源投递路径（2027-01-02）
+
+- **NotifyChannelRegistry.resolveDelivery**：投递生效配置（UNIFIED 优先 + secret 回退 + 渠道 types + 播报行）。
+- **三源投递接入**（IngestOps/Tracker/Quality）：投递入口统一走生效配置。
+- 真机闭环：UNIFIED → 入仓 run → source=UNIFIED · SENT 200 · 4 条。
+- 测试 13 例——biz **1356 例**全绿（1343+13）。

@@ -2618,3 +2618,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；服务健康 200；磁盘 94%（<97%）；0.65 段 质量报告 rounds=54 last=01-02 10:07 models=1 fail=0 / 质量报告告警 alerts=13 unread=7 threshold=95.0 consecutiveFail=3 window=10 last=01-02 09:13 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 / 表数据追踪 enabled interval=30m targets=all rounds=20 last=01-02 09:45 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 enabled cooldown=3 notices=3 dataChange=2 settled=1 unread=0 last=01-02 04:39 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=19 last=01-02 10:07 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 通知中心 total=20 unread=0 ingest=11 tracker=3 quality=6 last=01-02 09:13 / **通知渠道 unified=none mode=INDEPENDENT own=0/3** / 数仓全景 22 项；0.7 段 错误日志新增 7 行（top3 PSQLException 72 · ORA-01033 69 · KSQLException 68——170 Kingbase / 170 Mongo 等外部依赖故障如实记录不计失败）；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 10:07 · 历史 54 轮）；0.85 段 入仓链路 监控 4 项（严重 4——外部依赖如实记录）；站点巡检 67/0 含「手册基线：文档基线：Wave229」；五环 7/0；文档门禁 PASS；双索引 7/0（README 摘要章 195 · PLAN 交付节 195 · Wave 覆盖差 0 · PLAN 单调性到 Wave229）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave229 · HTML 标签平衡 · UTF-8 无 BOM）。
 
 - 下一步（Wave230）：通知渠道统一配置接入三源投递路径（三源服务投递时按统一配置优先——当前统一配置为总览 + 连通测试口径，三源各自投递仍读各自独立配置）；或真机窗口补齐（170 Kingbase 恢复后全链路 / Oracle 171 定时调度观察）；或浏览器端补验（通知渠道统一配置交互）。
+
+
+## 209. Wave230 交付（2027-01-02 11:00）：统一配置接入三源投递路径（通知渠道收敛收口）
+
+- **交付**（并发会话实现 + 本会话接管收尾——含撤销并行冗余实现）：
+  - **NotifyChannelRegistry.resolveDelivery**（纯函数）：投递生效配置（deliverable + url/超时/重试/secret + 渠道 types + 播报行）。
+  - **三源投递接入**：IngestOps/Tracker/Quality 投递入口改为 resolveDelivery（UNIFIED 优先 → 统一配置投递）。
+- **真机闭环**（echo server）：UNIFIED 配置 → 入仓 run 一轮 → **webhookDelivery source=UNIFIED · SENT HTTP 200 · deliveredCount=4**——投递真实走统一配置。
+- **接管处置**：本会话发现与并发会话同轮撞车——其 resolveDelivery 体系完整，按「不重复开发」撤销本会话并行实现（typesForDelivery/resolveFor 冗余——撤销过程曾致文件损坏经 git checkout 恢复）；其停摆后接管收尾（全量回归/部署/真机闭环/文档/提交）。
+- **测试**：Wave230ChannelDeliveryTest 13 例——biz 全量回归 **1356 例全绿**（1343+13）。
+- 下一步（Wave231）：通知渠道收敛完成（聚合视图 + 筛选 + 统一已读 + 统一配置 + 统一投递全链就绪）；或真机窗口补齐（170 Kingbase 恢复后全链路）；或浏览器端补验。

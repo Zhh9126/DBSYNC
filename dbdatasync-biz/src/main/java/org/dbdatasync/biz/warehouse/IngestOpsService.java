@@ -55,6 +55,8 @@ public class IngestOpsService {
     private static final File NOTIFY_STORE = new File("/datasync/run-wave32/data/warehouse-ingest-ops-notifications.json");
     /** Wave216：通知 webhook 投递配置落盘文件 */
     private static final File WEBHOOK_STORE = new File("/datasync/run-wave32/data/warehouse-webhook.json");
+    /** Wave230：通知渠道统一配置落盘文件（NotifyChannelService 落盘——统一渠道生效时优先于独立配置） */
+    private static final File UNIFIED_CHANNEL_STORE = new File("/datasync/run-wave32/data/warehouse-notify-channel.json");
 
     @Resource
     private DataCatalogService dataCatalogService;
@@ -362,11 +364,13 @@ public class IngestOpsService {
      * 返回投递结果（status=SENT/FAILED + httpCode + 错误信息 + 耗时）。
      */
     public JSONObject webhookTest() {
-        JSONObject config = loadWebhookConfig();
-        if (config == null) {
+        // Wave230：按生效配置（统一渠道优先——NotifyChannelRegistry.resolveDelivery）解析投递目标
+        JSONObject config = NotifyChannelRegistry.resolveDelivery(NotifyChannelRegistry.CHANNEL_INGEST,
+                loadUnifiedChannelConfig(), loadWebhookConfig());
+        if (NotifyChannelRegistry.SOURCE_NONE.equals(config.getString("source"))) {
             throw new IllegalArgumentException("webhook 未配置——先保存配置再测试");
         }
-        if (isFalse(config.get("enabled"))) {
+        if (!config.getBooleanValue("enabled")) {
             throw new IllegalArgumentException("webhook 已停用——先启用再测试");
         }
         JSONObject testEvent = new JSONObject();
@@ -380,7 +384,10 @@ public class IngestOpsService {
         List<JSONObject> single = new ArrayList<>();
         single.add(testEvent);
         JSONObject payload = WebhookRegistry.buildPayload(single, now);
-        return postJson(config, payload, now);
+        JSONObject result = postJson(config, payload, now);
+        result.put("source", config.getString("source"));
+        result.put("sourceText", config.getString("sourceText"));
+        return result;
     }
 
     /**
@@ -536,6 +543,19 @@ public class IngestOpsService {
         }
     }
 
+    /** Wave230：读通知渠道统一配置（无文件/解析失败返回 null——统一渠道未配置） */
+    private JSONObject loadUnifiedChannelConfig() {
+        try {
+            if (!UNIFIED_CHANNEL_STORE.exists() || UNIFIED_CHANNEL_STORE.length() == 0) {
+                return null;
+            }
+            return JSON.parseObject(FileUtils.readFileToString(UNIFIED_CHANNEL_STORE, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            logger.warn("通知渠道统一配置读取失败（回退独立配置）: {}", e.getMessage());
+            return null;
+        }
+    }
+
     /** 读 webhook 配置（无文件返回 null——Wave216） */
     private JSONObject loadWebhookConfig() {
         try {
@@ -570,23 +590,21 @@ public class IngestOpsService {
      */
     private JSONObject deliverViaWebhook(List<JSONObject> mergedNotifications, List<JSONObject> currentNotifications, long now) {
         JSONObject out = new JSONObject();
-        JSONObject config = loadWebhookConfig();
-        if (config == null || isFalse(config.get("enabled"))) {
+        // Wave230：投递生效配置——统一渠道优先（UNIFIED 生效 → 统一 url/超时/重试/secret）；回退渠道独立配置
+        JSONObject config = NotifyChannelRegistry.resolveDelivery(NotifyChannelRegistry.CHANNEL_INGEST,
+                loadUnifiedChannelConfig(), loadWebhookConfig());
+        if (!config.getBooleanValue("deliverable")) {
             out.put("status", "SKIPPED");
             out.put("reason", "webhook 未配置或已停用");
+            out.put("source", config.getString("source"));
             return out;
         }
-        List<String> types = new ArrayList<>();
-        Object rawTypes = config.get("types");
-        if (rawTypes instanceof java.util.List) {
-            for (Object t : (java.util.List<?>) rawTypes) {
-                types.add(String.valueOf(t));
-            }
-        }
+        List<String> types = config.getList("types", String.class);
         List<JSONObject> matched = WebhookRegistry.filterByTypes(currentNotifications, types);
         if (matched.isEmpty()) {
             out.put("status", "SKIPPED");
             out.put("reason", "本轮通知无匹配投递类型");
+            out.put("source", config.getString("source"));
             return out;
         }
         JSONObject payload = WebhookRegistry.buildPayload(matched, now);
@@ -599,6 +617,9 @@ public class IngestOpsService {
         out.put("deliveredCount", matched.size());
         out.put("error", result.get("error"));
         out.put("durationMs", result.get("durationMs"));
+        out.put("source", config.getString("source"));
+        out.put("sourceText", config.getString("sourceText"));
+        out.put("deliveryLine", NotifyChannelRegistry.formatDeliveryLine(NotifyChannelRegistry.CHANNEL_INGEST, config, result, matched.size()));
         return out;
     }
 

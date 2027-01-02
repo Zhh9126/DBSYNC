@@ -19,7 +19,8 @@ import java.util.Map;
  * ③ 渠道视图——三源独立配置归一为统一视图（configured / enabled / url / timeoutMs / retry / types / secretSet）；
  * ④ 统一配置构建——复用 WebhookRegistry.normalizeConfig 校验 URL / 超时 / 重试（+ enabled / mode / channels）；
  * ⑤ 生效配置解析——UNIFIED（统一渠道生效）/ CHANNEL（渠道独立配置）/ NONE（未配置）；
- * ⑥ 汇总统计与播报行 / 连通测试载荷与播报行。
+ * ⑥ 汇总统计与播报行 / 连通测试载荷与播报行；
+ * ⑦ Wave230 投递生效配置解析——三源投递路径按统一配置优先（resolveDelivery：可投递判定 + 生效 url/超时/重试/secret + 渠道自身 types + 投递播报行）。
  */
 public final class NotifyChannelRegistry {
 
@@ -202,6 +203,7 @@ public final class NotifyChannelRegistry {
      * 生效配置解析：统一渠道启用且模式 UNIFIED 且渠道在统一清单内 → UNIFIED（统一 URL/超时/重试/secret）；
      * 否则渠道独立配置存在 → CHANNEL；否则 NONE。返回含 source / url / timeoutMs / retry / secret / enabled（含明文 secret —— 调用方输出前脱敏）。
      */
+
     public static JSONObject resolveEffective(String channel, JSONObject unified, JSONObject channelRaw) {
         JSONObject out = new JSONObject();
         if (unified != null) {
@@ -396,6 +398,72 @@ public final class NotifyChannelRegistry {
             }
             sb.append(" · 耗时 ").append(result.getLongValue("durationMs")).append("ms");
         }
+        return sb.toString();
+    }
+
+    /**
+     * 投递生效配置解析（Wave230——三源投递路径按统一配置优先）：
+     * 复用 resolveEffective：UNIFIED → 统一 url / timeoutMs / retry / secret（统一 secret 空回退渠道自身 secret）；
+     * CHANNEL → 渠道独立配置；NONE 或停用 → deliverable=false 并给出中文原因。
+     * types 为渠道独立配置的订阅类型清单（统一配置不改变渠道订阅类型——空表示全类型）。
+     * 返回含 channel / channelText / source / sourceText / enabled / deliverable / url / timeoutMs / retry / secret / types / reason（含明文 secret——调用方输出前脱敏）。
+     */
+    public static JSONObject resolveDelivery(String channel, JSONObject unified, JSONObject channelRaw) {
+        JSONObject effective = resolveEffective(channel, unified, channelRaw);
+        JSONObject out = new JSONObject();
+        String source = effective.getString("source");
+        boolean enabled = effective.getBooleanValue("enabled");
+        boolean deliverable = !SOURCE_NONE.equals(source) && enabled;
+        out.put("channel", channel);
+        out.put("channelText", channelText(channel));
+        out.put("source", source);
+        out.put("sourceText", sourceText(source));
+        out.put("enabled", Boolean.valueOf(enabled));
+        out.put("deliverable", Boolean.valueOf(deliverable));
+        out.put("url", effective.getString("url"));
+        out.put("timeoutMs", effective.get("timeoutMs"));
+        out.put("retry", effective.get("retry"));
+        out.put("secret", effective.getString("secret"));
+        out.put("types", typesOf(channelRaw));
+        if (deliverable) {
+            out.put("reason", "");
+        } else {
+            out.put("reason", SOURCE_NONE.equals(source) ? "未配置 webhook" : "webhook 已停用");
+        }
+        return out;
+    }
+
+    /** 渠道独立配置的订阅类型清单（容错读取——无则空 list，投递时表示全类型） */
+    public static List<String> typesOf(JSONObject raw) {
+        List<String> out = new ArrayList<>();
+        Object t = raw == null ? null : raw.get("types");
+        if (t instanceof List) {
+            for (Object o : (List<?>) t) {
+                if (o != null) {
+                    out.add(String.valueOf(o));
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 投递播报行：「入仓告警 webhook 投递（统一渠道）→ SENT HTTP 200 · 投递 2 条」/「… → SKIPPED · 投递 0 条」。
+     */
+    public static String formatDeliveryLine(String channel, JSONObject delivery, JSONObject result, int count) {
+        String status = result == null ? "SKIPPED" : trim(result.getString("status"));
+        String source = delivery == null ? SOURCE_NONE : trim(delivery.getString("source"));
+        StringBuilder sb = new StringBuilder();
+        sb.append(channelText(channel)).append(" webhook 投递（").append(sourceText(source)).append("）→ ")
+                .append(status.isEmpty() ? "SKIPPED" : status);
+        if (result != null) {
+            if (result.get("httpCode") != null) {
+                sb.append(" HTTP ").append(result.get("httpCode"));
+            } else if (!trim(result.getString("error")).isEmpty()) {
+                sb.append(" · ").append(trim(result.getString("error")));
+            }
+        }
+        sb.append(" · 投递 ").append(count).append(" 条");
         return sb.toString();
     }
 
