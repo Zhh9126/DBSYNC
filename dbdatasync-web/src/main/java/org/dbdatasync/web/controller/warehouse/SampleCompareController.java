@@ -17,7 +17,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 行级抽样比对（Wave235——只读：两侧同 key 有序取前 N 行逐行逐列比对）。
+ * 行级抽样比对（Wave235——只读：两侧同 key 有序取前 N 行逐行逐列比对）；
+ * Wave236 增加 /export 差异明细 CSV 导出（只读白名单）。
  *
  * @author DBDataSync
  * @version 2.2.1
@@ -39,6 +40,17 @@ public class SampleCompareController {
             return RestResult.restSuccess(sampleCompareService.compare(getParams(request)));
         } catch (Exception e) {
             logger.warn("抽样比对失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 差异明细导出（Wave236——只读白名单：抽样比对 + 差异明细 CSV 文本） */
+    @PostMapping("/export")
+    public RestResult export(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sampleCompareService.compareExport(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("抽样差异导出失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

@@ -2465,6 +2465,101 @@
         });
     };
 
+    /** Wave236：抽样比对输入参数（分表名可选——空则两侧同表 table） */
+    function whSampleParams() {
+        return {
+            sourceConnectorId: val('whSampleSourceConnector'),
+            targetConnectorId: val('whSampleTargetConnector'),
+            table: val('whSampleTable'),
+            sourceTable: val('whSampleSourceTable'),
+            targetTable: val('whSampleTargetTable'),
+            keyColumn: val('whSampleKeyColumn'),
+            sampleSize: val('whSampleSize'),
+            columns: val('whSampleColumns')
+        };
+    }
+
+    /** Wave236：行级抽样比对——执行比对并渲染（播报行 + 差异明细表 + 按列汇总表） */
+    window.whSampleCompareRun = function () {
+        var pre = document.getElementById('whSampleCompareLine');
+        if (pre) {
+            pre.textContent = '抽样比对执行中…';
+        }
+        doPoster('/warehouse/sample-compare/run', whSampleParams(), function (response) {
+            var line = document.getElementById('whSampleCompareLine');
+            var body = document.getElementById('whSampleMismatchBody');
+            var colBody = document.getElementById('whSampleColumnBody');
+            if (!response || !response.success) {
+                var msg = '抽样比对失败：' + ((response && response.message) || '未知错误');
+                if (line) {
+                    line.textContent = msg;
+                }
+                if (body) {
+                    body.innerHTML = '<tr><td colspan="5" class="text-tertiary">' + esc(msg) + '</td></tr>';
+                }
+                if (colBody) {
+                    colBody.innerHTML = '<tr><td colspan="2" class="text-tertiary">按列差异汇总不可用</td></tr>';
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            if (line) {
+                line.textContent = (d.summaryLine || '') + (d.identical ? ' · 两侧抽样一致' : ' · 存在差异');
+            }
+            var html = '';
+            (d.missingInSource || []).forEach(function (m) {
+                html += '<tr><td><span class="badge" style="background:#d73a49;">源缺失</span></td><td>'
+                    + esc(m && m.key) + '</td><td>—</td><td>—</td><td>—</td></tr>';
+            });
+            (d.missingInTarget || []).forEach(function (m) {
+                html += '<tr><td><span class="badge" style="background:#dbab09;">目标缺失</span></td><td>'
+                    + esc(m && m.key) + '</td><td>—</td><td>—</td><td>—</td></tr>';
+            });
+            (d.valueMismatch || []).forEach(function (m) {
+                html += '<tr><td><span class="badge" style="background:#0366d6;">值不一致</span></td><td>'
+                    + esc(m && m.key) + '</td><td>' + esc(m && m.column) + '</td><td>'
+                    + esc(m && m.source != null ? m.source : '(NULL)') + '</td><td>'
+                    + esc(m && m.target != null ? m.target : '(NULL)') + '</td></tr>';
+            });
+            if (body) {
+                body.innerHTML = html || '<tr><td colspan="5" class="text-tertiary">两侧抽样一致——无差异明细</td></tr>';
+            }
+            var colHtml = '';
+            (d.columnSummary || []).forEach(function (c) {
+                colHtml += '<tr><td><b>' + esc(c && c.column) + '</b></td><td>' + (c && c.mismatchCount || 0) + '</td></tr>';
+            });
+            if (colBody) {
+                colBody.innerHTML = colHtml || '<tr><td colspan="2" class="text-tertiary">无值不一致——按列汇总为空</td></tr>';
+            }
+            growl('抽样比对完成：' + (d.identical ? '一致' : '存在差异'), d.identical ? 'success' : 'warning');
+        });
+    };
+
+    /** Wave236：行级抽样比对——导出差异明细 CSV（结果区展示 CSV 文本） */
+    window.whSampleCompareExport = function () {
+        var pre = document.getElementById('whSampleExportResult');
+        if (pre) {
+            pre.textContent = '差异明细导出中…';
+        }
+        doPoster('/warehouse/sample-compare/export', whSampleParams(), function (response) {
+            var out = document.getElementById('whSampleExportResult');
+            if (!response || !response.success) {
+                var msg = '差异导出失败：' + ((response && response.message) || '未知错误');
+                if (out) {
+                    out.textContent = msg;
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            if (out) {
+                out.textContent = (d.summaryLine || '') + '\n' + (d.csv || '');
+            }
+            growl('差异明细已导出（' + (d.rowCount || 0) + ' 行）', 'success');
+        });
+    };
+
     function fmtTime(ms) {
         if (!ms) {
             return '—';

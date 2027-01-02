@@ -617,6 +617,9 @@
                 + ' placeholder="t_order|T_ORDER&#10;t_user|T_USER&#10;w118_a（目标同名）"></textarea>'
                 + '<div class="form-item" style="margin-top:8px;"><label class="form-label" style="font-size:12px;">特征列清单（逗号分隔，供「特征列对比」用）</label>'
                 + '<div class="form-control-area"><input type="text" class="form-control" id="sdColumns" placeholder="id, val, status（列名与库中实际大小写一致——Oracle 族大写）"/></div></div>'
+                + '<div class="form-item" style="margin-top:8px;"><label class="form-label" style="font-size:12px;">抽样比对参数（排序列必填 · 行数缺省 100——供「抽样比对」用）</label>'
+                + '<div class="form-control-area"><input type="text" class="form-control" id="sdSampleKey" placeholder="排序列（主键，如 id）" style="width:40%;"/>'
+                + ' <input type="text" class="form-control" id="sdSampleSize" placeholder="抽样行数 100" style="width:25%;"/></div></div>'
                 + '</div>'
                 +                 '<div style="text-align:center;margin-bottom:10px;">'
                 + '<button type="button" class="btn btn-primary btn-sm" onclick="window.runSchemaDiff()"><i class="fa fa-columns"></i> 开始对比</button>'
@@ -632,7 +635,8 @@
                 + ' title="导出批量对比结果为 CSV 文件（逐表差异摘要——列数/一致列/各差异计数/0 列标记）"><i class="fa fa-download"></i> 导出结构 CSV</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportRowCountCsv()"'
                 + ' title="导出行数对比结果为 CSV 文件（逐表源/目标行数/差值/一致性）"><i class="fa fa-download"></i> 导出行数 CSV</button>'
-                + ' <button type="button" class="btn btn-default btn-sm" onclick="window.exportUnifiedCsv()"'
+                + ' <button type="button" class="btn btn-default bt + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runSampleCompare()"'
+                + ' title="抽样比对：两侧同排序列有序取前 N 行逐行逐列值比对（行缺失 + 列值差异明细——数据一致性抽样核对）"><i class="fa fa-crosshairs"></i> 抽样比对</button>n-sm" onclick="window.exportUnifiedCsv()"'
                 + ' title="导出联合检查结果为 CSV 文件（逐表双维度摘要——结构/行数判定 + 差异明细计数）"><i class="fa fa-download"></i> 导出联合 CSV</button>'
                 + ' <button type="button" class="btn btn-default btn-sm" onclick="window.runColumnProfile()"'
                 + ' title="特征列对比：按列聚合特征核对源/目标（COUNT(*)/COUNT(col)/COUNT(DISTINCT col)/MIN/MAX 五特征——大数据量快速核对无需逐行比；数值语义判等防跨库型格式误报）"><i class="fa fa-bar-chart"></i> 特征列对比</button>'
@@ -1112,6 +1116,86 @@
             html += '</tbody></table>';
             return html;
         }
+
+        /** Wave236：行级抽样比对（两侧同排序列有序前 N 行逐行逐列——行缺失 + 列值差异明细） */
+        window.runSampleCompare = function () {
+            var srcConn = $('#sdSrcConn').val();
+            var tgtConn = $('#sdTgtConn').val();
+            var srcTable = ($('#sdSrcTable').val() || '').trim();
+            var tablePairs = srcTable;
+            if ($('#sdBatchMode').is(':checked') || !srcTable) {
+                tablePairs = ($('#sdBatchArea').val() || '').trim();
+            }
+            var keyColumn = ($('#sdSampleKey').val() || '').trim();
+            if (!srcConn || !tgtConn || !tablePairs) {
+                bootGrowl('请选择两侧连接器并填写表对', 'warning');
+                return;
+            }
+            if (!keyColumn) {
+                bootGrowl('请填写排序列（抽样比对参数——主键列）', 'warning');
+                return;
+            }
+            // 取第一表对（src|tgt 或同名）
+            var firstLine = tablePairs.split('\n')[0].trim();
+            var srcTableName = firstLine;
+            var tgtTableName = firstLine;
+            if (firstLine.indexOf('|') > 0) {
+                var parts = firstLine.split('|');
+                srcTableName = parts[0].trim();
+                tgtTableName = parts[1].trim() || parts[0].trim();
+            }
+            var result = document.getElementById('sdResult');
+            if (result) {
+                result.innerHTML = '<div class="text-center" style="padding:12px;"><i class="fa fa-refresh fa-spin"></i> 正在抽样比对（'
+                    + esc(srcTableName) + ' → ' + esc(tgtTableName) + '）…</div>';
+            }
+            doPoster('/warehouse/sample-compare/run', {
+                sourceConnectorId: srcConn,
+                targetConnectorId: tgtConn,
+                table: srcTableName,
+                sourceTable: srcTableName,
+                targetTable: tgtTableName,
+                keyColumn: keyColumn,
+                sampleSize: ($('#sdSampleSize').val() || '').trim(),
+                columns: ($('#sdColumns').val() || '').trim()
+            }, function (response) {
+                var result = document.getElementById('sdResult');
+                if (!result) {
+                    return;
+                }
+                if (!response || !response.success) {
+                    result.innerHTML = '<div class="text-danger" style="padding:12px;">抽样比对失败'
+                        + ((response && response.message) ? '：' + esc(response.message) : '') + '</div>';
+                    return;
+                }
+                var d = response.data || {};
+                var html = '<div class="alert ' + (d.mismatchRows > 0 || (d.missingInSource || []).length > 0
+                    || (d.missingInTarget || []).length > 0 ? 'alert-warning' : 'alert-success') + '" style="margin:10px 0;">'
+                    + '<b><i class="fa fa-crosshairs"></i> 抽样比对</b>（' + esc(d.sourceTable || d.table || '') + ' → ' + esc(d.targetTable || '') + '）<br/>'
+                    + esc(d.summaryLine || '') + '</div>';
+                var mm = d.valueMismatch || [];
+                if (mm.length > 0) {
+                    html += '<table class="table table-striped" style="font-size:12px;"><thead><tr>'
+                        + '<th>排序列值</th><th>列</th><th>源值</th><th>目标值</th></tr></thead><tbody>';
+                    mm.slice(0, 50).forEach(function (m) {
+                        html += '<tr><td>' + esc(String(m.key)) + '</td><td>' + esc(m.column || '') + '</td>'
+                            + '<td>' + esc(m.source == null ? 'NULL' : String(m.source)) + '</td>'
+                            + '<td>' + esc(m.target == null ? 'NULL' : String(m.target)) + '</td></tr>';
+                    });
+                    html += '</tbody></table>';
+                    if (mm.length > 50) {
+                        html += '<div class="text-tertiary" style="font-size:12px;">仅展示前 50 条（共 ' + mm.length + ' 条）</div>';
+                    }
+                }
+                var miss = [];
+                (d.missingInSource || []).forEach(function (m) { miss.push('源缺失 key=' + m.key); });
+                (d.missingInTarget || []).forEach(function (m) { miss.push('目标缺失 key=' + m.key); });
+                if (miss.length > 0) {
+                    html += '<div class="alert alert-danger" style="font-size:12px;">行缺失：' + esc(miss.slice(0, 10).join(' · ')) + '</div>';
+                }
+                result.innerHTML = html;
+            });
+        };
 
         /** Wave160：特征列对比（按列聚合特征核对源/目标——大数据量快速核对无需逐行比） */
         window.runColumnProfile = function () {

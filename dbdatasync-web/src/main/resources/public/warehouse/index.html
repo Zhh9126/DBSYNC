@@ -354,6 +354,74 @@
 
         <section class="panel-card" style="grid-column: span 12;">
             <div class="panel-head">
+                <h3 class="panel-title">行级抽样比对（一致性校验——两侧同 key 有序前 N 行逐行逐列值比对） <span class="panel-sub" id="whSampleHint">差异明细（源缺失 / 目标缺失 / 值不一致）· 按列汇总 · CSV 导出</span></h3>
+            </div>
+            <div class="panel-body">
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whSampleSourceConnector">源连接器 ID</label>
+                        <input id="whSampleSourceConnector" class="form-input" type="text" placeholder="如 1570390719229726720"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whSampleTargetConnector">目标连接器 ID</label>
+                        <input id="whSampleTargetConnector" class="form-input" type="text" placeholder="如 1570390719229726720"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whSampleTable">表名（两侧同表——分表比对时用下方源/目标表覆盖）</label>
+                        <input id="whSampleTable" class="form-input" type="text" placeholder="如 ODS_USER"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whSampleKeyColumn">排序列（keyColumn）</label>
+                        <input id="whSampleKeyColumn" class="form-input" type="text" placeholder="如 ID"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whSampleSourceTable">源表名（可选——覆盖表名）</label>
+                        <input id="whSampleSourceTable" class="form-input" type="text" placeholder="如 ODS_USER"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whSampleTargetTable">目标表名（可选——覆盖表名）</label>
+                        <input id="whSampleTargetTable" class="form-input" type="text" placeholder="如 W236_COPY"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whSampleSize">抽样行数（缺省 100 · 1~10000）</label>
+                        <input id="whSampleSize" class="form-input" type="text" placeholder="如 100"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whSampleColumns">比对列（逗号分隔——空=全部列）</label>
+                        <input id="whSampleColumns" class="form-input" type="text" placeholder="如 ID,NAME,BAL"/>
+                    </div>
+                </div>
+                <div class="etl-head-actions" style="margin-bottom:8px;">
+                    <button type="button" class="btn btn-primary" onclick="window.whSampleCompareRun()">
+                        <i class="fa fa-exchange" aria-hidden="true"></i> 执行抽样比对
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whSampleCompareExport()">
+                        <i class="fa fa-download" aria-hidden="true"></i> 导出差异明细
+                    </button>
+                </div>
+                <pre id="whSampleCompareLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">抽样比对尚未执行（填写源/目标连接器、表名、排序列后点「执行抽样比对」）</pre>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>类型</th><th>键</th><th>列</th><th>源值</th><th>目标值</th></tr>
+                    </thead>
+                    <tbody id="whSampleMismatchBody">
+                    <tr><td colspan="5" class="text-tertiary">尚未执行抽样比对</td></tr>
+                    </tbody>
+                </table>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>列</th><th>不一致数</th></tr>
+                    </thead>
+                    <tbody id="whSampleColumnBody">
+                    <tr><td colspan="2" class="text-tertiary">按列差异汇总尚未加载</td></tr>
+                    </tbody>
+                </table>
+                <pre id="whSampleExportResult" class="text-tertiary" style="font-size:12px; max-height:160px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px; margin-top:8px;">导出结果将在此展示（CSV 文本——可复制保存）</pre>
+            </div>
+        </section>
+
+        <section class="panel-card" style="grid-column: span 12;">
+            <div class="panel-head">
                 <h3 class="panel-title">指标管理（指标定义 · 口径 SQL · 维度 · 派生血缘） <span class="panel-sub" id="whMetricSummary">派生指标口径以 {{ metric('指标名') }} 引用已登记指标</span></h3>
             </div>
             <div class="panel-body">

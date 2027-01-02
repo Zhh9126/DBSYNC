@@ -2580,3 +2580,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **/warehouse/sample-compare/run**（只读白名单）；两侧临时连接取行即用即断。
 - Oracle 171 真机：自比对齐 20 · 一致 20；限定列比对一致；负例拒绝。
 - 测试 10 例——biz **1424 例**全绿（1414+10）。
+
+
+## 252. Wave236：抽样比对前端入口 + 两侧表名（2027-01-02）
+
+- **API 两侧表名**（sourceTable/targetTable 缺省同 table）；结构对比页「抽样比对」按钮 + 差异明细表渲染。
+- Oracle 171 真机：跨表 ODS_USER vs DWD_ODS_USER_COPY（对齐 20 · 一致 20）。
+- biz **1439 例**全绿（前端轮）。

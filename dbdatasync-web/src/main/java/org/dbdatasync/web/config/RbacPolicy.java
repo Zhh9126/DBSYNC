@@ -127,6 +127,7 @@ public class RbacPolicy {
             "/warehouse/landscape/summary",
             "/warehouse/notify-hub/summary",
             "/warehouse/sample-compare/run",
+            "/warehouse/sample-compare/export",
             "/warehouse/notify-center/overview",
             "/warehouse/notify-channel/overview",
             "/warehouse/tracker/list",

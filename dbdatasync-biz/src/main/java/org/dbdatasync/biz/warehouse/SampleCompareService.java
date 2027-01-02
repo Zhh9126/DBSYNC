@@ -47,6 +47,9 @@ public class SampleCompareService {
     /**
      * 抽样比对（只读——两侧 SELECT）：sourceConnectorId / targetConnectorId / table / keyColumn 必填；
      * sampleSize 缺省 100（1~10000）；columns 逗号分隔（空=全部列）。
+     *
+     * <p>Wave236：支持 sourceTable / targetTable 分别指定（两表名不同场景——如生产表与影子表/副本表比对；
+     * 缺省回落 table——向后兼容）。结果追加 identical 一致判定与 columnSummary 按列差异聚合。</p>
      */
     public JSONObject compare(Map<String, String> params) {
         Map<String, String> p = params == null ? new LinkedHashMap<String, String>() : params;
@@ -55,9 +58,11 @@ public class SampleCompareService {
         if (sourceId == null || targetId == null) {
             throw new IllegalArgumentException("源/目标连接器均不能为空");
         }
-        String table = trimToNull(p.get("table"));
+        String tableParam = trimToNull(p.get("table"));
+        String sourceTable = SampleCompareRegistry.resolveTable(tableParam, p.get("sourceTable"));
+        String targetTable = SampleCompareRegistry.resolveTable(tableParam, p.get("targetTable"));
         String keyColumn = trimToNull(p.get("keyColumn"));
-        if (table == null) {
+        if (sourceTable.isEmpty() || targetTable.isEmpty()) {
             throw new IllegalArgumentException("表名不能为空");
         }
         if (keyColumn == null) {
@@ -65,16 +70,34 @@ public class SampleCompareService {
         }
         int sampleSize = SampleCompareRegistry.normalizeSampleSize(p.get("sampleSize"));
         List<String> columns = SampleCompareRegistry.parseColumns(p.get("columns"));
-        List<Map<String, Object>> sourceRows = fetchRows(sourceId, table, keyColumn, sampleSize, columns);
-        List<Map<String, Object>> targetRows = fetchRows(targetId, table, keyColumn, sampleSize, columns);
+        List<Map<String, Object>> sourceRows = fetchRows(sourceId, sourceTable, keyColumn, sampleSize, columns);
+        List<Map<String, Object>> targetRows = fetchRows(targetId, targetTable, keyColumn, sampleSize, columns);
         JSONObject diff = SampleCompareRegistry.diffRows(sourceRows, targetRows, keyColumn, columns);
-        diff.put("table", table);
+        diff.put("table", sourceTable);
+        diff.put("sourceTable", sourceTable);
+        diff.put("targetTable", targetTable);
         diff.put("sampleSize", sampleSize);
         diff.put("sourceConnectorId", sourceId);
         diff.put("targetConnectorId", targetId);
         diff.put("sourceRows", sourceRows.size());
         diff.put("targetRows", targetRows.size());
+        diff.put("columnSummary", SampleCompareRegistry.summarizeByColumn(diff));
         return diff;
+    }
+
+    /**
+     * 差异明细导出（Wave236——只读）：执行抽样比对后按 SampleCompareRegistry.buildDiffExport 输出 CSV；
+     * 附源/目标表名 · 抽样行数 · 连接器 ID。
+     */
+    public JSONObject compareExport(Map<String, String> params) {
+        JSONObject diff = compare(params);
+        JSONObject export = SampleCompareRegistry.buildDiffExport(diff);
+        export.put("sourceConnectorId", diff.getString("sourceConnectorId"));
+        export.put("targetConnectorId", diff.getString("targetConnectorId"));
+        export.put("sourceTable", diff.getString("sourceTable"));
+        export.put("targetTable", diff.getString("targetTable"));
+        export.put("sampleSize", diff.getIntValue("sampleSize"));
+        return export;
     }
 
     /** 单侧抽样取行（临时连接——列名原样 / 大写两版都存以便键大小写容错） */

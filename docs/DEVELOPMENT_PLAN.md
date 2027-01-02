@@ -2745,3 +2745,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **补验**（并发会话交付后本会话核实）：/warehouse/sample-compare/run 真机复验——ODS_USER 自比 sampleSize=5（对齐 5 · 一致 5 · 不一致 0 · comparedColumns NAME/BAL）· columns=ID,NAME 限定列（对齐 3 · 一致 3 · comparedColumns NAME）· 负例：keyColumn 缺失→「排序列（keyColumn）不能为空」· 表名注入 ODS_USER;DROP→「表名格式非法（仅字母数字下划线）」· sampleSize=abc→「抽样行数必须为整数: abc」。
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；磁盘 94%；数仓质量 65 轮 PASS（runAt 13:37）；站点巡检 67/0 含「手册基线：文档基线：Wave235」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 201 · PLAN 201 · Wave 覆盖差 0 · 单调性到 Wave235）；错误日志 10491 行（新增 14 行，top3 PSQLException/ORA-01033/KSQLException——外部依赖故障如实记录）；外部源 170 kb=FAIL——170 Kingbase 故障如实记录）；`python3 tools/check_manual_sync.py` 通过。
 - 下一步（Wave236）：抽样比对跨库真机（170 恢复后 Gauss→MySQL 两侧一致性）/ 前端比对入口（对比页挂抽样按钮）；或规则趋势可视化增强。
+
+
+## 215. Wave236 交付（2027-01-02 14:30）：抽样比对前端入口 + 两侧表名（Wave235 接入结构对比页）
+
+- **交付**：
+  - **API 扩展**：sample-compare 支持两侧不同表名（sourceTable/targetTable 缺省同 table——表对 src|tgt 形态直通）。
+  - **结构对比页挂载**：抽样比对参数区（排序列/抽样行数）+「抽样比对」按钮（表对解析 + 列清单复用）+ 结果渲染（差异明细表 + 行缺失提示）。
+- **Oracle 171 真机验证**：跨表比对 ODS_USER vs DWD_ODS_USER_COPY（对齐 20 · 一致 20——两侧表名直通）；服务端 js 双确认。
+- **测试**：biz 全量回归 **1439 例全绿**（1424+15·前端轮无新 Java 测试）。
+- 下一步（Wave237）：抽样比对差异场景真机（造差异数据检出列值/行缺失）/ 跨库真机（170 恢复后 Gauss→MySQL）；或规则趋势可视化增强。
