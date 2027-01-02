@@ -2574,7 +2574,7 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **手册**：26.17 规则维度趋势与导出小节 + 变更记录 Wave234 行 + 文档基线 Wave234。
 
 
-## 249. Wave235：行级抽样比对（2027-01-02）
+## 251. Wave235：行级抽样比对（2027-01-02）
 
 - **SampleCompareRegistry 纯函数**：抽样参数/列解析/SQL 方言（FETCH/LIMIT）/**diffRows 行级差异**（key 对齐 + 行缺失 + 列值明细 + null 容错）。
 - **/warehouse/sample-compare/run**（只读白名单）；两侧临时连接取行即用即断。
