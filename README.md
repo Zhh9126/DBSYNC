@@ -2697,3 +2697,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **/warehouse/metrics/domain-summary**（只读白名单）；前端「域总览」按钮。
 - Oracle 171 真机：能力就绪 11/11 · 已执行 2/2 · 血缘节点 2 边 1。
 - 测试 21 例——biz **1638 例**全绿（1617+21）。
+
+
+## 266. Wave250：指标域总览归档快照与趋势对比（2027-01-02）
+
+- **MetricDomainArchiveRegistry 纯函数**：snapshotOf（总览 → 快照 · fingerPrint）/ mergeSnapshot（同指纹替换不增条 + 环形保留 30 条）/ diff（13 项数值 + 健康度对比 · 仅收录变化项）/ trendSeries / buildTrendSvg（能力就绪度与已覆盖指标双折线 · 按各自峰值归一）/ buildView / archiveOf。
+- **/warehouse/metrics/domain-archive**（写端点）＋ **/warehouse/metrics/domain-archive-view**（只读白名单）；前端「归档快照」「归档查看」按钮。
+- Oracle 171 真机：首次归档 DS1798896203293 → 同指纹替换不增条 → 2 快照对比 10 项变化（健康度 PARTIAL → HEALTHY）＋双折线 1457B。
+- 测试 30 例——biz **1668 例**全绿（1638+30）。

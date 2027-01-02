@@ -1668,6 +1668,75 @@
         });
     };
 
+    /** Wave250：指标域总览归档快照（当期域总览 → 归档 + 对比上次 + 趋势折线） */
+    window.whLoadMetricDomainArchive = function () {
+        doPoster('/warehouse/metrics/domain-archive', {}, function (response) {
+            window.whRenderMetricArchive(response, true);
+        });
+    };
+
+    /** Wave250：指标域归档查看（只读——最新 / 上次 / 对比 / 趋势折线 SVG） */
+    window.whLoadMetricDomainArchiveView = function () {
+        doPoster('/warehouse/metrics/domain-archive-view', {}, function (response) {
+            window.whRenderMetricArchive(response, false);
+        });
+    };
+
+    /** Wave250：指标域归档结果渲染（归档与查看共用——播报行 + 对比明细 + 趋势 SVG） */
+    window.whRenderMetricArchive = function (response, archived) {
+        var box = document.getElementById('whMetricArchiveBox');
+        var trendBox = document.getElementById('whMetricArchiveTrendBox');
+        if (!response || !response.success) {
+            var msg = (archived ? '指标域归档失败：' : '指标域归档查看失败：') + ((response && response.message) || '未知错误');
+            if (box) {
+                box.style.display = 'block';
+                box.textContent = msg;
+            }
+            if (trendBox) {
+                trendBox.innerHTML = '';
+            }
+            growl(msg, 'danger');
+            return;
+        }
+        var d = response.data || {};
+        var lines = [];
+        lines.push(d.summaryLine || '指标域归档已生成');
+        var latest = d.latest || null;
+        if (latest) {
+            var when = latest.capturedAt ? new Date(latest.capturedAt).toLocaleString() : '-';
+            lines.push('最近快照：' + (latest.snapshotId || '-') + '（' + when + '）· 健康度 ' + (latest.health || '-')
+                + ' · 指标 ' + (latest.metricCount || 0) + ' 个（原子 ' + (latest.atomicCount || 0)
+                + ' · 派生 ' + (latest.derivedCount || 0) + '）');
+            lines.push('查询与血缘：执行 ' + (latest.runCount || 0) + ' 次 · 已覆盖指标 ' + (latest.queriedMetricCount || 0)
+                + '/' + (latest.metricCount || 0) + '（' + (latest.queriedRatio || 0) + '%）· 血缘节点 '
+                + (latest.lineageNodeCount || 0) + ' · 边 ' + (latest.lineageEdgeCount || 0)
+                + ' · 能力就绪 ' + (latest.capabilityReadyCount || 0) + '/' + (latest.capabilityTotalCount || 0));
+        }
+        var diff = d.diff || {};
+        if (diff.comparable) {
+            lines.push(diff.summaryLine || '');
+            (diff.changes || []).forEach(function (c) {
+                lines.push('  · ' + (c.label || c.field || '') + '：' + c.before + ' → ' + c.after
+                    + '（' + (c.deltaText || '') + '）');
+            });
+        } else if (diff.summaryLine) {
+            lines.push(diff.summaryLine);
+        }
+        if (d.snapshotId) {
+            lines.push('本次快照：' + d.snapshotId + ' · 归档条数 ' + (d.total || 0)
+                + (d.replaced ? '（指纹一致刷新时间）' : '') + (d.dropped ? ' · 已裁剪最旧 ' + d.dropped + ' 条' : ''));
+        }
+        var trend = d.trend || {};
+        if (trendBox) {
+            trendBox.innerHTML = trend.svg || '';
+        }
+        if (box) {
+            box.style.display = 'block';
+            box.textContent = lines.join('\n');
+        }
+        growl(d.summaryLine || (archived ? '指标域归档已生成' : '指标域归档查看已生成'), 'success');
+    };
+
     /** Wave211：指标目录视图（主题域分组 + 维度索引 + 汇总） */
     window.whLoadMetricCatalog = function () {
         setMetricPreview('目录计算中…');

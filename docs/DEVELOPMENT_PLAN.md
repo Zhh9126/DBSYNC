@@ -3050,3 +3050,38 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **接管处置**：并发会话 21 例测试已绿后停摆（全量回归未实际启动）——本会话接管收尾。
 - **测试**：Wave249DomainSummaryTest 21 例——biz 全量回归 **1638 例全绿**（1617+21）。
 - 下一步（Wave250）：指标域收口完成（Wave209~249 演进归档）；或跨库真机（170 Kingbase 恢复后 Gauss→MySQL）；或方向 F2/数据资产深化。
+
+## 229. Wave250 交付（2027-01-02 21:55）：指标域总览归档快照与趋势对比（方向 E 收口归档——Wave209~249 演进归档）
+
+- **选型说明**（承接 Wave249「下一步」第一条「指标域收口完成（Wave209~249 演进归档）」+ 对标 dbt / 数据地图「资产快照留档 + 趋势」）：Wave249 指标域总览（/warehouse/metrics/domain-summary）只反映当期一次性状态——指标数 / 执行覆盖 / 能力就绪度是否在演进、「这轮比上轮变好还是变差」无从回答，缺少历史快照留痕与前后对比。本轮补齐：**指标域总览归档快照与趋势对比**——把当期总览归档为快照（同指纹刷新时间不增条 · 环形保留 30 条 · 上限 100），与上次归档对比（13 项数值 + 健康度），并绘制「能力就绪度 / 已覆盖指标」双折线趋势 SVG。
+- **交付**（数仓方向 E 收口归档——指标域总览归档快照与趋势对比）：
+  - **MetricDomainArchiveRegistry**（biz/warehouse 纯函数，可单测）：
+    - `snapshotOf(summary, capturedAt)`——总览 → 快照（snapshotId=DS+capturedAt · capturedAt · health（空 → EMPTY）· metricCount / atomicCount / derivedCount / domainCount / dimensionCount / runCount / queriedMetricCount / unqueriedCount / queriedRatio / totalDurationMs / avgDurationMs / lineageNodeCount / lineageEdgeCount / lineageCycleFree / capabilityReadyCount / capabilityTotalCount / summaryLine / fingerPrint）；总览 null → 零值快照（health EMPTY · summaryLine 空串）；
+    - `fingerprintOf(snapshot)`——快照指纹「健康度|指标数|执行次数|已覆盖指标|血缘节点|能力就绪|能力总数」，指纹一致视为总览无变化（刷新时间不增条）；
+    - `mergeSnapshot(snapshots, snapshot, maxKeep)`——按时间升序存储；新快照指纹与最后一条一致 → 替换最后一条（replaced=true 不增条）· 否则追加（appended=true）· 环形裁剪最旧（dropped 计数）；输出 {snapshots, appended, replaced, dropped, total}；
+    - `normalizeKeep / parseMaxKeep`——保留条数归一（空 / 非数字 / ≤0 → 30 · >100 → 100）；
+    - `diff(before, after)`——13 项数值（指标数 / 原子指标 / 派生指标 / 主题域 / 维度 / 执行次数 / 已覆盖指标 / 覆盖率% / 平均耗时ms / 血缘节点 / 血缘边 / 血缘无环（bool）/ 能力就绪）+ 健康度对比；仅收录变化项 {field, label, before, after, delta, deltaText} + increasedCount / decreasedCount + changed / changeCount / healthBefore / healthAfter / healthChanged + summaryLine（「总览归档对比：无变化」/「N 项变化——健康度 A → B · 指标数 X → Y（+d）· … 等」/「无法对比（缺少历史快照）」）；任一入参 null → comparable=false；
+    - `trendSeries(snapshots)`——按 capturedAt 升序 → {count, times, readyCounts, queriedCounts, metricCounts, healths}；
+    - `buildTrendSvg(snapshots)`——双折线 SVG（能力就绪度 #2563eb / 已覆盖指标 #16a34a · 按各自峰值归一 · 数据点 `<title>` 悬浮提示「能力就绪度 N」/「已覆盖指标 N」· 最多 6 个时间轴标签 MM-dd HH:mm · 图例「能力就绪度（峰值 N）」/「已覆盖指标（峰值 N）」· 无快照占位 660×120「暂无归档快照」）；
+    - `buildView(snapshots)`——最新 / 上次 / 对比 / 趋势 / 播报行（「暂无归档快照」/「共 N 次快照 · 最近 MM-dd HH:mm · 指标 N 个 · 能力就绪 k/t · 暂无对比基线|较上次 c 项变化」）；
+    - `archiveOf(snapshots, summary, capturedAt, maxKeep)`——归档编排（快照 + 归并 + 查看 + 播报行：「首次归档 DSx」/「新增快照 DSx · 较上次 c 项变化」/「快照指纹一致，刷新时间 DSx」/「已裁剪最旧 d 条」），mergedSnapshots（升序）供 Service 持久化；
+    - `changeTotalOf / formatTime / xmlEscape / plotX / plotY` 与私有工具 intOf / longOf / rateOf / flagValue / trim。
+  - **MetricDomainArchiveService**（@Service）：`archive(params)`（写——metricDomainSummaryService.domainSummary → archiveOf → 原子写 warehouse-metric-domain-archive.json（先删目标再 move）· synchronized）；`archiveView(params)`（只读——不写任何落盘文件；输出 + mode=VIEW）。
+  - **MetricController**：POST `/warehouse/metrics/domain-archive`（写端点）与 POST `/warehouse/metrics/domain-archive-view`（只读白名单 +1 · RbacPolicy READ_ONLY_POST_ENDPOINTS 对齐）。
+  - **前端**：指标管理区块新增「归档快照」「归档查看」按钮（whLoadMetricDomainArchive / whLoadMetricDomainArchiveView）+ 提示行 whMetricArchiveHint + 趋势容器 whMetricArchiveTrendBox + 输出框 whMetricArchiveBox；warehouse.js 新增 `whLoadMetricDomainArchive` / `whLoadMetricDomainArchiveView` / `whRenderMetricArchive`（归档与查看共用渲染——播报行 + 最近快照 + 对比明细 + 趋势 SVG）。
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 常驻两指标 用户数 / 用户数占比）：
+  - **初始查看**：total=0 · summaryLine「指标域归档：暂无归档快照」· diff.comparable=false「总览归档对比：无法对比（缺少历史快照）」· trend empty=true · 占位 SVG 296 字节（660×120）；
+  - **首次归档**：appended=true · replaced=false · dropped=0 · total=1 · snapshotId=DS1798896203293 · summaryLine「指标域归档：首次归档 DS1798896203293（指标 2 个 · 能力就绪 11/11 · 健康度 HEALTHY）」· latest.fingerPrint「HEALTHY|2|6|2|2|11|11」· 趋势 1 点 SVG 1181 字节（2 polyline / 2 title / #2563eb 3 处 / #16a34a 3 处）· diff comparable=false；
+  - **同指纹再次归档**：appended=false · replaced=true · total=1（不增条）· snapshotId=DS1798896203320 · summaryLine「指标域归档：快照指纹一致，刷新时间 DS1798896203320（指标 2 个 · 能力就绪 11/11 · 健康度 HEALTHY）」；
+  - **maxKeep 参数**：maxKeep=2 → replaced=true · total=1 · dropped=0（指纹一致路径不触发裁剪）；
+  - **查看（1 次快照）**：total=1 · summaryLine「指标域归档：共 1 次快照 · 最近 01-02 21:23 · 指标 2 个 · 能力就绪 11/11 · 暂无对比基线」· diff comparable=false · 趋势 1 点 1181 字节；
+  - **多快照对比 + 双点趋势**（归档文件含一条历史快照 DS1798800000000 · PARTIAL · 指标 1 · 执行 2 · 能力就绪 9/11）：total=2 · diff comparable=true · changed=true · changeCount=9 · healthChanged=true（PARTIAL → HEALTHY）· increased=9 · decreased=0 · summaryLine「总览归档对比：10 项变化——健康度 PARTIAL → HEALTHY · 指标数 1 → 2（+1） · 派生指标 0 → 1（+1） · 维度 1 → 3（+2） 等」（前 4 项列举 + 等）· changes 首项 metricCount 1 → 2（+1）· 趋势 2 点双折线 SVG 1457 字节（2 polyline · 6 circle = 4 数据点 + 2 图例 · 4 title）· ready 峰值 11 点值 [9, 11] · queried 峰值 2 点值 [1, 2] · view 播报行「指标域归档：共 2 次快照 · 最近 01-02 21:23 · 指标 2 个 · 能力就绪 11/11 · 较上次 10 项变化」；
+  - **归档后同指纹刷新**：replaced=true · total=2 · snapshotId=DS1798896224898 · 对比仍 10 项变化；
+  - **负例与权限**：未登录 POST domain-archive → 302；未登录 POST domain-archive-view → 302；
+  - **页面锚点**：/warehouse/index（登录态）200（75085 字节）whLoadMetricDomainArchive=2 · whLoadMetricDomainArchiveView=1 · whMetricArchiveHint=1 · whMetricArchiveTrendBox=1 · 归档快照=2；服务端 js /js/warehouse/warehouse.js 200（148869 字节）/warehouse/metrics/domain-archive=2 · domain-archive-view=1 · whRenderMetricArchive=3；
+  - **常驻数据未动**：指标目录仍为 [用户数, 用户数占比]（ODS_USER 未改动）；归档文件 warehouse-metric-domain-archive.json 位于 run-wave32（运行数据不入库）。
+- **测试**：**Wave250DomainArchiveTest 30 例**（快照字段提取 / null 总览容错 / 指纹一致与差异 / 首次追加 / 同指纹替换 / 不同指纹追增 / 环形裁剪 / 保留条数归一与解析 / 变更空入参 / 无变化对比 / 数值多变化与增删统计 / 比率与布尔变化 / 仅健康度变化 / 不可比 / 负向减少 / 趋势序列升序与空 / 趋势 SVG 结构与图例与悬浮提示 / 占位 SVG / 单快照查看 / 多快照查看 / 首次归档 / 同指纹归档 / 新增归档 / 裁剪播报 / XML 转义 / 时间格式 / 字符串数字容错 / 不改入参 / 单点居中）——biz 全量回归 **1668 例全绿**（1638+30 · 200 个测试类 0 失败 0 错误 0 跳过 · surefire 实跑口径）。
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；趋势累计 35 次 / 连续失败 0 / 磁盘 95%（<97%）；0.65 段数仓链路（SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=87 last=01-02 21:06 models=1 fail=0 / 质量报告告警 alerts=16 unread=10 threshold=95.0 consecutiveFail=3 window=10 last=01-02 12:04 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms / 表数据追踪 rounds=20 last=01-02 20:58 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=20 last=01-02 21:16 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项）；0.7 段错误日志 15955 行（新增 201 行，top3 PSQLException 72 · ORA-01033 70 · KSQLException 70——170 Kingbase 等外部依赖故障如实记录）；0.8 段数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 2027-01-02 21:06 · 历史 87 轮）；0.85 段入仓链路 监控 4 项（正常 0 · 延迟 0 · 严重 4 · 未知 0 · 恢复 0——外部依赖如实记录 · 历史 11 轮 · 任务目录 12 个）；站点巡检 PASS=67 FAIL=0；五环 PASS=7 FAIL=0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）。
+
+- **文档更新后二次巡检**（手册基线 Wave250 经重启刷新资源后核实）：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（站点巡检 PASS=67 FAIL=0 含「手册基线：文档基线：Wave250」；五环 PASS=7 FAIL=0；文档门禁 PASS；双索引 PASS——README 摘要章 216 · PLAN 交付节 216 · Wave 覆盖差 0 · PLAN 单调性到 Wave250；/manual 200（587232 字节）渲染 Wave250 命中 8 处 · domain-archive 5 处；累计失败 0）。
+- 下一步（Wave251）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或指标域归档延伸（归档快照按健康度分档着色 / 归档趋势导出 / 归档快照清理入口）；或质量报告导出 / 阈值告警延伸；或入仓链路运维对接巡检（方向 F 深化）。

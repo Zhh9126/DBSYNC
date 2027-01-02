@@ -4,6 +4,7 @@
 package org.dbdatasync.web.controller.warehouse;
 
 import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.MetricDomainArchiveService;
 import org.dbdatasync.biz.warehouse.MetricDomainSummaryService;
 import org.dbdatasync.biz.warehouse.MetricHistoryDrillService;
 import org.dbdatasync.biz.warehouse.MetricHotspotDrillService;
@@ -58,6 +59,9 @@ public class MetricController {
 
     @Resource
     private MetricDomainSummaryService metricDomainSummaryService;
+
+    @Resource
+    private MetricDomainArchiveService metricDomainArchiveService;
 
     /** 指标目录（只读——domain/metricType/keyword 可选过滤 + 汇总） */
     @PostMapping("/list")
@@ -187,6 +191,28 @@ public class MetricController {
             return RestResult.restSuccess(metricDomainSummaryService.domainSummary());
         } catch (Exception e) {
             logger.warn("指标域总览查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标域总览归档快照（写——Wave250：当期总览归档 + 同指纹刷新时间 + 环形保留 + 对比上次 + 趋势折线；maxKeep 可选） */
+    @PostMapping("/domain-archive")
+    public RestResult domainArchive(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricDomainArchiveService.archive(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标域归档失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标域归档查看（只读——Wave250：最新 / 上次 / 对比 / 趋势折线 SVG，不写落盘） */
+    @PostMapping("/domain-archive-view")
+    public RestResult domainArchiveView(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricDomainArchiveService.archiveView(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标域归档查看失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

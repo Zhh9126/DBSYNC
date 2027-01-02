@@ -532,6 +532,12 @@
                     <button type="button" class="btn btn-default" onclick="window.whLoadMetricDomainSummary()">
                         <i class="fa fa-dashboard" aria-hidden="true"></i> 域总览
                     </button>
+                    <button type="button" class="btn btn-default" onclick="window.whLoadMetricDomainArchive()">
+                        <i class="fa fa-archive" aria-hidden="true"></i> 归档快照
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whLoadMetricDomainArchiveView()">
+                        <i class="fa fa-history" aria-hidden="true"></i> 归档查看
+                    </button>
                 </div>
                 <pre id="whMetricPreview" class="text-tertiary" style="font-size:12px; max-height:180px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">编译预览与血缘将在此展示</pre>
                 <div id="whMetricLineageSpeedHint" style="margin-top:6px; font-size:12px; color:var(--text-tertiary,#94a3b8);">执行标注图圆点分档：快 ≤1s（绿）· 中 ≤5s（黄）· 慢 >5s（红）——「执行标注图」按钮生成</div>
@@ -544,6 +550,9 @@
                 <div id="whMetricDrillChartBox" style="margin-top:8px; text-align:center; overflow-x:auto;"></div>
                 <div id="whMetricDomainSummaryHint" style="margin-top:6px; font-size:12px; color:var(--text-tertiary,#94a3b8);">指标域总览：聚合指标目录 / 查询活力 / 血缘健康 + 能力编目就绪状态（Wave209~248 收口复盘）——「域总览」按钮生成</div>
                 <pre id="whMetricDomainSummaryBox" class="text-tertiary" style="display:none; margin-top:8px; font-size:12px; max-height:220px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;"></pre>
+                <div id="whMetricArchiveHint" style="margin-top:6px; font-size:12px; color:var(--text-tertiary,#94a3b8);">指标域归档：把当期域总览（目录/查询/血缘/能力就绪度）归档为快照（同指纹刷新时间不增条 · 环形保留 30 条），并对比上次归档变化、绘制能力就绪度与已覆盖指标趋势折线——「归档快照」写入归档 · 「归档查看」只读查看</div>
+                <div id="whMetricArchiveTrendBox" style="margin-top:8px; text-align:center; overflow-x:auto;"></div>
+                <pre id="whMetricArchiveBox" class="text-tertiary" style="display:none; margin-top:8px; font-size:12px; max-height:220px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;"></pre>
                 <table class="table" style="margin-top:12px;">
                     <thead>
                     <tr><th>指标名</th><th>类型</th><th>维度</th><th>单位</th><th>口径 SQL</th><th>操作</th></tr>
