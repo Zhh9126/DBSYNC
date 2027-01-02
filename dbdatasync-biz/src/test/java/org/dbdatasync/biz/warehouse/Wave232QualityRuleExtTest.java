@@ -200,10 +200,10 @@ public class Wave232QualityRuleExtTest {
 
     @Test
     public void testTemplatesExtended() {
-        assertEquals(6, QualityRuleRegistry.TEMPLATES.size());
+        assertEquals(8, QualityRuleRegistry.TEMPLATES.size());
         assertEquals(QualityRuleRegistry.RULE_REGEX_MATCH, QualityRuleRegistry.TEMPLATES.get(4).get("code"));
         assertEquals(QualityRuleRegistry.RULE_VALUE_RANGE, QualityRuleRegistry.TEMPLATES.get(5).get("code"));
-        assertEquals(6, QualityRuleRegistry.ruleCodes().size());
+        assertEquals(8, QualityRuleRegistry.ruleCodes().size());
         assertTrue(QualityRuleRegistry.ruleCodes().contains(QualityRuleRegistry.RULE_REGEX_MATCH));
         assertTrue(QualityRuleRegistry.ruleCodes().contains(QualityRuleRegistry.RULE_VALUE_RANGE));
     }

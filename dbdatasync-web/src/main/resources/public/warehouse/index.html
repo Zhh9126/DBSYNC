@@ -194,11 +194,11 @@
                         </select>
                     </div>
                     <div>
-                        <label class="form-label" for="whQColumn">目标列（NULL_RATE/UNIQUE_PK/ENUM_VALID/REGEX_MATCH/VALUE_RANGE 用）</label>
+                        <label class="form-label" for="whQColumn">目标列（NULL_RATE/UNIQUE_PK/ENUM_VALID/REGEX_MATCH/VALUE_RANGE/DISTINCT_COUNT 用；FRESHNESS 填时间列）</label>
                         <input id="whQColumn" class="form-input" type="text" placeholder="如 NAME"/>
                     </div>
                     <div>
-                        <label class="form-label" for="whQThreshold">阈值（空值率/非法或越界占比/波动 %）</label>
+                        <label class="form-label" for="whQThreshold">阈值（空值率/非法或越界占比/波动 %；FRESHNESS 为最大时效小时数）</label>
                         <input id="whQThreshold" class="form-input" type="text" placeholder="如 5.0"/>
                     </div>
                 </div>
@@ -230,8 +230,12 @@
                         <input id="whQMaxValue" class="form-input" type="text" placeholder="如 100"/>
                     </div>
                     <div>
+                        <label class="form-label" for="whQDistinctRange">去重数范围（DISTINCT_COUNT 用——min,max）</label>
+                        <input id="whQDistinctRange" class="form-input" type="text" placeholder="如 1,100 或 ,100"/>
+                    </div>
+                    <div>
                         <label class="form-label" for="whQRuleExtHint">扩展规则说明</label>
-                        <input id="whQRuleExtHint" class="form-input" type="text" value="REGEX_MATCH 不匹配占比 % / VALUE_RANGE 越界占比 %" readonly/>
+                        <input id="whQRuleExtHint" class="form-input" type="text" value="REGEX_MATCH 不匹配占比 % / VALUE_RANGE 越界占比 % / DISTINCT_COUNT 去重数区间 / FRESHNESS 最大时效小时数" readonly/>
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-4 mb-3">

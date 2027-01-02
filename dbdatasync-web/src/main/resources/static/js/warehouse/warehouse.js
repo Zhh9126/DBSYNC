@@ -615,6 +615,7 @@
             regexPattern: val('whQRegexPattern'),
             minValue: val('whQMinValue'),
             maxValue: val('whQMaxValue'),
+            distinctRange: val('whQDistinctRange'),
             connectorId: val('whQConnectorId'),
             database: val('whQDatabase'),
             schema: val('whQSchema')
@@ -650,6 +651,9 @@
             var html = '';
             bindings.forEach(function (b) {
                 var detail = b.threshold || '';
+                if (b.ruleCode === 'FRESHNESS' && b.threshold) {
+                    detail += ' h';
+                }
                 if (b.enumValues) {
                     detail += (detail ? ' · ' : '') + '枚举 ' + b.enumValues;
                 }
@@ -661,6 +665,9 @@
                 }
                 if (b.minValue || b.maxValue) {
                     detail += (detail ? ' · ' : '') + '范围 [' + (b.minValue || '') + ', ' + (b.maxValue || '') + ']';
+                }
+                if (b.distinctRange) {
+                    detail += (detail ? ' · ' : '') + '去重范围 ' + b.distinctRange;
                 }
                 html += '<tr>'
                     + '<td>' + esc(b.modelName) + '</td>'

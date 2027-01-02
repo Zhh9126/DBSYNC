@@ -2671,3 +2671,34 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；服务健康 200；磁盘 94%（<97%）；0.65 段 SCD2 物化 runs=2 / 质量报告 rounds=57 last=01-02 11:09 models=1 fail=0 / 质量报告告警 alerts=13 unread=7 / 指标执行 runs=6 / 表数据追踪 rounds=20 last=01-02 10:47 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 rounds=20 last=01-02 11:09 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项；0.7 段 错误日志 8722 行（新增 103 行，top3 PSQLException 73 · ORA-01033 70 · KSQLException 70——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 11:09 · 历史 57 轮）；0.85 段 入仓链路 监控 4 项（严重 4——外部依赖如实记录）；站点巡检 67/0 含「手册基线：文档基线：Wave232」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 摘要章 198 · PLAN 交付节 198 · Wave 覆盖差 0 · PLAN 单调性到 Wave232）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（手册内部基线与变更记录自洽 Wave232）。
 - 下一步（Wave233）：质量规则体系继续深化（如 DISTINCT_COUNT 去重计数 / FRESHNESS 时效性规则——需方言时间函数评估）；或数据对比抽样深化；或真机窗口补齐（170 Kingbase 恢复后全链路）。
+
+## 212. Wave233 交付（2027-01-02 12:00）：质量规则模板再扩展（DISTINCT_COUNT 去重计数 + FRESHNESS 时效性——数据质量规则体系深化）
+
+- **选型说明**（承接 Wave232「下一步」）：170 Kingbase 仍故障、浏览器 MCP 不可用——选质量规则体系继续深化（无外部依赖、纯函数可单测、Oracle 171 可真机闭环）；规则模板 6 → 8 类（新增数据丰满度约束 DISTINCT_COUNT 与数据新鲜度约束 FRESHNESS）。
+- **交付**（数仓方向 D 深化——规则模板 6 → 8 类）：
+  - **QualityRuleRegistry 扩展**（biz/warehouse 纯函数，可单测）：
+    - 新增规则码 **DISTINCT_COUNT（去重计数）** / **FRESHNESS（时效性）**；TEMPLATES 6 → 8 项（默认阈值 0 / 24.0 小时 + 说明）；ruleCodes 8 项；
+    - `evaluateDistinctCount(distinctCount, total, minDistinct, maxDistinct)`：distinct 计数落在 [min, max] 闭区间即通过（单边缺省不限 · 空表 total=0 通过）；
+    - `evaluateFreshness(ageHours, maxAgeHours)`：列最大时间距今小时数 ≤ 阈值即通过（ageHours=null——空表或时间列全 NULL——失败 · 未来时间负值通过）；
+    - `parseDistinctRange(raw)`（「min,max」两侧非负整数可留一侧 → Long[2]，非法抛中文消息）+ `validateDistinctRange`（空「去重计数规则须配置去重数范围（distinctRange，格式 min,max）」/ 无逗号或多数「去重数范围格式无效: X（应为 min,max，如 1,100 或 ,100）」/ 非整数「去重数必须为非负整数: X」/ min>max「最小去重数不能大于最大去重数: min=X, max=Y」）；
+    - `validateFreshnessThreshold(raw)`（空「时效性规则须配置最大时效小时数（threshold）」/ 非正数字面量「时效性阈值必须为正数: X」——数字字面量校验防 SQL 注入）；
+    - `validateRuleInputs` 六参重载（原四参委派向后兼容）：DISTINCT_COUNT → validateDistinctRange(distinctRange) / FRESHNESS → validateFreshnessThreshold(threshold)；
+    - `buildProfileStatSql` 八参重载（原七参委派、四参委派——向后兼容）：`freshness_age` 统计列（Oracle `ROUND((SYSDATE - CAST(MAX(col) AS DATE)) * 24, 2)` / MySQL `ROUND(TIMESTAMPDIFF(MINUTE, MAX(col), NOW()) / 60, 2)` / 其它 PG 族 `ROUND(CAST(EXTRACT(EPOCH FROM (NOW() - MAX(col))) / 3600 AS NUMERIC), 2)`）；
+  - **QualityCheckService**：check 新增 `distinctRange` / `freshnessMaxAgeHours` 参数（非法入参中文拒绝不生成 SQL）+ stats 取 `freshness_age`（asDouble）+ DISTINCT_COUNT / FRESHNESS 规则评估分支；
+  - **QualityRuleBindingService**：bind 保存 distinctRange（validateRuleInputs 六参校验拒绝非法配置不落盘——FRESHNESS 校验 threshold 小时数）；buildRuleParams 透传 distinctRange + threshold 映射 freshnessMaxAgeHours；
+  - **前端**：数据质量区块列/阈值标签扩展（DISTINCT_COUNT / FRESHNESS 说明）+ 绑定表单新增「去重数范围（DISTINCT_COUNT 用——min,max）」输入 whQDistinctRange + 扩展规则说明行更新；绑定列表详情列「去重范围 X」+ FRESHNESS 阈值带 h 后缀（js whSaveQualityBinding 增加 distinctRange + whLoadQualityBindings 详情扩展）；
+  - **测试**：**Wave233QualityRuleExt2Test 23 例**（评估通过/失败/边界/空表 · 负时效/null 时效 · 范围解析 · 范围校验 · 时效阈值校验 · 六参校验分派 · 三方言 freshness SQL · 无列/旧签名兼容 · 绑定参数映射 ×2 · 模板清单 8）+ Wave232/Wave206 模板断言 6 → 8。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · SYSTEM.ODS_USER 20 行未动：ID 1-20 / NAME U1-U20 含 2 空 / BAL 100-2000 · ODS_USER 无时间列——FRESHNESS 用临时表 SYSTEM.W233_TS_TMP（ID NUMBER, TS DATE））：
+  - **基线**：templates 8 项（DISTINCT_COUNT 去重计数 0.0 · FRESHNESS 时效性 24.0）；既有绑定 2 条（NULL_RATE NAME 12 · UNIQUE_PK ID）不动；
+  - **DISTINCT_COUNT**：ID distinctRange=15,25 → distinctCount=20 pass（3 规则全通过 · minDistinct 15 / maxDistinct 25）；1,10 → fail 检出（20 超出上限）；,15 → fail（20 > 15 · minDistinct null）；10, → pass（maxDistinct null）；NAME distinctRange=15,25 → distinct=18 pass（NULL_RATE 10.0% fail 如实——2 空 NAME 不计 distinct）；
+  - **FRESHNESS**：W233_TS_TMP 插 SYSDATE / SYSDATE-1/24（1h 前）/ SYSDATE-30/24（30h 前）→ MAX=SYSDATE → freshness_age=0 · ageHours 0.0 pass（24h 阈值；0.01h 阈值亦 pass）；全天旧数据 SYSDATE-2（48h）→ ageHours=48.0 fail（24h）/ pass（72h 阈值）；TS 全 NULL → freshness_age null · ageHours null fail（无有效时间值）；ODS_USER 列 TS 不存在 →「质量统计查询失败: StatementCallback; bad SQL grammar ...」如实拒绝（ORA-00904 列不存在）；
+  - **负例 8 项**：freshnessMaxAgeHours=abc/0/-1 →「时效性阈值必须为正数: X」；distinctRange=abc/5/1,2,3 →「去重数范围格式无效: X（应为 min,max，如 1,100 或 ,100）」；distinctRange=10,5 →「最小去重数不能大于最大去重数: min=10, max=5」；distinctRange=, →「去重计数规则须配置去重数范围（distinctRange，格式 min,max）」；
+  - **绑定闭环**：bind 负例 5 项拒绝（FRESHNESS 无 threshold →「时效性规则须配置最大时效小时数（threshold）」/ threshold=0 →「时效性阈值必须为正数: 0」/ DISTINCT_COUNT 无 distinctRange / distinctRange=10,5 / distinctRange=abc——绑定总数仍 2）；正式绑定 DISTINCT_COUNT（ID · distinctRange 15,25 · connectorId）→ bindings/run → **checks=3 pass=3 fail=0 allPass=true**（NULL_RATE NAME · UNIQUE_PK ID · DISTINCT_COUNT ID）；临时绑定删除 → 恢复既有 2 条（warehouse-quality-rules.json bindings=2）；
+  - **收尾**：DROP SYSTEM.W233_TS_TMP（USER_TABLES 0）· ODS_USER=20 行未动；页面锚点 whQDistinctRange=2 / FRESHNESS=3 / DISTINCT_COUNT=3 / 去重数范围=1 全命中（59227 字节）+ JS whQDistinctRange=1 / distinctRange=3 / 去重范围=1 / FRESHNESS=1 全命中（116544 字节）。
+
+- **测试**：**Wave233QualityRuleExt2Test 23 例** + Wave232QualityRuleExtTest / Wave206QualityRuleTest 模板断言 6 → 8——biz 全量回归 **1401 例全绿**（1378 + 23 · surefire 实跑口径）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；服务健康 200；磁盘 94%（<97%）；0.65 段 SCD2 物化 runs=2 last=01-02 00:17 / 质量报告 rounds=58 last=01-02 11:37 models=1 fail=0 / 质量报告告警 alerts=13 unread=7 threshold=95.0 consecutiveFail=3 window=10 last=01-02 09:13 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 / 表数据追踪 rounds=20 last=01-02 11:17 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 rounds=20 last=01-02 11:09 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项；0.7 段 错误日志 9053 行（新增 317 行，top3 PSQLException 71 · ORA-01033 69 · KSQLException 69——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 11:37 · 历史 58 轮）；0.85 段 入仓链路 监控 4 项（严重 4——外部依赖如实记录）；站点巡检 67/0 含「手册基线：文档基线：Wave233」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 摘要章 199 · PLAN 交付节 199 · Wave 覆盖差 0 · PLAN 单调性到 Wave233）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave233）。
+
+- 下一步（Wave234）：质量规则体系深化收尾（如规则模板扩展的可视化模板说明 / 质量报告按规则码维度趋势聚合）；或数据对比抽样深化；或真机窗口补齐（170 Kingbase 恢复后全链路）。

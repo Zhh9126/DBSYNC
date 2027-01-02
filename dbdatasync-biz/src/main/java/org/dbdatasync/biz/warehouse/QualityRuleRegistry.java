@@ -44,6 +44,10 @@ public final class QualityRuleRegistry {
     public static final String RULE_REGEX_MATCH = "REGEX_MATCH";
     /** Wave232：数值范围（列值须落在 [minValue, maxValue]——越界占比 ≤ 阈值） */
     public static final String RULE_VALUE_RANGE = "VALUE_RANGE";
+    /** Wave233：去重计数（distinct 计数须落在 [minDistinct, maxDistinct] 区间） */
+    public static final String RULE_DISTINCT_COUNT = "DISTINCT_COUNT";
+    /** Wave233：时效性（列最大时间距今须 ≤ threshold 小时） */
+    public static final String RULE_FRESHNESS = "FRESHNESS";
 
     /** 规则模板清单（码/名/默认阈值/说明） */
     public static final List<Map<String, Object>> TEMPLATES = buildTemplates();
@@ -56,6 +60,8 @@ public final class QualityRuleRegistry {
         list.add(template(RULE_ROW_BASELINE, "行数波动", 20.0, "行数相对基线偏移 % ≤ 阈值——数据量异常检测"));
         list.add(template(RULE_REGEX_MATCH, "正则匹配", 1.0, "列值不匹配正则表达式占比 % ≤ 阈值——格式约束校验（需配 regexPattern）"));
         list.add(template(RULE_VALUE_RANGE, "数值范围", 1.0, "列值超出 [minValue, maxValue] 区间占比 % ≤ 阈值——值域约束校验（需配 minValue / maxValue）"));
+        list.add(template(RULE_DISTINCT_COUNT, "去重计数", 0, "distinct 计数落在 [minDistinct, maxDistinct] 区间——数据丰满度/唯一值规模校验（需配 distinctRange）"));
+        list.add(template(RULE_FRESHNESS, "时效性", 24.0, "列最大时间距今 ≤ 阈值小时数——数据新鲜度校验（需配 threshold 小时数 + 时间列）"));
         return list;
     }
 
@@ -172,6 +178,50 @@ public final class QualityRuleRegistry {
         return out;
     }
 
+    /**
+     * Wave233：去重计数评估（静态纯函数）：distinct 计数落在 [minDistinct, maxDistinct] 区间即通过；
+     * 单边缺省不限；空表（total=0）通过（与占比类规则空表语义一致）。
+     *
+     * @return 结果 {pass, distinctCount, total, minDistinct, maxDistinct}
+     */
+    public static Map<String, Object> evaluateDistinctCount(long distinctCount, long total, Long minDistinct, Long maxDistinct) {
+        boolean pass = true;
+        if (total > 0) {
+            if (minDistinct != null && distinctCount < minDistinct) {
+                pass = false;
+            }
+            if (maxDistinct != null && distinctCount > maxDistinct) {
+                pass = false;
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("pass", pass);
+        out.put("distinctCount", distinctCount);
+        out.put("total", total);
+        out.put("minDistinct", minDistinct);
+        out.put("maxDistinct", maxDistinct);
+        return out;
+    }
+
+    /**
+     * Wave233：时效性评估（静态纯函数）：列最大时间距今小时数 ≤ maxAgeHours 即通过；
+     * 无有效时间值（ageHours=null——空表或时间列全 NULL）失败。
+     *
+     * @return 结果 {pass, ageHours, threshold}
+     */
+    public static Map<String, Object> evaluateFreshness(Double ageHours, double maxAgeHours) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (ageHours == null) {
+            out.put("pass", false);
+            out.put("ageHours", null);
+        } else {
+            out.put("pass", ageHours <= maxAgeHours);
+            out.put("ageHours", round2(ageHours));
+        }
+        out.put("threshold", maxAgeHours);
+        return out;
+    }
+
     /** Wave232：数值字面量合法性（允许负号与小数——防 SQL 注入） */
     static boolean isValidNumberLiteral(String raw) {
         if (raw == null) {
@@ -223,17 +273,97 @@ public final class QualityRuleRegistry {
     }
 
     /**
+     * Wave233：去重数范围解析（静态纯函数）：格式 min,max（两侧均为非负整数，可留空一侧）。
+     *
+     * @return Long[2] {min, max}（缺省侧为 null）
+     * @throws IllegalArgumentException 格式非法（中文消息）
+     */
+    public static Long[] parseDistinctRange(String raw) {
+        String err = validateDistinctRange(raw);
+        if (err != null) {
+            throw new IllegalArgumentException(err);
+        }
+        String[] arr = raw.trim().split(",", -1);
+        Long min = arr[0].trim().isEmpty() ? null : Long.valueOf(arr[0].trim());
+        Long max = arr[1].trim().isEmpty() ? null : Long.valueOf(arr[1].trim());
+        return new Long[]{min, max};
+    }
+
+    /**
+     * Wave233：去重数范围校验（静态纯函数）：统一为「min,max」格式，非负整数，min ≤ max。
+     *
+     * @return 错误消息；null = 合法
+     */
+    public static String validateDistinctRange(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "去重计数规则须配置去重数范围（distinctRange，格式 min,max）";
+        }
+        String t = raw.trim();
+        int comma = t.indexOf(',');
+        if (comma < 0 || t.indexOf(',', comma + 1) >= 0) {
+            return "去重数范围格式无效: " + t + "（应为 min,max，如 1,100 或 ,100）";
+        }
+        String min = t.substring(0, comma).trim();
+        String max = t.substring(comma + 1).trim();
+        if (min.isEmpty() && max.isEmpty()) {
+            return "去重计数规则须配置去重数范围（distinctRange，格式 min,max）";
+        }
+        if (!min.isEmpty() && !min.matches("\\d+")) {
+            return "去重数必须为非负整数: " + min;
+        }
+        if (!max.isEmpty() && !max.matches("\\d+")) {
+            return "去重数必须为非负整数: " + max;
+        }
+        if (!min.isEmpty() && !max.isEmpty() && Long.parseLong(min) > Long.parseLong(max)) {
+            return "最小去重数不能大于最大去重数: min=" + min + ", max=" + max;
+        }
+        return null;
+    }
+
+    /**
+     * Wave233：时效性阈值校验（静态纯函数）：非空正数（单位小时）。
+     *
+     * @return 错误消息；null = 合法
+     */
+    public static String validateFreshnessThreshold(String raw) {
+        if (raw == null || raw.trim().isEmpty()) {
+            return "时效性规则须配置最大时效小时数（threshold）";
+        }
+        String t = raw.trim();
+        if (!t.matches("\\d+(\\.\\d+)?") || Double.parseDouble(t) <= 0.0) {
+            return "时效性阈值必须为正数: " + t;
+        }
+        return null;
+    }
+
+    /**
      * Wave232：规则入参校验分派（静态纯函数，可单测）——按规则类型校验专属参数；
      * 非新规则返回 null（沿用既有参数语义）。
      *
      * @return 错误消息；null = 合法
      */
     public static String validateRuleInputs(String ruleCode, String regexPattern, String minValue, String maxValue) {
+        return validateRuleInputs(ruleCode, regexPattern, minValue, maxValue, null, null);
+    }
+
+    /**
+     * Wave233：规则入参校验分派（六参重载——新增 DISTINCT_COUNT distinctRange / FRESHNESS threshold 小时数）。
+     *
+     * @return 错误消息；null = 合法
+     */
+    public static String validateRuleInputs(String ruleCode, String regexPattern, String minValue, String maxValue,
+                                            String distinctRange, String threshold) {
         if (RULE_REGEX_MATCH.equals(ruleCode)) {
             return validateRegexPattern(regexPattern);
         }
         if (RULE_VALUE_RANGE.equals(ruleCode)) {
             return validateRange(minValue, maxValue);
+        }
+        if (RULE_DISTINCT_COUNT.equals(ruleCode)) {
+            return validateDistinctRange(distinctRange);
+        }
+        if (RULE_FRESHNESS.equals(ruleCode)) {
+            return validateFreshnessThreshold(threshold);
         }
         return null;
     }
@@ -247,7 +377,7 @@ public final class QualityRuleRegistry {
      * @return 聚合统计 SQL
      */
     public static String buildProfileStatSql(String connectorType, String table, String column, List<String> enumValues) {
-        return buildProfileStatSql(connectorType, table, column, enumValues, null, null, null);
+        return buildProfileStatSql(connectorType, table, column, enumValues, null, null, null, null);
     }
 
     /**
@@ -263,6 +393,20 @@ public final class QualityRuleRegistry {
      */
     public static String buildProfileStatSql(String connectorType, String table, String column, List<String> enumValues,
                                              String regexPattern, String minValue, String maxValue) {
+        return buildProfileStatSql(connectorType, table, column, enumValues, regexPattern, minValue, maxValue, null);
+    }
+
+    /**
+     * Wave233：统计 SQL 构建再扩展（时效性统计列）。
+     * freshness_age：列最大时间距今小时数（Oracle (SYSDATE-CAST(MAX(col) AS DATE))*24 /
+     * MySQL TIMESTAMPDIFF(MINUTE, MAX(col), NOW())/60 / 其它 PG 族 EXTRACT(EPOCH FROM (NOW()-MAX(col)))/3600）。
+     *
+     * @param freshnessMaxAgeHours 时效性小时数（非空且 column 非空则出 freshness_age 列）
+     * @return 聚合统计 SQL
+     */
+    public static String buildProfileStatSql(String connectorType, String table, String column, List<String> enumValues,
+                                             String regexPattern, String minValue, String maxValue,
+                                             String freshnessMaxAgeHours) {
         String type = connectorType == null ? "" : connectorType.toUpperCase(Locale.ROOT);
         boolean mysql = type.contains("MYSQL");
         // Wave207 修复：Oracle 标识符不带引号（Oracle 默认大写折叠——带引号小写表名 ORA-00942）
@@ -319,6 +463,18 @@ public final class QualityRuleRegistry {
                 sb.append(", SUM(CASE WHEN ").append(quotedColumn).append(" IS NOT NULL AND (")
                         .append(String.join(" OR ", conds)).append(") THEN 1 ELSE 0 END) AS range_invalid");
             }
+            // Wave233：时效性统计列（列最大时间距今小时数）
+            if (freshnessMaxAgeHours != null && !freshnessMaxAgeHours.trim().isEmpty()) {
+                String ageExpr;
+                if (oracle) {
+                    ageExpr = "ROUND((SYSDATE - CAST(MAX(" + quotedColumn + ") AS DATE)) * 24, 2)";
+                } else if (mysql) {
+                    ageExpr = "ROUND(TIMESTAMPDIFF(MINUTE, MAX(" + quotedColumn + "), NOW()) / 60, 2)";
+                } else {
+                    ageExpr = "ROUND(CAST(EXTRACT(EPOCH FROM (NOW() - MAX(" + quotedColumn + "))) / 3600 AS NUMERIC), 2)";
+                }
+                sb.append(", ").append(ageExpr).append(" AS freshness_age");
+            }
         }
         sb.append(" FROM ").append(quotedTable);
         return sb.toString();
@@ -338,6 +494,6 @@ public final class QualityRuleRegistry {
     /** 规则类型清单（执行层分发用） */
     public static List<String> ruleCodes() {
         return Arrays.asList(RULE_NULL_RATE, RULE_UNIQUE_PK, RULE_ENUM_VALID, RULE_ROW_BASELINE,
-                RULE_REGEX_MATCH, RULE_VALUE_RANGE);
+                RULE_REGEX_MATCH, RULE_VALUE_RANGE, RULE_DISTINCT_COUNT, RULE_FRESHNESS);
     }
 }

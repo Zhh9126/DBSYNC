@@ -2554,3 +2554,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **真机（Oracle 171 · ODS_USER 20 行未动 · 既有绑定 2 条恢复）**：REGEX_MATCH NAME `^U[0-9]+$` 0.0% 通过 / `^U1$` 85.0% fail 检出（17/20）/ ID `^[0-9]+$` 通过；VALUE_RANGE BAL [100,2000] 0.0% 通过 / [500,1500] 45.0% fail 检出（9/20）/ 仅 min=1500 70.0% / 仅 max=500 75.0% / 组合 4 规则 allPass；负例 6 项（正则 `[` · 非数字 min/max · min>max · 注入拒绝 · 单引号转义正常）；临时绑定 REGEX_MATCH + VALUE_RANGE → bindings/run checks=4 pass=4 allPass=true → 清理恢复 2 条。
 - **测试**：Wave232QualityRuleExtTest 22 例 + Wave206 模板断言 4→6 —— biz **1378 例**全绿（1356+22）。
 - **手册**：26.15 质量规则模板扩展小节 + 变更记录 Wave232 行 + 文档基线 Wave232。
+
+## 249. Wave233：质量规则模板再扩展（DISTINCT_COUNT 去重计数 + FRESHNESS 时效性）（2027-01-02）
+
+- **QualityRuleRegistry 纯函数**：新增规则码 `DISTINCT_COUNT`（distinct 计数落在 [min,max] 闭区间——单边缺省不限 · 空表通过）与 `FRESHNESS`（列最大时间距今小时数 ≤ 阈值——无有效时间值失败）——TEMPLATES 6 → 8、ruleCodes 8；`evaluateDistinctCount` / `evaluateFreshness`；`parseDistinctRange` / `validateDistinctRange`（非负整数 · min ≤ max）/ `validateFreshnessThreshold`（正数小时防注入）/ `validateRuleInputs` 六参重载（四参委派兼容）；`buildProfileStatSql` 八参重载（七参/四参委派兼容）——`freshness_age`（Oracle `ROUND((SYSDATE - CAST(MAX(col) AS DATE)) * 24, 2)` / MySQL `TIMESTAMPDIFF(MINUTE, MAX(col), NOW())/60` / PG `EXTRACT(EPOCH FROM (NOW() - MAX(col)))/3600` CAST NUMERIC）。
+- **执行与绑定**：QualityCheckService.check 新增 distinctRange / freshnessMaxAgeHours（非法拒绝不生成 SQL）+ DISTINCT_COUNT / FRESHNESS 评估分支（stats 取 freshness_age）；QualityRuleBindingService.bind 保存 distinctRange（六参校验 · FRESHNESS 校验 threshold 小时数）；buildRuleParams 透传 distinctRange + threshold 映射 freshnessMaxAgeHours。
+- **前端**：数据质量区块绑定表单新增「去重数范围（DISTINCT_COUNT 用——min,max）」+ 列/阈值标签与扩展规则说明更新；绑定列表「去重范围 X」+ FRESHNESS 阈值 h 后缀。
+- **真机（Oracle 171 · ODS_USER 20 行未动 · 既有绑定 2 条恢复）**：templates 8 项；DISTINCT_COUNT ID [15,25] distinctCount=20 通过 / [1,10] fail 检出 / [,15] fail / [10,] 通过 / NAME [15,25] distinct=18 通过；FRESHNESS 临时表 W233_TS_TMP（ODS_USER 无时间列）: SYSDATE 最新 0.0h 通过 / 48h 旧数据 24h 阈值 fail / 72h 阈值通过 / TS 全 NULL 失败（ageHours=null）；负例 8 项；绑定负例 5 项拒绝 + 正式绑定 DISTINCT_COUNT → bindings/run checks=3 pass=3 allPass=true → 清理恢复 2 条；临时表 DROP；页面锚点 4 + JS 4 项全命中。
+- **测试**：Wave233QualityRuleExt2Test 23 例 + Wave232/Wave206 模板断言 6→8 —— biz **1401 例**全绿（1378+23）。
+- **手册**：26.16 质量规则模板再扩展小节 + 变更记录 Wave233 行 + 文档基线 Wave233。

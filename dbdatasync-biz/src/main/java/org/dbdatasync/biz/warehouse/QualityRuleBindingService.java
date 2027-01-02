@@ -63,8 +63,10 @@ public class QualityRuleBindingService {
         String regexPattern = trimOrEmpty(params.get("regexPattern"));
         String minValue = trimOrEmpty(params.get("minValue"));
         String maxValue = trimOrEmpty(params.get("maxValue"));
+        String distinctRange = trimOrEmpty(params.get("distinctRange"));
         String ruleInputErr = QualityRuleRegistry.validateRuleInputs(ruleCode,
-                trimToNull(regexPattern), trimToNull(minValue), trimToNull(maxValue));
+                trimToNull(regexPattern), trimToNull(minValue), trimToNull(maxValue),
+                trimToNull(distinctRange), trimToNull(params.get("threshold")));
         if (ruleInputErr != null) {
             throw new IllegalArgumentException(ruleInputErr);
         }
@@ -98,6 +100,7 @@ public class QualityRuleBindingService {
         entry.put("regexPattern", regexPattern);
         entry.put("minValue", minValue);
         entry.put("maxValue", maxValue);
+        entry.put("distinctRange", distinctRange);
         entry.put("connectorId", trimOrEmpty(params.get("connectorId")));
         entry.put("database", trimOrEmpty(params.get("database")));
         entry.put("schema", trimOrEmpty(params.get("schema")));
@@ -223,6 +226,7 @@ public class QualityRuleBindingService {
         putIfNotBlank(p, "regexPattern", binding.getString("regexPattern"));
         putIfNotBlank(p, "minValue", binding.getString("minValue"));
         putIfNotBlank(p, "maxValue", binding.getString("maxValue"));
+        putIfNotBlank(p, "distinctRange", binding.getString("distinctRange"));
         String ruleCode = binding.getString("ruleCode");
         String threshold = binding.getString("threshold");
         if (threshold != null && !threshold.trim().isEmpty()) {
@@ -236,6 +240,8 @@ public class QualityRuleBindingService {
                 p.put("regexThreshold", threshold);
             } else if (QualityRuleRegistry.RULE_VALUE_RANGE.equals(ruleCode)) {
                 p.put("rangeThreshold", threshold);
+            } else if (QualityRuleRegistry.RULE_FRESHNESS.equals(ruleCode)) {
+                p.put("freshnessMaxAgeHours", threshold);
             }
         }
         return p;

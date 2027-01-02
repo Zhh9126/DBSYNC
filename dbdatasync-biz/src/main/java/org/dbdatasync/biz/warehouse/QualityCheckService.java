@@ -91,11 +91,26 @@ public class QualityCheckService {
                 throw new IllegalArgumentException(err);
             }
         }
+        // Wave233：去重计数 / 时效性参数（非法直接拒绝，不生成 SQL）
+        String distinctRange = trimToNull(params.get("distinctRange"));
+        String freshnessMaxAgeHours = trimToNull(params.get("freshnessMaxAgeHours"));
+        if (distinctRange != null) {
+            String err = QualityRuleRegistry.validateDistinctRange(distinctRange);
+            if (err != null) {
+                throw new IllegalArgumentException(err);
+            }
+        }
+        if (freshnessMaxAgeHours != null) {
+            String err = QualityRuleRegistry.validateFreshnessThreshold(freshnessMaxAgeHours);
+            if (err != null) {
+                throw new IllegalArgumentException(err);
+            }
+        }
 
         // 1) 统计查询（临时连接）
         ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
         String sql = QualityRuleRegistry.buildProfileStatSql(config.getConnectorType(), table, column,
-                enumValues, regexPattern, minValue, maxValue);
+                enumValues, regexPattern, minValue, maxValue, freshnessMaxAgeHours);
         Map<String, Object> stats = executeStat(connectorId, params, sql);
         long cnt = asLong(stats.get("cnt"));
         Long nn = stats.containsKey("nn") ? asLong(stats.get("nn")) : null;
@@ -104,6 +119,7 @@ public class QualityCheckService {
         Long enumInvalid = stats.containsKey("enum_invalid") ? asLong(stats.get("enum_invalid")) : null;
         Long regexInvalid = stats.containsKey("regex_invalid") ? asLong(stats.get("regex_invalid")) : null;
         Long rangeInvalid = stats.containsKey("range_invalid") ? asLong(stats.get("range_invalid")) : null;
+        Double freshnessAge = stats.containsKey("freshness_age") ? asDouble(stats.get("freshness_age")) : null;
 
         // 2) 规则评估（纯函数）
         List<JSONObject> rules = new ArrayList<>();
@@ -125,6 +141,17 @@ public class QualityCheckService {
             if (rangeInvalid != null) {
                 rules.add(wrap(QualityRuleRegistry.RULE_VALUE_RANGE,
                         QualityRuleRegistry.evaluateValueRange(rangeInvalid, cnt, rangeThreshold)));
+            }
+            // Wave233：去重计数规则（dis 计数 落在 distinctRange 区间）
+            if (distinctRange != null && dis != null) {
+                Long[] range = QualityRuleRegistry.parseDistinctRange(distinctRange);
+                rules.add(wrap(QualityRuleRegistry.RULE_DISTINCT_COUNT,
+                        QualityRuleRegistry.evaluateDistinctCount(dis, cnt, range[0], range[1])));
+            }
+            // Wave233：时效性规则（列最大时间距今 ≤ freshnessMaxAgeHours 小时）
+            if (freshnessMaxAgeHours != null) {
+                rules.add(wrap(QualityRuleRegistry.RULE_FRESHNESS,
+                        QualityRuleRegistry.evaluateFreshness(freshnessAge, Double.parseDouble(freshnessMaxAgeHours))));
             }
         }
         if (baseline != null) {
@@ -219,6 +246,20 @@ public class QualityCheckService {
         }
         try {
             return Long.parseLong(raw.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Double asDouble(Object v) {
+        if (v == null) {
+            return null;
+        }
+        if (v instanceof Number) {
+            return ((Number) v).doubleValue();
+        }
+        try {
+            return Double.valueOf(String.valueOf(v).trim());
         } catch (NumberFormatException e) {
             return null;
         }
