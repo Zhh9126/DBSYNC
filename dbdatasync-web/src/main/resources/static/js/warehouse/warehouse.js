@@ -884,6 +884,10 @@
                 if (d.trendSvg) {
                     box.innerHTML += '<div style="margin-top:8px; text-align:center;">' + d.trendSvg + '</div>';
                 }
+                // Wave243：内嵌规则维度趋势图（看板一屏双图）
+                if (d.ruleTrendSvg) {
+                    box.innerHTML += '<div style="margin-top:8px; text-align:center;">' + d.ruleTrendSvg + '</div>';
+                }
             }
             growl(d.summaryLine || '质量看板已加载', 'success');
         });

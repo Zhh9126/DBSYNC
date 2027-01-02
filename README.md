@@ -2638,3 +2638,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：指标管理区块「血缘图」按钮 + SVG 容器（whMetricLineageChartBox）；js whLoadMetricLineageSvg（指标名有值 → 子图 · 空 → 全量）。
 - Oracle 171 真机：全量 2 节点 1 边 2 层 svg 2067 字节 · 子图 用户数占比 2095 字节（含目标标记）· 原子 用户数 1596 字节 · 负例「指标不存在: 不存在指标」· 未登录 302 · 页面锚点 + 服务端 js 探活通过。
 - biz **1529 例**全绿（1511+18：Wave242MetricLineageSvgTest 18 例）。
+
+
+## 259. Wave243：看板内嵌规则趋势图（2027-01-02）
+
+- **dashboard 内嵌 ruleTrendSvg**（全规则多折线——失败降级）；前端双图（整体 + 规则维度）。
+- 真机验证：trendSvg 2933B + ruleTrendSvg 4459B（NULL_RATE/UNIQUE_PK 图例）一屏双图。
+- 测试 4 例——biz **1533 例**全绿（1529+4）。

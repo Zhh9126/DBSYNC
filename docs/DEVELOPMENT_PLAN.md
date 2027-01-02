@@ -2916,3 +2916,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **测试**：**Wave242MetricLineageSvgTest 18 例**（null 占位 / 空 nodes 占位 / 两层血缘基本图（节点 + 边 + summaryLine 精确串）/ depth 字段优先布局（左列 x=24.0 · 右列 x=240.0）/ missing 节点红虚线「未登记引用」/ target 节点加粗橙框「目标」/ 环徽标「存在环 a → b」/ XML 注入转义 + xmlEscape / 长名截断 + truncate / 同层 5 节点高度自适应 / 非法边与自环跳过 / 三层 deps 递归深度（x=24.0 / 240.0 / 456.0）/ 标题与图例 / 单原子节点无边 / null 与空节点项安全 / 子图 metricName 与 summaryLine 目标 / depthFor 环安全与显式 depth 优先 / fmt 与常量）——biz 全量回归 **1529 例全绿**（1511+18 · surefire 实跑口径）。
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；趋势累计 29 次 / 连续失败 0 / 磁盘 95%（<97%）；服务健康 200；0.65 段数仓链路（SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=74 last=01-02 16:06 models=1 fail=0 / 质量报告告警 alerts=16 unread=10 threshold=95.0 consecutiveFail=3 window=10 last=01-02 12:04 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms / 表数据追踪 rounds=20 last=01-02 15:53 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=20 last=01-02 16:14 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项）；0.7 段错误日志 12452 行（新增 172 行，top3 PSQLException 69 · ORA-01033 64 · KSQLException 64——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 2027-01-02 16:06 · 历史 74 轮）；0.85 段入仓链路 监控 4 项（正常 0 · 延迟 0 · 严重 4 · 未知 0 · 恢复 0——外部依赖如实记录）；站点巡检 PASS=67 FAIL=0 含「手册基线：文档基线：Wave242」；五环 PASS=7 FAIL=0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（巡检时 README 摘要章 207 · PLAN 交付节 207 · Wave 覆盖差 0 · PLAN 单调性到 Wave241——本节与 README 第 258 章追加后复核 208/208 到 Wave242 PASS）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave242）。注：手册更新后重启服务刷新运行资源，/manual 渲染 Wave242 + 24.7 节后巡检站点断言通过（非代码缺陷）。
 - 下一步（Wave243）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或看板内嵌规则趋势图（ruleTrendSvg 同嵌）；或指标血缘图应用延伸（血缘图按主题域过滤 / 查询执行结果血缘标注上色）；或质量报告导出 / 阈值告警延伸。
+
+
+## 221. Wave243 交付（2027-01-02 16:50）：看板内嵌规则趋势图（双图看板收口——整体趋势 + 规则维度）
+
+- **交付**：
+  - **dashboard 聚合扩展**：内嵌规则维度趋势 SVG（ruleTrendSvg 全规则多折线——ruleTrendSvg 字段·失败降级）；Wave241 trendSvg 保持——看板双图。
+  - **前端**：看板表格后两个 SVG 容器（innerHTML 直嵌）。
+- **真机验证**：trendSvg 2933 字节（整体折线）+ **ruleTrendSvg 4459 字节（多折线含 NULL_RATE/UNIQUE_PK 图例）**一屏双图。
+- **测试**：Wave243DashboardRuleSvgTest 4 例——biz 全量回归 **1533 例全绿**（1529+4）。
+- 下一步（Wave244）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或指标血缘图延伸（主题域过滤/上色）；或质量报告导出延伸。

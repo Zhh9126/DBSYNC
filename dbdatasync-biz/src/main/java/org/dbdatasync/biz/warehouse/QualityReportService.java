@@ -601,6 +601,13 @@ public class QualityReportService {
         } catch (Exception e) {
             logger.warn("看板趋势 SVG 生成失败（看板降级不含图）: {}", e.getMessage());
         }
+        // Wave243：内嵌规则维度趋势图（全规则多折线——看板一屏双图：整体趋势 + 规则维度）
+        try {
+            JSONObject ruleSvgOut = ruleTrendSvg(null, null);
+            dashboard.put("ruleTrendSvg", ruleSvgOut == null ? null : ruleSvgOut.get("svg"));
+        } catch (Exception e) {
+            logger.warn("看板规则趋势 SVG 生成失败（看板降级不含规则图）: {}", e.getMessage());
+        }
         return dashboard;
     }
 
