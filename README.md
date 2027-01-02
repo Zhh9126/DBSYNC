@@ -2624,7 +2624,7 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - biz **1507 例**全绿（1490+17：Wave240QualityDashboardTest 17 例）。
 
 
-## 254. Wave241：看板内嵌趋势 SVG（2027-01-02）
+## 257. Wave241：看板内嵌趋势 SVG（2027-01-02）
 
 - **dashboard 内嵌 trendSvg**（复用 Wave239 图表生成——生成失败降级）；前端看板表格后直嵌 SVG。
 - 真机验证：trendSvg 2933 字节真实折线图 + 四块摘要一屏。
