@@ -1,0 +1,52 @@
+/**
+ * DBDataSync Copyright 2020-2026 All Rights Reserved.
+ */
+package org.dbdatasync.web.controller.warehouse;
+
+import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.SampleCompareService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import javax.annotation.Resource;
+import javax.servlet.http.HttpServletRequest;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * 行级抽样比对（Wave235——只读：两侧同 key 有序取前 N 行逐行逐列比对）。
+ *
+ * @author DBDataSync
+ * @version 2.2.1
+ * @date 2027-01-02
+ */
+@RestController
+@RequestMapping("/warehouse/sample-compare")
+public class SampleCompareController {
+
+    private final Logger logger = LoggerFactory.getLogger(getClass());
+
+    @Resource
+    private SampleCompareService sampleCompareService;
+
+    /** 抽样比对（只读白名单——行缺失 + 列值差异 + 汇总统计） */
+    @PostMapping("/run")
+    public RestResult run(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sampleCompareService.compare(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("抽样比对失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 请求参数提取 */
+    private Map<String, String> getParams(HttpServletRequest request) {
+        Map<String, String> params = new LinkedHashMap<>();
+        request.getParameterMap().forEach((k, v) -> params.put(k, v != null && v.length > 0 ? v[0] : ""));
+        return params;
+    }
+}

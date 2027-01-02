@@ -2572,3 +2572,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **真机（Oracle 171 · 58 轮报告历史）**：全量 rule-trend → 近 10 轮 2 规则（NULL_RATE/UNIQUE_PK 全通过 100.0% · 各 10 点）；ruleCode=null_rate 过滤 → 仅 NULL_RATE；rule-export → rowCount=3（历史 ENUM_VALID 问题规则优先排序实证——failCount 3 · 通过率 0.0% · 连续失败 3）；负例 window=abc 拒绝「趋势窗口必须为正整数: abc」；页面锚点 6 处 + js 2 函数全命中。
 - **测试**：Wave234QualityRuleTrendTest 13 例——biz **1414 例**全绿（1401+13）。
 - **手册**：26.17 规则维度趋势与导出小节 + 变更记录 Wave234 行 + 文档基线 Wave234。
+
+
+## 249. Wave235：行级抽样比对（2027-01-02）
+
+- **SampleCompareRegistry 纯函数**：抽样参数/列解析/SQL 方言（FETCH/LIMIT）/**diffRows 行级差异**（key 对齐 + 行缺失 + 列值明细 + null 容错）。
+- **/warehouse/sample-compare/run**（只读白名单）；两侧临时连接取行即用即断。
+- Oracle 171 真机：自比对齐 20 · 一致 20；限定列比对一致；负例拒绝。
+- 测试 10 例——biz **1424 例**全绿（1414+10）。

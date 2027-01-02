@@ -126,6 +126,7 @@ public class RbacPolicy {
             "/warehouse/ingest-ops/webhook/list",
             "/warehouse/landscape/summary",
             "/warehouse/notify-hub/summary",
+            "/warehouse/sample-compare/run",
             "/warehouse/notify-center/overview",
             "/warehouse/notify-channel/overview",
             "/warehouse/tracker/list",
