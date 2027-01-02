@@ -1626,6 +1626,48 @@
         });
     };
 
+    /** Wave249：指标域能力总览与活力自检（目录/查询/血缘汇总 + 能力编目就绪状态 + 健康度） */
+    window.whLoadMetricDomainSummary = function () {
+        doPoster('/warehouse/metrics/domain-summary', {}, function (response) {
+            var box = document.getElementById('whMetricDomainSummaryBox');
+            if (!response || !response.success) {
+                var msg = '指标域总览查询失败：' + ((response && response.message) || '未知错误');
+                if (box) {
+                    box.style.display = 'block';
+                    box.textContent = msg;
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            var lines = [];
+            lines.push('指标域总览（' + (d.health || '-') + '）：' + (d.summaryLine || ''));
+            var domains = d.domains || [];
+            var domainText = domains.map(function (g) {
+                return (g.domain || '未分组') + ' ' + (g.total || 0) + ' 个（原子 ' + (g.atomicCount || 0) + ' · 派生 ' + (g.derivedCount || 0) + '）';
+            }).join('；');
+            lines.push('指标目录：' + (d.metricCount || 0) + ' 个（原子 ' + (d.atomicCount || 0) + ' · 派生 ' + (d.derivedCount || 0) + ' · 有口径 ' + (d.calibreCount || 0) + '）· 主题域 ' + (d.domainCount || 0) + ' 个' + (domainText ? ' —— ' + domainText : ''));
+            var dims = d.dimensions || [];
+            lines.push('维度索引：' + dims.length + ' 个' + (dims.length ? ' —— ' + dims.join(' / ') : ''));
+            var sc = d.speedCounts || {};
+            lines.push('查询活力：执行 ' + (d.runCount || 0) + ' 次 · 已覆盖指标 ' + (d.queriedMetricCount || 0) + '/' + (d.metricCount || 0) + '（' + (d.queriedRatio || 0) + '%）· 均 ' + (d.avgDurationMs || 0) + 'ms · 总 ' + (d.totalDurationMs || 0) + 'ms · 快 ' + (sc.FAST || 0) + ' / 中 ' + (sc.MEDIUM || 0) + ' / 慢 ' + (sc.SLOW || 0));
+            var unqueried = d.unqueriedMetrics || [];
+            if (unqueried.length) {
+                lines.push('未执行指标：' + unqueried.join(' / '));
+            }
+            lines.push('血缘健康：节点 ' + (d.lineageNodeCount || 0) + ' · 边 ' + (d.lineageEdgeCount || 0) + ' · 无环 ' + (d.lineageCycleFree ? '是' : '否（环 ' + (d.lineageCycleCount || 0) + '）') + ' · 缺失引用 ' + (d.lineageMissingCount || 0));
+            lines.push('能力编目：就绪 ' + (d.capabilityReadyCount || 0) + '/' + (d.capabilityTotalCount || 0));
+            (d.capabilities || []).forEach(function (c) {
+                lines.push('  [' + (c.status || '-') + '] ' + (c.name || '') + ' ' + (c.endpoint || '') + '（' + (c.wave || '') + '）');
+            });
+            if (box) {
+                box.style.display = 'block';
+                box.textContent = lines.join('\n');
+            }
+            growl(d.summaryLine || '指标域总览已生成', 'success');
+        });
+    };
+
     /** Wave211：指标目录视图（主题域分组 + 维度索引 + 汇总） */
     window.whLoadMetricCatalog = function () {
         setMetricPreview('目录计算中…');

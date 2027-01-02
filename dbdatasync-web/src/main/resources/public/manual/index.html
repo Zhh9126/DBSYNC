@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave248（2027-01-02）。
+    文档基线：Wave249（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave248</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave249</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave248</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave249</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1051,6 +1051,7 @@
 <tr><td>Wave246</td><td>2027-01-02</td><td><b>指标慢查询热点排行</b>（方向 E 深化——查询历史聚合 + 平均耗时分档排行 SVG）: ① <b>MetricHotspotRegistry</b>（biz/warehouse 纯函数）: statsOf（查询历史 → 每指标统计——执行次数/总耗时/平均/最大/最小/最近耗时与时间/快中慢三档次数/tier）· rank（平均耗时降序 → 执行次数降序 → 指标名升序）· normalizeLimit / parseLimit（默认 10 · 上限 50）· speedOf（≤1000 FAST · ≤5000 MEDIUM · >5000 SLOW）· buildHotspots（聚合 + TOP N + 汇总 + SVG + 摘要行）· buildSvg（横向条形排行图——条形长度 = 平均耗时占首名比例 · 三档色 #059669 / #ca8a04 / #b91c1c · 三档图例 · 悬浮提示「N：平均 Xms · K 次 · 最大 Yms · 慢 S 次」· 无数据占位）· summaryOf; ② <b>Service/Controller</b>: MetricHotspotService.hotspots（只读——查询历史最近 50 条全量聚合）; POST /warehouse/metrics/hotspots（只读白名单 +1 · RbacPolicy 对齐）; ③ <b>前端</b>: 指标管理区块「慢指标排行」按钮（whLoadMetricHotspots）+ 提示行 whMetricHotspotHint + SVG 容器 whMetricHotspotChartBox; ④ <b>Oracle 171 真机</b>: 默认 2 指标 6 次执行 fast=6 · totalDurationMs=1741 · svg 1368 字节（660×200 · 首名条形 width 280.0 · 三档色与三档图例 · 悬浮提示）· 排行 rank1 用户数占比 292ms / rank2 用户数 289ms · limit=1 截断（汇总仍全量）· limit=abc→10 · limit=99→50 · 未登录 302 · 页面锚点 71592 字节 + 服务端 js 139660 字节; ⑤ <b>测试</b>: <b>Wave246HotspotTest 16 例</b>——biz 全量回归 <b>1584 例全绿</b>（1568+16 · surefire 实跑口径）; 手册基线 Wave246</td></tr>
                 <tr><td>Wave247</td><td>2027-01-02</td><td><b>指标查询历史明细下钻</b>（方向 E 深化——单指标筛选+统计+明细+耗时趋势折线）: ① <b>MetricHistoryDrillRegistry</b>（纯函数）: 历史筛选（metricName 忽略大小写 + limit 缺省 20）/ 统计聚合（runCount/总/均/最大/最小耗时 + FAST/MEDIUM/SLOW 分档计数——分档口径同 Wave245）/ 明细列表（新 → 旧·runId/executedAt/rowCount/durationMs/分档/truncated）/ 耗时趋势折线 SVG; ② <b>MetricHistoryDrillService/Controller</b>: /warehouse/metrics/history-drill（只读白名单）; ③ <b>前端</b>: 指标管理区块「历史下钻」按钮 + 统计横幅 + 明细表 + 耗时折线; ④ <b>Oracle 171 真机</b>: metricName=用户数 → runCount=6 · 总 1741ms · 均 290 · 最大 335 · 最小 217 · 分档计数; 无指标名 → 全部历史（缺省全量语义）; ⑤ <b>接管处置</b>: 并发会话 Wave247 半成品（写完 17 例测试后停摆）——本会话接管收尾（测试验证/全量回归/部署/真机/文档/提交）; ⑥ <b>测试</b>: <b>Wave247HistoryDrillTest 17 例</b>——biz 全量回归 <b>1601 例全绿</b>（1584+17·surefire 实跑口径）; 手册基线 Wave247</td></tr>
                 <tr><td>Wave248</td><td>2027-01-02</td><td><b>指标热点下钻联动</b>（方向 E 深化——热点排行第 rank 名 → 该指标查询明细+统计+趋势折线）: ① <b>MetricHotspotDrillRegistry</b>（纯函数）: rank 解析（1~榜数·越界钳制到 rankCount——榜尾语义）/ 焦点概要（focus：指标名/排名/执行次数/均最大耗时/分档 tier+tierColor+tierLabel/占比 share）/ 明细下钻（drill：统计聚合+items 明细+耗时折线 SVG——复用 Wave247 下钻口径）/ 热点播报行（hotspotSummaryLine）；② <b>MetricHotspotDrillService/Controller</b>: /warehouse/metrics/hotspot-drill（只读白名单）+ MetricHotspotRegistry 扩展（热点输出附 tier 色标）; ③ <b>前端</b>: 热点表行「下钻」按钮（按 rank 联动 drill 面板——播报+统计+明细+折线）; ④ <b>Oracle 171 真机</b>: rank=1（用户数占比·热点第 1 名）→ focus 概要（3 次·均 292ms·tier/tierColor/share）+ drill（统计 + items 3 条 + svg 2021 字节折线 + 播报行「查询明细下钻：指标 用户数占比 · 执行 3 次 · 平均 292ms · 最大 320ms · 慢 >5s 0 次」）; 负例 rank=99 → 钳制到 rankCount（榜尾语义·不拒绝）; ⑤ <b>接管处置</b>: 并发会话 Wave248 半成品（16 例测试已绿后停摆）——本会话接管收尾（测试/全量回归/部署/真机/文档/提交）; ⑥ <b>测试</b>: <b>Wave248HotspotDrillTest 16 例</b>——biz 全量回归 <b>1617 例全绿</b>（1601+16·surefire 实跑口径）; 手册基线 Wave248</td></tr>
+                <tr><td>Wave249</td><td>2027-01-02</td><td><b>指标域能力总览与活力自检</b>（方向 E 收口复盘——Wave209~248 能力盘点 + 健康度）: ① <b>MetricDomainSummaryRegistry</b>（纯函数）: 能力盘点 11 项就绪度（指标定义/目录/口径执行/血缘/血缘图/血缘视图/分档/热点/热点下钻/历史下钻/域能力总览——各能力按数据与端点齐备判定）/ 健康度（HEALTHY/WARN——指标覆盖与执行率阈值）/ 计数（指标/原子/派生/主题域/维度/执行/血缘节点边）/ 活力播报行；② <b>MetricDomainSummaryService/Controller</b>: /warehouse/metrics/domain-summary（只读白名单）+ 前端「域总览」按钮; ③ <b>Oracle 171 真机</b>: summaryLine「指标域总览：指标 2 个（原子 1 · 派生 1）· 主题域 1 个 · 已执行 2/2 · 血缘节点 2 · 边 1 · <b>能力就绪 11/11</b>」+ health 键; ④ <b>接管处置</b>: 并发会话 Wave249 半成品（21 例测试已绿后停摆——全量回归未实际启动）——本会话接管收尾（测试/全量回归/部署/真机/文档/提交）; ⑤ <b>测试</b>: <b>Wave249DomainSummaryTest 21 例</b>——biz 全量回归 <b>1638 例全绿</b>（1617+21·surefire 实跑口径）; 手册基线 Wave249</td></tr>
 
 
 
@@ -1469,6 +1470,7 @@
 <tr><td><code>POST /warehouse/metrics/lineage-view-svg</code></td><td>指标血缘视图图（只读白名单——Wave244：主题域过滤 + 查询执行标注 SVG；metricName / domain 均可选；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / domain / totalCount / executedCount / unexecutedCount / marks / speedCounts / summaryLine）</td></tr>
 <tr><td><code>POST /warehouse/metrics/history-drill</code></td><td>指标查询历史明细下钻（只读白名单——单指标筛选 + 统计（次数/总/均/最大/最小耗时 + 快中慢分档计数）+ 明细列表 + 耗时趋势折线 SVG）</td></tr>
 <tr><td><code>POST /warehouse/metrics/hotspot-drill</code></td><td>指标热点下钻联动（只读白名单——热点排行第 rank 名 → 该指标查询明细 + 统计 + 耗时折线；越界 rank 钳制到榜尾）</td></tr>
+<tr><td><code>POST /warehouse/metrics/domain-summary</code></td><td>指标域能力总览与活力自检（只读白名单——Wave209~248 能力盘点 11 项就绪度 + 健康度 + 指标/主题域/维度/执行计数）</td></tr>
 <tr><td><code>POST /warehouse/metrics/hotspots</code></td><td>指标慢查询热点排行（只读白名单——Wave246：查询历史聚合 + 平均耗时分档排行 SVG；limit 可选：空 / 非数字 / ≤0 → 默认 10，上限 50；返回 items / limit / total / metricCount / runCount / fastCount / mediumCount / slowCount / totalDurationMs / empty / svg / width / height / rows / summaryLine）</td></tr>
 <tr><td><code>POST /warehouse/metrics/save</code></td><td>指标定义（写端点——upsert，同名更新）</td></tr>
 <tr><td><code>POST /warehouse/metrics/remove</code></td><td>指标删除（写端点——by id）</td></tr>

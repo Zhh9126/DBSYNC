@@ -122,6 +122,7 @@ public class RbacPolicy {
             "/warehouse/metrics/hotspots",
             "/warehouse/metrics/hotspot-drill",
             "/warehouse/metrics/history-drill",
+            "/warehouse/metrics/domain-summary",
             "/warehouse/metrics/catalog",
             "/warehouse/metrics/execute",
             "/warehouse/metrics/history",

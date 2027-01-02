@@ -4,6 +4,7 @@
 package org.dbdatasync.web.controller.warehouse;
 
 import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.MetricDomainSummaryService;
 import org.dbdatasync.biz.warehouse.MetricHistoryDrillService;
 import org.dbdatasync.biz.warehouse.MetricHotspotDrillService;
 import org.dbdatasync.biz.warehouse.MetricHotspotService;
@@ -28,7 +29,7 @@ import java.util.Map;
  * /warehouse/metrics/save|remove（写——指标定义与删除）。</p>
  *
  * @author DBDataSync
- * @version 2.1.9
+ * @version 2.9.0
  * @date 2027-01-01
  */
 @RestController
@@ -54,6 +55,9 @@ public class MetricController {
 
     @Resource
     private MetricHotspotDrillService metricHotspotDrillService;
+
+    @Resource
+    private MetricDomainSummaryService metricDomainSummaryService;
 
     /** 指标目录（只读——domain/metricType/keyword 可选过滤 + 汇总） */
     @PostMapping("/list")
@@ -172,6 +176,17 @@ public class MetricController {
             return RestResult.restSuccess(metricHotspotDrillService.hotspotDrill(getParams(request)));
         } catch (Exception e) {
             logger.warn("指标热点下钻联动失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标域能力总览与活力自检（只读——Wave249：目录/查询/血缘汇总 + 能力编目就绪状态 + 健康度 + 摘要行） */
+    @PostMapping("/domain-summary")
+    public RestResult domainSummary() {
+        try {
+            return RestResult.restSuccess(metricDomainSummaryService.domainSummary());
+        } catch (Exception e) {
+            logger.warn("指标域总览查询失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

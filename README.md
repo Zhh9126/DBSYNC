@@ -2689,3 +2689,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **/warehouse/metrics/hotspot-drill**（只读白名单）；前端热点行「下钻」按钮。
 - Oracle 171 真机：rank=1（用户数占比）→ drill 3 条 + svg 2021B + 播报行；负例钳制榜尾。
 - 测试 16 例——biz **1617 例**全绿（1601+16）。
+
+
+## 265. Wave249：指标域能力总览与活力自检（2027-01-02）
+
+- **MetricDomainSummaryRegistry 纯函数**：11 项能力就绪度 + 健康度（HEALTHY/WARN）+ 计数聚合 + 活力播报行。
+- **/warehouse/metrics/domain-summary**（只读白名单）；前端「域总览」按钮。
+- Oracle 171 真机：能力就绪 11/11 · 已执行 2/2 · 血缘节点 2 边 1。
+- 测试 21 例——biz **1638 例**全绿（1617+21）。
