@@ -2509,13 +2509,46 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 下一步（Wave227）：真机窗口补齐（170 Kingbase 恢复后全链路）；或浏览器端补验（MCP 恢复后——登录态 cookie/页面 JS 实际执行链路核查）；或数仓方向 F2 新能力评估。
 
 
-## 207. Wave227 交付（2027-01-02 09:20）：质量告警通知联动 + SCD2 调度桥接（双能力合并）
+## 207. Wave227 交付（2027-01-02 09:20）：质量告警通知联动 + SCD2 物化与 SQL 建模调度整合（双能力合并——数仓方向 F + 质量通知）
 
-- **交付 1——质量告警通知联动**（复刻 Wave220 模式）：
-  - **QualityNotifyRegistry**（纯函数）：告警→通知条目（QUALITY_ALERT·四类透传）/ 冷却计划（同类型 N 轮·恢复类直通）/ 通知箱环形 200 / 播报行。
-  - **QualityReportService**：告警评估后联动通知（落盘 warehouse-quality-notify.json + webhook 独立配置投递）；四端点 /warehouse/quality/reports/notify-config|notify-history（只读白名单）+ notify-save|notify-mark-read（写）；前端三按钮（js 3 函数）。
-  - **真机验证**：四端点 200（save 启用冷却 2 生效 / mark-read lastReadAt 落盘）；负例（非 http URL 拒绝）。
-- **交付 2——SCD2 调度桥接**（并发会话交付）：Scd2ScheduleBridgeRegistry 纯函数 + SqlModelSchedule* 扩展（SCD2 物化模型纳入建模调度统一编排）+ 巡检 0.65 段 SCD2 计数。
-- **过程修复**：端点路径统一（/reports/ 前缀——Controller/js/RBAC 三处对齐）。
-- **测试**：Wave227QualityNotifyTest 9 例 + Wave227Scd2ScheduleBridgeTest 19 例——biz 全量回归 **1303 例全绿**（1275+28）。
+- **交付 1——质量告警通知联动**（复刻 Wave220 追踪变更通知模式）：
+  - **QualityNotifyRegistry**（biz/warehouse 纯函数，可单测）：
+    - buildQualityNotification（告警 → 通知条目：type=QUALITY_ALERT · 四类质量告警透传 · level 保留 · taskName=质量报告 · **message 优先 summaryLine、为空回退 message**（真机修复——真实告警对象字段为 message）/ 未知类型与空告警拒绝）；
+    - planQualityNotifications（冷却计划：同类型 N 轮抑制 · 缺省 3 · 上限 20 · CONDITION_RECOVERED 恢复类不冷却——恢复必须通知 · states 记录各类型最近通知轮次 · 输出 notifications / suppressedCount / states / summaryLine）；
+    - mergeNotifications（通知箱环形 200 · 新 → 旧）/ formatNotifyLine（播报行「质量通知 2 条（通过率低 1 · 条件失败 1） · 抑制 1」）/ normalizeNotifyEnabled / normalizeCooldownRounds（整数校验 · 0~20 夹取）；
+  - **QualityReportService**：告警评估（evaluateAndPersistAlerts）后联动——开关关跳过；fresh 告警 → 冷却计划（roundSeq 独立递增——不受报告环形 100 轮上限影响）→ 通知箱合并 → 落盘 `/datasync/run-wave32/data/warehouse-quality-notify.json`（原子写——先删目标再 move）→ webhook 配置启用时按类型过滤真实投递（复用 WebhookRegistry 纯函数 + 轻量 postJson 超时重试，结果回写）；notifyConfig / notifySave（开关 · 冷却轮数 · webhook url 超时重试——非 http 拒绝 · 超时 1000~30000 · 重试 0~3）/ notifyHistory / notifyMarkRead；runAll 返回增加 notifyCount / notifyLine（可观测）；
+  - **端点**：POST /warehouse/quality/reports/notify-config | notify-history（只读白名单 2 端点）+ notify-save | notify-mark-read（写 2 端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 2 端点；
+  - **前端**：质量区块通知联动行（通知配置 / 通知联动 / 通知历史 / 标记已读 4 按钮 + 播报行 whQualityNotifyLine）；warehouse.js 4 函数（whQualityNotifyLoad / whQualityNotifyConfig / whQualityNotifyHistory / whQualityNotifyRead）+ DOMContentLoaded 加载；
+- **交付 2——SCD2 物化与 SQL 建模调度整合**（数仓方向 F——DWD 层 SCD2 拉链物化进入 DAG 调度）：
+  - **Scd2ScheduleBridgeRegistry**（biz/warehouse 纯函数，可单测）：resolveStrategy（显式 → config scd2_strategy → 缺省 auto；auto/fresh/rebuild/sync）；resolveKeyColumns（显式 → config unique_key）；validateScd2Model（限 DWD 层 + dwd_ 前缀 + 业务主键必填合法）；stageTableOf（目标表 + __stg · 长度 > 128 截断）；buildStagingStatements / buildDropStagingStatement（中间表 CTAS 与清理 · 方言一致）；effectiveStrategy（auto → 目标存在 sync / 不存在 fresh）；buildEngineParams（拉链引擎入参：source=中间表 · target=目标拉链表 · rebuild=1 仅 rebuild）；summarize 播报行；
+  - **SqlModelScheduleRegistry**：执行计划条目读取物化策略（登记 materialization → config → 缺省）；SCD2 模型输出 keyColumns / scd2Strategy；
+  - **SqlModelScheduleService**：saveModel 支持 materialization / keyColumns / scd2Strategy（SCD2 走 validateScd2Model 校验）；run 时 SCD2 模型走 executeScd2Materialize（中间表 CTAS → 目标存在性探查 → auto 落地 → 拉链引擎 fresh/rebuild=build · sync=sync → 目标行数 → 中间表清理 finally），轮次条目记录 scd2Strategy / effectiveStrategy / stagingTable / scd2Summary / executedSql；
+  - **前端**：SQL 建模区块 SCD2 物化选项行（物化下拉 自动/FULL/INCREMENTAL/SCD2 + 业务主键列 + SCD2 策略下拉）；warehouse.js 传参与列表/结果展示（SCD2 主键与策略 · scd2Summary）；
+  - **巡检**：tools/all_check.sh 0.65 段 SQL 建模调度摘要行追加 scd2 计数；
+- **过程修复**：端点路径统一 /reports/ 前缀（Controller / js / RBAC 三处对齐）；QualityNotifyRegistry 消息字段兼容（真机发现告警对象字段为 message——回退修复 · +1 单测）。
+
+- **Oracle 171 真机闭环一——SCD2 物化调度（连接器 1570390719229726720 · SYSTEM.ODS_USER 常驻 20 行）**：
+  - **负例 6 项**：SCD2 非 DWD 层 → 「SCD2 物化限 DWD 层模型（当前层: DWS）」；DWD 目标表 dws_x → 「表名「dws_x」不符合「DWD」层命名规范（前缀 dwd_）」；无主键 → 「SCD2 物化需要业务主键列（keyColumns 或 config unique_key——逗号分隔）」；主键 ID,1bad → 「业务主键列名非法: 1bad」；策略 oops → 「不支持的 SCD2 物化策略: oops（合法值 auto / fresh / rebuild / sync）」；物化 XYZ → 「不支持的物化策略: XYZ（合法值 FULL / INCREMENTAL / SCD2）」；
+  - **模型登记**：dwd_ods_user_scd2（DWD · SCD2 · 主键 ID · auto · SQL `SELECT ID, NAME, CAST('v1' AS VARCHAR2(16)) AS VER FROM ODS_USER`）→ models total=3 · materialization=SCD2 · keyColumns=[ID] · scd2Strategy=auto；
+  - **第 1 轮 run**：dwd_ods_user_scd2 SUCCESS · auto→fresh · 开链 20 行 → JDBC 直查目标表 20 行 · 当前链 20 · v1:20 · 样本 1|v1|2027-01-02|9999-12-31|1；staging 表（dwd_ods_user_scd2__stg）已清理；
+  - **第 2 轮 run**：auto→sync · 新增 0 · 变更 0 · 关闭 0 · 新开 0 · 总行数 20（不变）；
+  - **第 3 轮（SQL 改 v2）**：auto→sync · 新增 0 · 变更 20 · 关闭 20 · 新开 20 → 总行数 40 · 当前链 20 · v2:20；旧链 1|v1|2027-01-02|2027-01-02|0 与新链 1|v2|2027-01-02|9999-12-31|1 完整；
+  - **第 4 轮（策略 rebuild）**：rebuild · 封全重开 20 行 → 总行数 60 · 当前链 20；
+  - **第 5 轮（策略 fresh）**：fresh · 开链 20 行 → 总行数 80 · 当前链 40；
+  - **注释**：首次试跑 SQL 用 `'v1' AS VER` 常量列——CTAS 推断为 CHAR(1) → ORA-12899（value too large for column "VER"）→ 测试 SQL 改 CAST VARCHAR2(16) 后通过（引擎行为如实记录）；每轮 staging 均已清理；
+  - **收尾**：删除临时模型 dwd_ods_user_scd2 + JDBC DROP TABLE → 常驻 2 模型 / SCD2 表不存在 / staging 不存在 / ODS_USER 20 行未改动 / 常驻表 DWD_ODS_USER_COPY 20 行 · DWS_ODS_USER_CNT 1 行不变。
+
+- **Oracle 171 真机闭环二——质量通知联动（质量轮询常驻绑定 2 条：NULL_RATE NAME 12 · UNIQUE_PK ID）**：
+  - **初始 config**：enabled=false · cooldownRounds=3 · notifyCount=0 · unread=0 · webhook 未配置；
+  - **负例 5 项**：cooldownRounds=abc → 「冷却轮数必须为整数: abc」；webhookUrl=ftp://x → 「webhook URL 必须以 http 开头」；webhookTimeoutMs=10 → 「超时毫秒须在 1000~30000 之间」；webhookRetry=9 → 「重试次数须在 0~3 之间」；notify-history limit=abc → 数字解析失败拒绝；
+  - **启用** enabled=true cooldownRounds=2 → 临时绑定 ENUM_VALID NAME enumValues=__NONE__ threshold=0（3 检查 1 失败 → allPass=false）→ **run1**：alertCount=2 · notifyCount=2 · notifyLine「质量通知 2 条（通过率低 1 · 条件失败 1）」→ 通知箱 2 条（PASS_RATE_LOW CRITICAL · CONDITION_FAILED CRITICAL · roundNo 递增序号）；
+  - **run2（持续失败）**：alertCount=1（仅 PASS_RATE_LOW）· notifyCount=0 · notifyLine「质量通知 0 条 · 抑制 1」（冷却抑制生效）；
+  - **删除临时绑定 → run3**：allPass=true → CONDITION_RECOVERED 1 条「质量通知 1 条（条件恢复 1）」（恢复类不冷却）；
+  - **消息字段修复后复验**（roundSeq 5 / 6）：run1 失败 → 2 条通知 message=「质量通过率 66.7% 低于阈值 95.0%（检查 3 · 通过 2 · 失败 1）」「质量轮询由 PASS 转为 FAIL（通过率 66.7%）」；恢复 run → 1 条 message=「质量轮询由 FAIL 恢复 PASS（通过率 100.0%）」；
+  - **mark-read**：unread=0（total=6 · lastReadAt 落盘）；**收尾恢复** enabled=false · cooldownRounds=3（通知箱 6 条保留）；常驻绑定 2 条未变；warehouse-quality-rules.json 绑定未删除。
+
+- **测试**：**Wave227QualityNotifyTest 10 例**（通知条目字段 / 告警类型与空告警拒绝 / 无冷却计划 / 冷却抑制与解除 / 恢复类不冷却 / 通知箱环形 / 播报行 / 归一化 / 空安全 / **消息字段回退**）+ **Wave227Scd2ScheduleBridgeTest 19 例**（策略归一 / 主键解析 / SCD2 模型校验 / 中间表名 / 中间表 DDL 与清理 / auto 落地 / 引擎入参 / 播报行 / 端到端）——biz 全量回归 **1304 例全绿**（1275 + 29 · surefire 实跑口径）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；服务健康 200；磁盘 95%（<97%）；0.65 段 SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=18 last=01-02 09:07 success=3 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 数仓全景 22 项；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 09:13 · 历史 49 轮）；0.85 段 入仓链路 监控 4 项（严重 4——外部依赖如实记录）；站点巡检 67/0 含「手册基线：文档基线：Wave227」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0（README 摘要章 193 · PLAN 交付节 193 · Wave 覆盖差 0 · PLAN 单调性到 Wave227）；外部源 kb:FAIL,my:OK,rd:OK,ora170:OK,ora171:OK——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave227）。
+
 - 下一步（Wave228）：通知渠道收敛评估（质量/追踪/血缘通知一体化）；或 SCD2 桥接真机闭环（Oracle 171）；或浏览器端补验。

@@ -156,6 +156,22 @@ public class Wave227QualityNotifyTest {
     }
 
     @Test
+    public void test10_messageFallbackFromAlertMessage() {
+        // 真实质量告警对象字段为 message（QualityTrendRegistry.buildAlert）——summaryLine 缺省时回退 message
+        JSONObject real = new JSONObject();
+        real.put("type", "PASS_RATE_LOW");
+        real.put("level", "CRITICAL");
+        real.put("message", "质量通过率 66.7% 低于阈值 95.0%");
+        real.put("notifyAt", 2000L);
+        JSONObject n = QualityNotifyRegistry.buildQualityNotification(real, 3, 2000L);
+        assertEquals("质量通过率 66.7% 低于阈值 95.0%", n.getString("message"));
+        // 两者都有时优先 summaryLine
+        JSONObject both = alert("CONDITION_RECOVERED", "INFO", "摘要行", 3000L);
+        both.put("message", "原始消息");
+        assertEquals("摘要行", QualityNotifyRegistry.buildQualityNotification(both, 4, 3000L).getString("message"));
+    }
+
+    @Test
     public void test09_planNotifications_nullSafe() {
         JSONObject plan = QualityNotifyRegistry.planQualityNotifications(null, null, 1, 3);
         assertEquals(0, plan.getJSONArray("notifications").size());

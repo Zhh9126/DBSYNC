@@ -78,7 +78,11 @@ public final class QualityNotifyRegistry {
         n.put("level", safeText(alert.getString("level")));
         n.put("taskName", "质量报告");
         n.put("taskType", "QUALITY");
-        n.put("message", safeText(alert.getString("summaryLine")));
+        String msg = safeText(alert.getString("summaryLine"));
+        if (msg.isEmpty()) {
+            msg = safeText(alert.getString("message"));
+        }
+        n.put("message", msg);
         n.put("notifyAt", Long.valueOf(now));
         n.put("roundNo", Integer.valueOf(Math.max(roundNo, 0)));
         n.put("channel", IngestOpsRegistry.CHANNEL_OUTBOX);
