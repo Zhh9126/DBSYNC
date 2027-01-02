@@ -4,6 +4,7 @@
 package org.dbdatasync.web.controller.warehouse;
 
 import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.MetricHotspotService;
 import org.dbdatasync.biz.warehouse.MetricLineageViewService;
 import org.dbdatasync.biz.warehouse.MetricQueryService;
 import org.dbdatasync.biz.warehouse.MetricService;
@@ -42,6 +43,9 @@ public class MetricController {
 
     @Resource
     private MetricLineageViewService metricLineageViewService;
+
+    @Resource
+    private MetricHotspotService metricHotspotService;
 
     /** 指标目录（只读——domain/metricType/keyword 可选过滤 + 汇总） */
     @PostMapping("/list")
@@ -127,6 +131,17 @@ public class MetricController {
             return RestResult.restSuccess(metricLineageViewService.lineageViewSvg(getParams(request)));
         } catch (Exception e) {
             logger.warn("指标血缘视图图生成失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标慢查询热点排行（只读——Wave246：查询历史聚合 + 平均耗时分档 + 排行条形图 SVG；limit 可选） */
+    @PostMapping("/hotspots")
+    public RestResult hotspots(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricHotspotService.hotspots(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标慢查询热点排行生成失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

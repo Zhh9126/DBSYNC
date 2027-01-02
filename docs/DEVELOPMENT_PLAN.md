@@ -2988,3 +2988,32 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 <<<INSPECT_LINE>>>
 - **接管说明**：本轮按防冲突规则 1/2 接管上轮中断的半成品 Wave245（工作区已有执行耗时分档的 biz/前端/测试未提交改动，基线为已推送的 Wave244 = 66c4fd7）——核实完整性后补齐真机验证、文档与巡检，统一为同一个 Wave245 提交（单一节 / 单一章 / 单一变更记录行）。
 - 下一步（Wave246）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或指标血缘视图图延伸（节点下钻查询历史 / 热点慢指标清单）；或质量报告导出 / 阈值告警延伸；或入仓链路运维对接巡检（方向 F 深化）。
+
+
+## 225. Wave246 交付（2027-01-02 19:10）：指标慢查询热点排行（方向 E 深化——查询历史聚合 + 平均耗时分档排行 SVG）
+
+- **选型说明**（承接 Wave245「下一步」第二条「指标血缘视图图延伸（节点下钻查询历史 / 热点慢指标清单）」+ 对标 dbt / 数据地图慢查询治理）：170 Kingbase 仍故障（跨库真机窗口不具备）；指标查询历史（warehouse-metric-queries.json · 环形保留 50 条）此前只按时间倒序展示（/history），无法一眼看出哪些指标取数最慢。本轮补齐：**指标慢查询热点排行**——由查询历史按指标聚合执行统计（执行次数 / 总耗时 / 平均 / 最大 / 最小 / 最近一次耗时与时间 / 快中慢三档次数），按**平均耗时降序**排行（同平均耗时按执行次数降序、再按指标名升序）取 TOP N（默认 10 · 上限 50），生成可内嵌的横向条形图 SVG（条形长度 = 平均耗时占首名比例 · 按平均耗时分档着色——与 Wave245 执行标注分档一致：快 ≤1s 绿 #059669 · 中 ≤5s 黄 #ca8a04 · 慢 >5s 红 #b91c1c），含标题、悬浮提示与三档图例，无查询历史输出占位 SVG。
+- **交付**（数仓方向 E 深化——指标慢查询热点排行）：
+  - **MetricHotspotRegistry**（biz/warehouse 纯函数，可单测）：
+    - `statsOf(runs)`——查询历史 → 每指标统计 {metricName, runCount, totalDurationMs, avgDurationMs, maxDurationMs, minDurationMs, lastDurationMs, lastExecutedAt, lastRunId, fastCount, mediumCount, slowCount, tier}；最近一次执行按 executedAt 最大者胜出；durationMs 缺失 / 负数 / 非数字按 0 计；
+    - `rank(stats)`——排行排序（平均耗时降序 → 执行次数降序 → 指标名升序忽略大小写）；返回新列表不改入参；
+    - `normalizeLimit` / `parseLimit`——展示条数归一（空 / 非数字 / ≤0 → 默认 10；>50 → 50）；
+    - `speedOf(avgMs)`——平均耗时分档（≤1000 FAST · ≤5000 MEDIUM · >5000 SLOW · 负数 UNKNOWN）；
+    - `buildHotspots(runs, limit)`——聚合 + 排序 + TOP N（item 追加 rank）+ 汇总（metricCount / runCount / fastCount / mediumCount / slowCount / totalDurationMs——基于全部指标、非 TOP N 截断）+ SVG 排行图 + summaryLine；输出 {items, limit, total, metricCount, runCount, fastCount, mediumCount, slowCount, totalDurationMs, empty, svg, width, height, rows, summaryLine}；
+    - `buildSvg`——横向条形排行图（固定宽 660 · 行高 34 · 条形区 280×18 · 条形长度 = 平均耗时占首名比例 · 档位色 + `<title>` 悬浮提示「N：平均 Xms · K 次 · 最大 Yms · 慢 S 次」· 底部三档图例「平均快 ≤1s / 平均中 ≤5s / 平均慢 >5s」· 无数据占位「暂无指标查询历史」· 指标名截断 16 字符 + XML 转义 · 行数增长画布高自适应 min 200）；
+    - `summaryOf`——无数据「指标慢查询热点：暂无指标查询历史」；有数据「指标慢查询热点：指标 N 个 · 执行 M 次 · 最慢 X（平均 Ams）· 慢 >5s K 次」；
+  - **MetricHotspotService**（@Service，只读——不写任何落盘文件）：`hotspots(params)` = MetricQueryService.history（limit=MAX_HISTORY → 取最近 50 条查询历史全量）→ MetricHotspotRegistry.buildHotspots(runs, parseLimit(limit))；
+  - **MetricController**：POST `/warehouse/metrics/hotspots`（只读白名单 +1 · RbacPolicy READ_ONLY_POST_ENDPOINTS 加 1 对齐）；
+  - **前端**：指标管理区块按钮行新增「慢指标排行」按钮（whLoadMetricHotspots）+ 提示行 whMetricHotspotHint + SVG 容器 whMetricHotspotChartBox（innerHTML 直嵌 + growl 播报 summaryLine）；warehouse.js 新增 `whLoadMetricHotspots`（POST /warehouse/metrics/hotspots 无参——失败中文提示「慢指标排行生成失败：…」+ growl）。
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 查询历史常驻 6 次执行：用户数 3 次 / 用户数占比 3 次）：
+  - **默认（无参）**：success=true · limit=10 · total=2 · metricCount=2 · runCount=6 · fastCount=6 · mediumCount=0 · slowCount=0 · totalDurationMs=1741 · empty=false · width=660 · height=200 · rows=2 · svg 1368 字节；
+  - **排行明细**：rank1 用户数占比（avg 292ms · 3 次 · max 320ms · min 246ms · last 309ms · lastExecutedAt 1798815824479 · lastRunId 09b174d0-0b21-486c-9404-a7f59c317779 · tier FAST）；rank2 用户数（avg 289ms · 3 次 · max 335ms · min 217ms · last 314ms · lastExecutedAt 1798815824810 · lastRunId 2c112b85-6039-4e45-b9c7-978ae40cb44a · tier FAST）；
+  - **summaryLine**：「指标慢查询热点：指标 2 个 · 执行 6 次 · 最慢 用户数占比（平均 292ms）· 慢 >5s 0 次」；
+  - **SVG 呈现**：标题「指标慢查询热点排行（指标 2 个 · 执行 6 次 · 慢 &gt;5s 0 次）」· 首名条形 width="280.0" · 三档色 #059669 / #ca8a04 / #b91c1c 均出现 · 图例「平均快 ≤1s / 平均中 ≤5s / 平均慢 &gt;5s」· 悬浮提示「用户数占比：平均 292ms · 3 次 · 最大 320ms · 慢 0 次」· 次名条形 width="277.1"（占首名 98.97%）；
+  - **limit 参数**：limit=1 → items 1 条（rank1 用户数占比 292ms）· 汇总仍全量（metricCount=2 · runCount=6）；limit=abc → 归一 10；limit=99 → 钳位 50；
+  - **负例与权限**：未登录 POST → 302 跳登录；只读——不写任何落盘文件；
+  - **页面锚点**：/warehouse/index 200（71592 字节）whLoadMetricHotspots=1 · whMetricHotspotHint=1 · whMetricHotspotChartBox=1 · 慢指标排行=2；服务端 js /js/warehouse/warehouse.js 200（139660 字节）whLoadMetricHotspots=1 · /warehouse/metrics/hotspots=1；
+  - **常驻数据未动**：指标目录仍为 [用户数, 用户数占比]；查询历史 6 条未改动（ODS_USER 未改动）。
+- **测试**：**Wave246HotspotTest 16 例**（统计聚合 / 分档计数 / 排序（同平均耗时按次数、再按名称）/ 同平均耗时按次数优先 / limit 归一与解析 / TOP N 截取与汇总全量口径 / 三档汇总计数与摘要行精确串 / 空数据占位 SVG / null 入参安全 / 缺失名称与非法耗时容错 / 最近执行按 executedAt 最大 / SVG 结构与三档图例与悬浮提示 / 行数增长高度自适应 / XML 转义与长名截断 / 不改入参 / 分档边界与常量）——biz 全量回归 **1584 例全绿**（1568+16 · surefire 实跑口径 0 失败 0 错误 0 跳过）。
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；趋势累计 32 次 / 连续失败 0 / 磁盘 95%（<97%）；服务健康 200；0.65 段数仓链路（SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=81 last=01-02 18:21 models=1 fail=0 / 质量报告告警 alerts=16 unread=10 threshold=95.0 consecutiveFail=3 window=10 last=01-02 12:04 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms / 表数据追踪 rounds=20 last=01-02 18:27 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=20 last=01-02 18:15 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项）；0.7 段错误日志 14202 行（新增 258 行，top3 PSQLException 73 · KSQLException 70 · Connection to 192.168.220.170:54321 refused 70——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 2027-01-02 18:21 · 历史 81 轮）；0.85 段入仓链路 监控 4 项（正常 0 · 延迟 0 · 严重 4 · 未知 0 · 恢复 0——外部依赖如实记录）；站点巡检 PASS=67 FAIL=0 含「手册基线：文档基线：Wave246」（/manual 渲染 Wave246 7 处 · 24.9 节命中）；五环 PASS=7 FAIL=0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 摘要章 212 · PLAN 交付节 212 · Wave 覆盖差 0 · PLAN 单调性到 Wave246）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave246）。
+- 下一步（Wave247）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或漏指标清单延伸（节点下钻单指标查询历史明细 / 热点指标 TOP N 参数可调入口）；或质量报告导出 / 阈值告警延伸；或入仓链路运维对接巡检（方向 F 深化）。

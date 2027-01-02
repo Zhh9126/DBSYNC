@@ -2664,3 +2664,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：指标管理区块提示行 whMetricLineageSpeedHint；whLoadMetricLineageViewSvg 成功播报追加「耗时 快a/中b/慢c」。
 - Oracle 171 真机：全量 2 节点 svg 2661 字节（speedCounts FAST=2 · 分档色 #059669×4 / #ca8a04×2 / #b91c1c×2）· 子图 用户数占比 2672 字节 · 单原子 用户数 2098 字节 · 主题域 用户域 2 节点 · 财务域占位 270 字节 · 负例/未登录 302 · 页面锚点 70925 字节 + js 138795 字节。
 - biz **1568 例**全绿（1558+10：Wave245ExecSpeedTest 10 例）。
+
+
+## 262. Wave246：指标慢查询热点排行（2027-01-02）
+
+- **纯函数**：MetricHotspotRegistry（statsOf 查询历史→每指标统计（次数/总耗时/平均/最大/最小/最近耗时与时间/快中慢三档次数/tier）· rank 平均耗时降序→次数降序→名称升序 · normalizeLimit / parseLimit（默认 10 · 上限 50）· speedOf（≤1000 FAST · ≤5000 MEDIUM · >5000 SLOW）· buildHotspots 聚合+TOP N+汇总+SVG+摘要行 · buildSvg 横向条形排行图（条形长度=平均耗时占首名比例 · 分档色 #059669 / #ca8a04 / #b91c1c · 三档图例 · 悬浮提示）· summaryOf）。
+- **Service/Controller**：MetricHotspotService.hotspots（只读——MetricQueryService.history 最近 50 条全量 → buildHotspots）+ POST /warehouse/metrics/hotspots（只读白名单 +1 · RbacPolicy 对齐）。
+- **前端**：指标管理区块「慢指标排行」按钮（whLoadMetricHotspots）+ 提示行 whMetricHotspotHint + SVG 容器 whMetricHotspotChartBox。
+- Oracle 171 真机：默认 2 指标 6 次执行 fast=6 · totalDurationMs=1741 · svg 1368 字节 · 排行 用户数占比 292ms > 用户数 289ms · limit=1 截断（汇总仍全量）· limit=abc→10 · limit=99→50 · 未登录 302 · 页面锚点 71592 字节 + js 139660 字节。
+- biz **1584 例**全绿（1568+16：Wave246HotspotTest 16 例）。

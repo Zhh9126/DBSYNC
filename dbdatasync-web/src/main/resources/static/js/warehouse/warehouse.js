@@ -1551,6 +1551,26 @@
         });
     };
 
+    /** Wave246：指标慢查询热点排行（查询历史聚合 → 平均耗时分档排行条形图 SVG） */
+    window.whLoadMetricHotspots = function () {
+        doPoster('/warehouse/metrics/hotspots', {}, function (response) {
+            var box = document.getElementById('whMetricHotspotChartBox');
+            if (!response || !response.success) {
+                var msg = '慢指标排行生成失败：' + ((response && response.message) || '未知错误');
+                if (box) {
+                    box.innerHTML = '';
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            if (box) {
+                box.innerHTML = d.svg || '';
+            }
+            growl(d.summaryLine || '指标慢查询热点排行已生成', 'success');
+        });
+    };
+
     /** Wave211：指标目录视图（主题域分组 + 维度索引 + 汇总） */
     window.whLoadMetricCatalog = function () {
         setMetricPreview('目录计算中…');
