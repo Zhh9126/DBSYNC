@@ -2735,11 +2735,13 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 
 
 
-## 212. Wave235 交付（2027-01-02 13:45）：行级抽样比对（对标一致性校验——两侧同 key 有序前 N 行逐行逐列值比对）
+## 214. Wave235 交付（2027-01-02 13:45）：行级抽样比对（对标一致性校验——两侧同 key 有序前 N 行逐行逐列值比对）
 
 - **交付**：
   - **SampleCompareRegistry**（纯函数）：抽样行数归一（1~10000 缺省 100）/ 比对列解析（大小写不敏感去重 / 防注入）/ 抽样 SQL 方言（Oracle FETCH FIRST · MySQL/PG LIMIT）/ **diffRows 行级差异**（key 对齐 + 行缺失双列 + 列值不一致明细 + null 容错 + 列大小写容错）/ 播报行。
   - **SampleCompareService/Controller**：两侧临时连接 JDBC 取行（即用即断）；端点 /warehouse/sample-compare/run（只读白名单）。
 - **Oracle 171 真机验证**：ODS_USER 自比（对齐 20 · 一致 20 · 不一致 0——方言 SQL 与取行正确）+ 限定列比对（一致 20）+ 负例（排序列缺失中文拒绝）。差异检出形态由 10 例单测覆盖（值不一致/行缺失/列子集/null）。
 - **测试**：Wave235SampleCompareTest 10 例——biz 全量回归 **1424 例全绿**（1414+10）。
+- **补验**（并发会话交付后本会话核实）：/warehouse/sample-compare/run 真机复验——ODS_USER 自比 sampleSize=5（对齐 5 · 一致 5 · 不一致 0 · comparedColumns NAME/BAL）· columns=ID,NAME 限定列（对齐 3 · 一致 3 · comparedColumns NAME）· 负例：keyColumn 缺失→「排序列（keyColumn）不能为空」· 表名注入 ODS_USER;DROP→「表名格式非法（仅字母数字下划线）」· sampleSize=abc→「抽样行数必须为整数: abc」。
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；磁盘 94%；数仓质量 65 轮 PASS（runAt 13:37）；站点巡检 67/0 含「手册基线：文档基线：Wave235」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 201 · PLAN 201 · Wave 覆盖差 0 · 单调性到 Wave235）；错误日志 10491 行（新增 14 行，top3 PSQLException/ORA-01033/KSQLException——外部依赖故障如实记录）；外部源 170 kb=FAIL——170 Kingbase 故障如实记录）；`python3 tools/check_manual_sync.py` 通过。
 - 下一步（Wave236）：抽样比对跨库真机（170 恢复后 Gauss→MySQL 两侧一致性）/ 前端比对入口（对比页挂抽样按钮）；或规则趋势可视化增强。
