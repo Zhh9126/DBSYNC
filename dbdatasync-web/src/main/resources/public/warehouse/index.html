@@ -689,6 +689,36 @@
         <button type="button" class="btn btn-default" onclick="window.whNotifyCenterMarkAllRead()">全部标记已读</button>
     </div>
     <div id="whNotifyHubBox" style="font-size:12px; max-height:220px; overflow:auto; border:1px solid #d0d7de; border-radius:4px; padding:6px;"></div>
+    <div style="margin-top:10px; padding-top:8px; border-top:1px dashed #d0d7de;">
+        <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+            <b style="font-size:13px;">通知渠道统一配置</b>
+            <button type="button" class="btn btn-default" onclick="window.whNotifyChannelOverview()">渠道总览</button>
+            <select id="whNotifyChMode" class="form-control" style="width:110px;">
+                <option value="INDEPENDENT">独立配置</option>
+                <option value="UNIFIED">统一渠道</option>
+            </select>
+            <input id="whNotifyChUrl" class="form-control" style="width:240px;" placeholder="统一 webhook URL" />
+            <input id="whNotifyChSecret" class="form-control" style="width:130px;" placeholder="密钥（可空）" />
+            <input id="whNotifyChTimeout" class="form-control" style="width:110px;" placeholder="超时毫秒（缺省 5000）" />
+            <input id="whNotifyChRetry" class="form-control" style="width:100px;" placeholder="重试（缺省 1）" />
+            <input id="whNotifyChannels" class="form-control" style="width:220px;" placeholder="渠道（INGEST,TRACKER,QUALITY 可空=全部）" />
+            <select id="whNotifyChEnabled" class="form-control" style="width:90px;">
+                <option value="true">启用</option>
+                <option value="false">停用</option>
+            </select>
+            <button type="button" class="btn btn-primary" onclick="window.whNotifyChannelSave()">保存统一配置</button>
+            <button type="button" class="btn btn-default" onclick="window.whNotifyChannelRemove()">删除统一配置</button>
+            <select id="whNotifyChTestChannel" class="form-control" style="width:130px;">
+                <option value="">测试渠道（自动）</option>
+                <option value="INGEST">入仓告警</option>
+                <option value="TRACKER">表数据追踪</option>
+                <option value="QUALITY">质量告警</option>
+            </select>
+            <button type="button" class="btn btn-default" onclick="window.whNotifyChannelTest()">连通测试</button>
+        </div>
+        <div id="whNotifyChannelLine" class="text-tertiary" style="font-size:12px; margin-bottom:6px;">通知渠道未加载</div>
+        <div id="whNotifyChannelBox" style="font-size:12px; max-height:200px; overflow:auto; border:1px solid #d0d7de; border-radius:4px; padding:6px;"></div>
+    </div>
     <h2><i class="fa fa-crosshairs" aria-hidden="true"></i> 表数据追踪</h2>
     <p class="text-tertiary" style="font-size:13px;">表级行数与结构变化审计（对标「数据追踪」）——快照采集 + 差异对比（行数变化率 / 列增删 / 类型变化）+ NONE/MINOR/MAJOR 变更定级。</p>
     <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">

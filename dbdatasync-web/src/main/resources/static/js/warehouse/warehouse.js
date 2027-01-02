@@ -1967,6 +1967,87 @@
         });
     };
 
+    /** Wave229：通知渠道统一配置总览（三渠道独立视图 + 生效配置 + 统一配置脱敏视图） */
+    window.whNotifyChannelOverview = function () {
+        doPoster('/warehouse/notify-channel/overview', {}, function (response) {
+            var line = document.getElementById('whNotifyChannelLine');
+            var box = document.getElementById('whNotifyChannelBox');
+            if (!response || !response.success) {
+                if (line) { line.textContent = '通知渠道加载失败：' + ((response && response.message) || '未知错误'); }
+                return;
+            }
+            var d = response.data || {};
+            if (line) { line.textContent = d.summaryLine || ''; }
+            if (box) {
+                var html = '';
+                (d.effective || []).forEach(function (e) {
+                    var own = {};
+                    (d.channels || []).forEach(function (c) { if (c.channel === e.channel) { own = c; } });
+                    html += '<div style="padding:2px 0; border-bottom:1px dashed #eee;">'
+                        + '<span class="badge badge-outline">' + esc(e.channelText || e.channel) + '</span> '
+                        + '独立：' + (own.configured ? (own.enabled ? '已配置启用' : '已配置停用') : '未配置')
+                        + (own.url ? ' ' + esc(own.url) : '')
+                        + ' · 生效：' + esc(e.sourceText || e.source || '')
+                        + (e.source && e.source !== 'NONE' ? ' → ' + esc(e.url || '') + '（超时 ' + esc(e.timeoutMs) + 'ms · 重试 ' + esc(e.retry) + (e.secretSet ? ' · 密钥已设' : '') + '）' : '')
+                        + '</div>';
+                });
+                var u = d.unified || {};
+                html += '<div style="padding:2px 0;">统一渠道配置：'
+                    + (u.configured ? ('模式 ' + esc(u.mode) + ' · ' + (u.enabled ? '启用' : '停用') + ' · ' + esc(u.url || '') + ' · 渠道 ' + esc((u.channels || []).join(',')) + '（超时 ' + esc(u.timeoutMs) + 'ms · 重试 ' + esc(u.retry) + (u.secretSet ? ' · 密钥已设' : '') + '）') : '未配置（各渠道独立配置生效）')
+                    + '</div>';
+                box.innerHTML = html;
+            }
+        });
+    };
+
+    /** Wave229：保存统一渠道配置（归一校验 → 原子落盘 → 刷新总览） */
+    window.whNotifyChannelSave = function () {
+        doPoster('/warehouse/notify-channel/unified-save', {
+            mode: val('whNotifyChMode') || 'INDEPENDENT',
+            url: val('whNotifyChUrl'),
+            secret: val('whNotifyChSecret'),
+            timeoutMs: val('whNotifyChTimeout'),
+            retry: val('whNotifyChRetry'),
+            channels: val('whNotifyChannels'),
+            enabled: val('whNotifyChEnabled') || 'true'
+        }, function (response) {
+            var line = document.getElementById('whNotifyChannelLine');
+            if (response && response.success) {
+                growl('统一渠道配置已保存', 'success');
+                window.whNotifyChannelOverview();
+            } else if (line) {
+                line.textContent = '统一配置保存失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave229：删除统一渠道配置（各渠道独立配置恢复生效） */
+    window.whNotifyChannelRemove = function () {
+        doPoster('/warehouse/notify-channel/unified-remove', {}, function (response) {
+            var line = document.getElementById('whNotifyChannelLine');
+            if (response && response.success) {
+                growl('统一渠道配置已删除', 'success');
+                window.whNotifyChannelOverview();
+            } else if (line) {
+                line.textContent = '统一配置删除失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
+    /** Wave229：渠道连通测试（按生效配置真实投递测试载荷） */
+    window.whNotifyChannelTest = function () {
+        doPoster('/warehouse/notify-channel/test', { channel: val('whNotifyChTestChannel') }, function (response) {
+            var line = document.getElementById('whNotifyChannelLine');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (line) { line.textContent = d.summaryLine || ''; }
+                growl(d.summaryLine || '连通测试完成', response.data && response.data.status === 'SENT' ? 'success' : 'danger');
+            } else if (line) {
+                line.textContent = '连通测试失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
     /** Wave218：采集快照（差异对比） */
     window.whTrackerSnapshot = function () {
         doPoster('/warehouse/tracker/snapshot', {}, function (response) {
@@ -2331,6 +2412,7 @@
         window.whLoadLandscape();
         window.whNotifyHub();
         window.whNotifyCenterLoad();
+        window.whNotifyChannelOverview();
         window.whTrackerLoad();
         window.whTrackerScheduleLoad();
         window.whTrackerNotifyLoad();
