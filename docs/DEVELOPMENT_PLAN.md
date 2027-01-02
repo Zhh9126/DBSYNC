@@ -2890,3 +2890,29 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机验证**：dashboard 返回 trendSvg 2933 字节真实折线图 + 四块摘要一屏完整（趋势 STABLE · 告警 16 · 绑定 2）。
 - **测试**：Wave241DashboardSvgTest 4 例——biz 全量回归 **1511 例全绿**（1507+4）。
 - 下一步（Wave242）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或看板内嵌规则趋势图（ruleTrendSvg 同嵌）；或数仓方向 E 指标管理深化。
+
+
+## 221. Wave242 交付（2027-01-02 16:40）：指标血缘图 SVG 可视化（方向 E 深化——血缘 DAG 分层布局 · 离线可内嵌）
+
+- **选型说明**（承接 Wave241「下一步」第三条「数仓方向 E 指标管理深化」+ 对标 dbt docs 血缘 DAG / 数据血缘图）：170 Kingbase 仍故障（跨库真机窗口不具备）；指标血缘（Wave209 全量图 · Wave211 单指标子图）目前只有文本视图（节点 / 依赖边 / 拓扑序 / 上游链）；本轮补齐：**指标血缘图 SVG 可视化**——按血缘深度分列布局（上游在左 · 下游在右），节点着色区分原子 / 派生 / 未登记引用，目标指标加粗描边，依赖边为贝塞尔曲线 + 箭头，含标题、环徽标与图例，离线可内嵌（不依赖前端图表库）。
+- **交付**（数仓方向 E 深化——指标血缘可视化）：
+  - **MetricLineageSvgRegistry**（biz/warehouse 纯函数，可单测）：
+    - `xmlEscape(raw)`——XML 转义（& < > " ' 五字符实体化；null → 空串——防指标名等文本注入 SVG）；
+    - `truncate(raw, max)`——指标名截断（超出 → 前 max-1 字符 + …；null → 空串）；
+    - `fmt(v)`——数值 / 坐标格式化（1 位小数 · NaN / Infinity 归零——防 SVG 出现 NaN）；
+    - `strList(raw)` / `flag(n, key)`——JSON 列表与布尔标记读取（JSONArray / ArrayList 均兼容 · 缺省安全）；
+    - `depthFor(name, byName, memo, visiting)`——节点血缘深度（节点自带 depth 字段优先；否则按 deps 递归求「最深上游 + 1」；环输入不死循环——重复访问按 0 处理）；
+    - `buildLineageSvg(lineage)`——血缘图 SVG：入参为 MetricService.lineage 输出（全量图或单指标子图）→ 按深度分列（列 = 层级 · 同层纵向排布 · 画布高随同层节点数自适应）；节点 = 圆角矩形 + 左侧类型色条（原子蓝 · 派生绿 · missing 红虚线框 + 「未登记引用」）+ 指标名（截断 18 字符）+ 副标题（原子 / 派生 · 目标 · 维度数）；target 节点加粗橙框 + 「目标」；依赖边贝塞尔曲线 + 箭头（marker-end=url(#mlArrow)；非法边 / 自环 / 重复边跳过）；标题「指标血缘图（节点 N 个 · 依赖边 M 条 · 层级 L 层）」+ 目标指标前缀 + 环徽标（存在环红色 + 环路径）；底部图例四项（原子指标 / 派生指标 / 未登记引用 / 目标指标）；无节点 → 占位 SVG「尚无指标血缘数据」；返回 {svg, width, height, nodeCount, edgeCount, layerCount, cycleFree, cycle, metricName, empty, summaryLine}；常量：NODE_W=160 · NODE_H=46 · H_GAP=56 · V_GAP=22 · LEFT=24.0 · TOP=48.0 · MIN_WIDTH=520 · MIN_HEIGHT=220 · LEGEND_H=40 · MAX_NAME_LEN=18；
+  - **MetricService**：`lineageSvg(metricName)`（只读——复用 `lineage(metricName)` 全量 / 子图输出 → `MetricLineageSvgRegistry.buildLineageSvg`；metricName 不存在沿用「指标不存在」拒绝）；
+  - **MetricController**：POST `/warehouse/metrics/lineage-svg`（只读白名单）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 1（`/warehouse/metrics/lineage-svg`）；
+  - **前端**：指标管理区块按钮行新增「血缘图」按钮（whLoadMetricLineageSvg）+ SVG 容器 whMetricLineageChartBox（innerHTML 内嵌 + growl 播报行）；warehouse.js 新增 `whLoadMetricLineageSvg`（POST metricName 取指标名输入框 whMetricName 的值——有值 → 单指标血缘子图 · 空 → 全量血缘图；失败中文提示 + growl）。
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 常驻两指标 用户数 / 用户数占比）：
+  - **lineage-svg 全量（无参）**：success=true · nodeCount=2 · edgeCount=1 · layerCount=2 · cycleFree=true · empty=false · width=520 · height=220 · svg 2067 字节（`<svg xmlns` 开头 · 箭头 path 1 条 · 节点 2 个 · 图例「目标指标」命中）· 标题「指标血缘图（节点 2 个 · 依赖边 1 条 · 层级 2 层）」· summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 无环」；
+  - **lineage-svg metricName=用户数占比（子图）**：nodeCount=2 · edgeCount=1 · layerCount=2 · metricName=用户数占比 · svg 2095 字节 · 标题「指标血缘图：用户数占比（节点 2 个 · 依赖边 1 条 · 层级 2 层）」· summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 目标 用户数占比 · 无环」· 目标节点标记实证（「· 目标」1 处 · stroke-width="3.0" 1 处 · 橙框色 #d97706 · 箭头 1 条 · 图例四项齐全）；
+  - **lineage-svg metricName=用户数（原子单节点）**：nodeCount=1 · edgeCount=0 · layerCount=1 · svg 1596 字节 · 箭头 path 0 条 · 节点 1 个 · summaryLine「指标血缘图：节点 1 个 · 依赖边 0 条 · 层级 1 层 · 目标 用户数 · 无环」；
+  - **负例与权限**：metricName=不存在指标 → success=false「指标不存在: 不存在指标」；未登录 POST → 302 跳 /login.html；
+  - **页面锚点**：/warehouse/index 200（70429 字节）whMetricLineageChartBox=1 · whLoadMetricLineageSvg=1 · 血缘图=3；服务端 js /js/warehouse/warehouse.js 200（137305 字节）whLoadMetricLineageSvg=1 · lineage-svg=1；/manual 200（565346 字节）渲染 Wave242 7 处 · 24.7 节 manual-h24-7 命中（重启刷新手册资源后核实）；
+  - **常驻数据未动**：指标目录仍为 [用户数, 用户数占比]（ODS_USER 未改动）。
+- **测试**：**Wave242MetricLineageSvgTest 18 例**（null 占位 / 空 nodes 占位 / 两层血缘基本图（节点 + 边 + summaryLine 精确串）/ depth 字段优先布局（左列 x=24.0 · 右列 x=240.0）/ missing 节点红虚线「未登记引用」/ target 节点加粗橙框「目标」/ 环徽标「存在环 a → b」/ XML 注入转义 + xmlEscape / 长名截断 + truncate / 同层 5 节点高度自适应 / 非法边与自环跳过 / 三层 deps 递归深度（x=24.0 / 240.0 / 456.0）/ 标题与图例 / 单原子节点无边 / null 与空节点项安全 / 子图 metricName 与 summaryLine 目标 / depthFor 环安全与显式 depth 优先 / fmt 与常量）——biz 全量回归 **1529 例全绿**（1511+18 · surefire 实跑口径）。
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；趋势累计 29 次 / 连续失败 0 / 磁盘 95%（<97%）；服务健康 200；0.65 段数仓链路（SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=74 last=01-02 16:06 models=1 fail=0 / 质量报告告警 alerts=16 unread=10 threshold=95.0 consecutiveFail=3 window=10 last=01-02 12:04 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms / 表数据追踪 rounds=20 last=01-02 15:53 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=20 last=01-02 16:14 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项）；0.7 段错误日志 12452 行（新增 172 行，top3 PSQLException 69 · ORA-01033 64 · KSQLException 64——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 2027-01-02 16:06 · 历史 74 轮）；0.85 段入仓链路 监控 4 项（正常 0 · 延迟 0 · 严重 4 · 未知 0 · 恢复 0——外部依赖如实记录）；站点巡检 PASS=67 FAIL=0 含「手册基线：文档基线：Wave242」；五环 PASS=7 FAIL=0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（巡检时 README 摘要章 207 · PLAN 交付节 207 · Wave 覆盖差 0 · PLAN 单调性到 Wave241——本节与 README 第 258 章追加后复核 208/208 到 Wave242 PASS）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave242）。注：手册更新后重启服务刷新运行资源，/manual 渲染 Wave242 + 24.7 节后巡检站点断言通过（非代码缺陷）。
+- 下一步（Wave243）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或看板内嵌规则趋势图（ruleTrendSvg 同嵌）；或指标血缘图应用延伸（血缘图按主题域过滤 / 查询执行结果血缘标注上色）；或质量报告导出 / 阈值告警延伸。

@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave241（2027-01-02）。
+    文档基线：Wave242（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave241</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave242</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave241</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave242</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1044,6 +1044,7 @@
                 <tr><td>Wave239</td><td>2027-01-02</td><td><b>质量趋势 SVG 图表（规则维度折线图 + 通过率趋势图）</b>（方向 D 深化——规则趋势可视化增强，对标 Great Expectations 趋势图）: ① <b>QualityTrendChartRegistry</b>（biz/warehouse 纯函数·离线可用不依赖前端图表库）: xmlEscape（&amp; &lt; &gt; &quot; &#39; 转义——防 XML 注入）; plotX / plotY（时间轴均分·单点居中；0~100% 映射且越界钳制）; buildRuleTrendSvg（规则维度多折线图——时间轴 = 各规则 points.runAt 并集升序 · 每规则一条折线 + 数据点按 PASS/FAIL 着色（FAIL 红点） · 阈值虚线 stroke-dasharray · 右侧图例 规则码 · 通过率 · 无数据占位 SVG）; buildPassRateTrendSvg（整体通过率趋势折线——数据点按 allPass 着色 · 阈值虚线 · 标题含平均/最近/方向）; f1 数值格式化（NaN/Infinity 归零——防 SVG 出现 NaN）; ② <b>Service/Controller</b>: QualityReportService.ruleTrendSvg（ruleCode / window 语义同 ruleTrend · 阈值取落盘告警配置缺省 95.0）+ trendSvg（window 语义同 trend）; POST /warehouse/quality/reports/rule-trend-svg|trend-svg（只读白名单 +2）; ③ <b>前端</b>: 数据质量区块「规则趋势图」「通过率趋势图」两按钮 + 两个 SVG 容器（innerHTML 内嵌 + 播报行）· js whQualityRuleTrendChart / whQualityTrendChart; ④ <b>Oracle 171 真机</b>: 真实报告历史生成规则趋势图（多规则折线 + 图例 + 阈值虚线）与通过率趋势图（点数 = 窗口轮数 · 方向）· 规则码过滤 / 窗口参数生效 · 负例 window=abc 中文拒绝 · 页面锚点 + 服务端 js 探活; ⑤ <b>测试</b>: <b>Wave239QualityTrendChartTest 17 例</b>——biz 全量回归 <b>1490 例全绿</b>（1473+17 · surefire 实跑口径）; 手册基线 Wave239</td></tr>
                 <tr><td>Wave240</td><td>2027-01-02</td><td><b>质量看板聚合（趋势 + 告警箱 + 通知联动 + 规则绑定一屏总览）</b>（方向 D 深化——质量一屏总览）: ① <b>QualityDashboardRegistry</b>（biz/warehouse 纯函数）: buildDashboard 四块聚合（趋势块 direction / latestPassRate / averagePassRate / minPassRate / maxPassRate / pointCount / totalRounds / consecutiveFail · 告警块 total / unread / types 五计数（passRateLow·consecutiveFail·conditionFailed·conditionRecovered）/ latestType·latestLevel·latestAt · 通知联动块 enabled / cooldownRounds / notifyCount / unread / webhookConfigured / webhookEnabled · 规则绑定块 total / modelCount / byRuleCode 分布（ruleCode 空回退 ruleType 再回退 UNKNOWN））; statusOf 综合状态（无数据点 → UNKNOWN · 最新通过率 ≥ 阈值 → HEALTHY · 否则 ATTENTION）; thresholdOf 阈值提取（trend.config.passRateThreshold 缺省 95.0）; formatLine 播报行（趋势 + 告警（未读）+ 通知 + 绑定前三规则码截断）; ② <b>Service/Controller</b>: QualityReportService.dashboard（只读——复用 trend(null) + alertConfig() + notifyConfig() + QualityRuleBindingService.list() 绑定清单聚合不重复计算）; POST /warehouse/quality/reports/dashboard（只读白名单 +1）; ③ <b>前端</b>: 数据质量区块「质量看板」按钮 + 看板播报行 whQualityDashboardLine + 四块总览表 whQualityDashboardBox · js whQualityDashboard; ④ <b>Oracle 171 真机</b>: 71 轮报告历史 → 看板聚合 success=true（trend STABLE · 均 100.0% · 最近 100.0% · 点 10 · 总轮数 71 · 连续失败 0）· 告警 16（未读 10 · PASS_RATE_LOW 6 · CONSECUTIVE_FAIL 2 · CONDITION_FAILED 4 · CONDITION_RECOVERED 4 · 最近 CONDITION_RECOVERED [INFO]）· 通知未启用（冷却 3 轮 · 通知 6 条 · webhook 未配置）· 绑定 2 条 1 模型（NULL_RATE 1 / UNIQUE_PK 1）· status=HEALTHY · 阈值 95.0 · 与 trend/alert-config 数值一致 · 未登录 302 跳登录 · 页面锚点 + 服务端 js 探活; ⑤ <b>测试</b>: <b>Wave240QualityDashboardTest 17 例</b>——biz 全量回归 <b>1507 例全绿</b>（1490+17 · surefire 实跑口径）; 手册基线 Wave240</td></tr>
                 <tr><td>Wave241</td><td>2027-01-02</td><td><b>看板内嵌趋势 SVG</b>（Wave240 看板聚合 + Wave239 图表生成结合——一屏图 + 摘要）: ① <b>dashboard 聚合扩展</b>: QualityReportService.dashboard() 内嵌整体通过率趋势 SVG（复用 trendSvg——输出追加 trendSvg 字段·生成失败降级不含图·看板四块摘要保持）; ② <b>前端</b>: whQualityDashboard 渲染看板表格后追加内嵌 SVG 容器（innerHTML 直嵌）; ③ <b>真机验证</b>: dashboard 端点返回 trendSvg 2933 字节真实折线图（860×320·含阈值线与数据点——summaryLine「趋势 STABLE（均 100.0% · 最近 100.0%） · 告警 16（未读 10） · 通知未启用 · 绑定 2」一屏完整）; ④ <b>测试</b>: <b>Wave241DashboardSvgTest 4 例</b>（SVG 有数据/占位/null 安全/Registry 字段透明）——biz 全量回归 <b>1511 例全绿</b>（1507+4·surefire 实跑口径）; 手册基线 Wave241</td></tr>
+                <tr><td>Wave242</td><td>2027-01-02</td><td><b>指标血缘图 SVG 可视化</b>（方向 E 深化——指标血缘 DAG 分层布局 · 离线可内嵌）: ① <b>MetricLineageSvgRegistry</b>（biz/warehouse 纯函数）: xmlEscape（XML 五字符转义——防注入）; truncate（指标名截断——超出加 …）; fmt（坐标格式化 1 位小数 · NaN/Infinity 归零）; depthFor（血缘深度：自带 depth 字段优先 · 否则按 deps 递归求最深上游 + 1 · 环安全）; buildLineageSvg（按深度分列布局——上游在左 · 下游在右 · 同层纵向排布 · 画布高度自适应 · 节点左侧色条区分原子/派生/未登记引用（红虚线框）· 目标指标加粗橙框「目标」· 依赖边贝塞尔曲线 + 箭头（marker-end）· 标题含节点数/依赖边数/层级数 + 环徽标 · 底部图例 · 无节点占位 SVG「尚无指标血缘数据」; 输出 svg/width/height/nodeCount/edgeCount/layerCount/cycleFree/cycle/metricName/empty/summaryLine）; ② <b>Service/Controller</b>: MetricService.lineageSvg（只读——复用 lineage(metricName) 全量/子图 → SVG）; POST /warehouse/metrics/lineage-svg（只读白名单 +1）; ③ <b>前端</b>: 指标管理区块「血缘图」按钮 + SVG 容器 whMetricLineageChartBox（innerHTML 直嵌 + growl 播报行）· js whLoadMetricLineageSvg（指标名输入框有值 → 单指标子图 · 空 → 全量图）; ④ <b>Oracle 171 真机</b>: 全量 2 节点 1 边 2 层 svg 2067 字节（520×220 · 箭头 path 1 · 节点 2 · 标题「指标血缘图（节点 2 个 · 依赖边 1 条 · 层级 2 层）」）· 子图 用户数占比 2095 字节（目标 用户数占比）· 原子 用户数 1596 字节（1 节点 0 边 1 层）· 负例「指标不存在: 不存在指标」· 未登录 302 跳登录 · 页面锚点 70429 字节 + 服务端 js 137305 字节探活; ⑤ <b>测试</b>: <b>Wave242MetricLineageSvgTest 18 例</b>——biz 全量回归 <b>1529 例全绿</b>（1511+18 · surefire 实跑口径）; 手册基线 Wave242</td></tr>
 
 
 
@@ -1435,6 +1436,7 @@
 <tr><td>编译预览（只读）</td><td>派生指标口径中的 <code>{{ metric('指标名') }}</code> 占位<b>展开为 ( 被引用指标口径 SQL ) 子查询</b>——展示依赖清单、维度解析、环校验、注册指标数及编译后可执行 SQL</td></tr>
 <tr><td>血缘视图（只读）</td><td>指标血缘图：<b>节点</b>（指标名/类型/维度/未登记引用标记 missing）+ <b>依赖边</b>（上游 → 下游）+ <b>拓扑序</b>（上游优先）+ 环校验；<b>传 metricName 时查看单指标血缘子图</b>（上游链/深度/相关边——Wave211）</td></tr>
 <tr><td>目录视图（只读）</td><td>Wave211：<b>按主题域分组</b>的指标目录（每域指标数/原子/派生/指标名清单）+ <b>维度索引</b>（维度 → 指标清单）+ 目录汇总</td></tr>
+<tr><td>血缘图（只读）</td><td>Wave242：指标血缘 SVG 图——按血缘深度分列布局（上游在左 · 下游在右），节点色条区分原子/派生/未登记引用，目标指标加粗橙框，依赖边贝塞尔曲线 + 箭头，含标题/环徽标/图例；指标名输入框有值 → 单指标血缘子图，空 → 全量血缘图</td></tr>
 <tr><td>指标目录</td><td>指标表（指标名/类型/维度/单位/口径 SQL/删除）+ 汇总（总数 / 原子数 / 派生数 / 维度清单）</td></tr>
 </table>
 
@@ -1454,6 +1456,7 @@
 <tr><td><code>POST /warehouse/metrics/list</code></td><td>指标目录（只读白名单——domain / metricType / keyword 可选过滤 + 汇总统计）</td></tr>
 <tr><td><code>POST /warehouse/metrics/preview</code></td><td>口径编译预览（只读白名单——引用展开 + 环校验 + 维度解析）</td></tr>
 <tr><td><code>POST /warehouse/metrics/lineage</code></td><td>指标血缘（只读白名单——节点 / 依赖边 / 拓扑序 / 环；<b>metricName 可选</b>：空 → 全量血缘图，非空 → 单指标血缘子图 Wave211）</td></tr>
+<tr><td><code>POST /warehouse/metrics/lineage-svg</code></td><td>指标血缘图 SVG 可视化（只读白名单——Wave242：分层布局 SVG；metricName 可选：空 → 全量血缘图，非空 → 单指标血缘子图；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / summaryLine）</td></tr>
 <tr><td><code>POST /warehouse/metrics/save</code></td><td>指标定义（写端点——upsert，同名更新）</td></tr>
 <tr><td><code>POST /warehouse/metrics/remove</code></td><td>指标删除（写端点——by id）</td></tr>
 </table>
@@ -1486,7 +1489,16 @@
 <tr><td>单指标血缘</td><td>POST /warehouse/metrics/lineage 传 metricName（大小写不敏感）→ upstream 传递上游链 / depth 深度 / nodes（含 target 与 missing 标记）/ edges 相关边 / order 子图拓扑序；目标不存在拒绝「指标不存在」</td></tr>
 <tr><td>血缘标注</td><td>查询执行响应与历史摘要含 upstream / upstreamCount——查询结果可直接看到口径来源链（派生指标 → 其全部上游）</td></tr>
 </table>
-<div class="warn"><b>边界：</b>指标目录落盘 <code>/datasync/run-wave32/data/warehouse-metrics.json</code>（JSON 原子写——先删目标再 move）；查询历史落盘 <code>/datasync/run-wave32/data/warehouse-metric-queries.json</code>（环形保留 50 条摘要——不存全量结果行，全量结果仅在当次响应返回）；执行只允许只读 SELECT（口径校验 + 编译后复检双闸）；纯函数套件 Wave209 指标定义 18 例 + Wave210 指标查询执行 18 例 + Wave211 目录与血缘 11 例测试覆盖（维度解析 / 引用提取 / 编译展开 / 只读校验 / 环检测 / 拓扑 / 血缘 / 限制归一 / 分页包装 / 列名规范化 / 单元格格式化 / 历史环形保留与筛选 / 主题域分组 / 维度索引 / 传递上游链 / 血缘深度 / 单指标血缘子图）。</div></section>
+<div class="warn"><b>边界：</b>指标目录落盘 <code>/datasync/run-wave32/data/warehouse-metrics.json</code>（JSON 原子写——先删目标再 move）；查询历史落盘 <code>/datasync/run-wave32/data/warehouse-metric-queries.json</code>（环形保留 50 条摘要——不存全量结果行，全量结果仅在当次响应返回）；执行只允许只读 SELECT（口径校验 + 编译后复检双闸）；纯函数套件 Wave209 指标定义 18 例 + Wave210 指标查询执行 18 例 + Wave211 目录与血缘 11 例测试覆盖（维度解析 / 引用提取 / 编译展开 / 只读校验 / 环检测 / 拓扑 / 血缘 / 限制归一 / 分页包装 / 列名规范化 / 单元格格式化 / 历史环形保留与筛选 / 主题域分组 / 维度索引 / 传递上游链 / 血缘深度 / 单指标血缘子图）。</div><h3 id="manual-h24-7">24.7 指标血缘图 SVG 可视化（Wave242）</h3>
+<p>「血缘图」按钮（只读）把指标血缘渲染为<b>可内嵌 SVG 图</b>（离线可用，不依赖前端图表库）：按血缘深度分列布局——上游在左、下游在右；节点左侧色条区分<b>原子指标</b>（蓝）/ <b>派生指标</b>（绿）/ <b>未登记引用</b>（红虚线框「未登记引用」）；<b>目标指标</b>加粗橙框并标注「目标」；依赖边为贝塞尔曲线 + 箭头；顶部标题含节点数 / 依赖边数 / 层级数与环徽标（存在环时红色显示环路径）；底部图例说明四类色块。指标名输入框（whMetricName）有值时生成<b>单指标血缘子图</b>，为空时生成<b>全量血缘图</b>。</p>
+<table>
+<tr><th>项</th><th>说明</th></tr>
+<tr><td>API</td><td><code>POST /warehouse/metrics/lineage-svg</code>（只读白名单——metricName 可选；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / summaryLine）</td></tr>
+<tr><td>分层布局</td><td>节点自带 depth 字段优先（单指标子图）；否则按 deps 递归求「最深上游 + 1」（全量图）；同层节点纵向排布，画布高度随同层节点数自适应</td></tr>
+<tr><td>空数据</td><td>无节点时输出占位 SVG「尚无指标血缘数据」（empty=true · summaryLine「指标血缘图：暂无数据」）</td></tr>
+<tr><td>边界</td><td>metricName 不存在 → 拒绝「指标不存在: X」（沿用 /lineage 语义）；指标名 XML 特殊字符统一转义（防 SVG 注入）；超长指标名截断 18 字符加 …</td></tr>
+</table>
+</section>
 
 <section>
 <h2><i class="fa fa-cubes"></i> 25. SCD2 物化选项与 SQL 建模整合（数仓方向 F——DWD 层拉链物化）</h2>

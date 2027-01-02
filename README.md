@@ -2629,3 +2629,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **dashboard 内嵌 trendSvg**（复用 Wave239 图表生成——生成失败降级）；前端看板表格后直嵌 SVG。
 - 真机验证：trendSvg 2933 字节真实折线图 + 四块摘要一屏。
 - 测试 4 例——biz **1511 例**全绿（1507+4）。
+
+
+## 258. Wave242：指标血缘图 SVG 可视化（2027-01-02）
+
+- **纯函数**：MetricLineageSvgRegistry（buildLineageSvg 按深度分列布局——节点左侧色条区分原子/派生/未登记引用 · 目标指标加粗橙框 · 依赖边贝塞尔曲线 + 箭头 · 标题/环徽标/图例 · 无节点占位 SVG；depthFor 血缘深度（depth 字段优先 · deps 递归 · 环安全）；xmlEscape / truncate / fmt / strList / flag）。
+- **Service/Controller**：MetricService.lineageSvg（只读——复用 lineage 全量/子图）+ POST /warehouse/metrics/lineage-svg（只读白名单 +1）。
+- **前端**：指标管理区块「血缘图」按钮 + SVG 容器（whMetricLineageChartBox）；js whLoadMetricLineageSvg（指标名有值 → 子图 · 空 → 全量）。
+- Oracle 171 真机：全量 2 节点 1 边 2 层 svg 2067 字节 · 子图 用户数占比 2095 字节（含目标标记）· 原子 用户数 1596 字节 · 负例「指标不存在: 不存在指标」· 未登录 302 · 页面锚点 + 服务端 js 探活通过。
+- biz **1529 例**全绿（1511+18：Wave242MetricLineageSvgTest 18 例）。

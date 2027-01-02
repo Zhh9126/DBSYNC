@@ -227,6 +227,11 @@ public class MetricService {
         return out;
     }
 
+    /** 指标血缘图 SVG（只读——Wave242：复用 lineage 全量/子图输出 → 分层布局 SVG 可视化） */
+    public JSONObject lineageSvg(String metricName) {
+        return MetricLineageSvgRegistry.buildLineageSvg(lineage(metricName));
+    }
+
     /** 全量指标目录（只读——供 Wave210 指标查询执行等联动） */
     public List<JSONObject> allMetrics() {
         return load();

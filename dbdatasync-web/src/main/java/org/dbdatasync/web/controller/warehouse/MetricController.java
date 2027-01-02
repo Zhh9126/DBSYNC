@@ -105,6 +105,17 @@ public class MetricController {
         }
     }
 
+    /** 指标血缘图可视化（只读——Wave242：分层布局 SVG；节点/依赖边/环徽标/图例；metricName 可选） */
+    @PostMapping("/lineage-svg")
+    public RestResult lineageSvg(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricService.lineageSvg(getParams(request).get("metricName")));
+        } catch (Exception e) {
+            logger.warn("指标血缘图生成失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** 指标查询执行（只读——口径 SQL 编译后在目标库执行取数，限制行数 + 结果历史落盘） */
     @PostMapping("/execute")
     public RestResult execute(HttpServletRequest request) {
