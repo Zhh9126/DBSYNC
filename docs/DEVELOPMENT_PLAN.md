@@ -2552,3 +2552,37 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；服务健康 200；磁盘 95%（<97%）；0.65 段 SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=18 last=01-02 09:07 success=3 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 数仓全景 22 项；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 09:13 · 历史 49 轮）；0.85 段 入仓链路 监控 4 项（严重 4——外部依赖如实记录）；站点巡检 67/0 含「手册基线：文档基线：Wave227」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 7/0（README 摘要章 193 · PLAN 交付节 193 · Wave 覆盖差 0 · PLAN 单调性到 Wave227）；外部源 kb:FAIL,my:OK,rd:OK,ora170:OK,ora171:OK——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave227）。
 
 - 下一步（Wave228）：通知渠道收敛评估（质量/追踪/血缘通知一体化）；或 SCD2 桥接真机闭环（Oracle 171）；或浏览器端补验。
+
+
+## 208. Wave228 交付（2027-01-02 09:45）：通知中心一体化（三源聚合 + 筛选视图 + 统一已读——通知渠道收敛）
+
+- **交付**（数仓方向 F 收尾——通知渠道收敛：入仓告警 / 表数据追踪 / 质量告警三源通知箱一体化聚合与统一已读）：
+  - **NotifyHubRegistry / NotifyHubService / NotifyHubController（并发会话交付——通知中心聚合只读视图，不动存量）**：
+    - sourceOf 单源输入构造（源标记 + 通知列表 + 该源 lastReadAt）；
+    - aggregate（各源合并按 notifyAt 降序稳定归并 + 浅拷贝补 source 标记不改存量条目 + 分源未读复用 IngestAlertRegistry.unreadCount + limit 缺省 30 上限 100 + bySource 计数 + summaryLine 播报行「通知中心 3 源 20 条（追踪 3 · 质量 6 · 运维 11）· 未读 11」）；
+    - formatLine 播报行 / 单源读取失败回退空；
+    - 端点 `POST /warehouse/notify-hub/summary`（只读白名单）；页面通知中心区块「聚合刷新」（js `whNotifyHub`）。
+  - **NotifyCenterRegistry**（biz/warehouse 纯函数，可单测）：
+    - 归一——normalizeSource（ALL / INGEST / TRACKER / QUALITY——非法抛「不支持的来源过滤: X（可选 ALL / INGEST / TRACKER / QUALITY）」）/ normalizeLevel（ALL / CRITICAL / WARN / INFO）/ normalizeLimit（缺省 20 · 上限 200 夹取 · 非正整数抛「limit 必须为正整数」）/ normalizeOnlyUnread（true/1/on/yes · false/0/off/no）；
+    - 统一条目——notifyTimeOf（notifyAt 优先回退 occurredAt）/ isUnread（晚于 lastReadAt 未读——与 IngestAlertRegistry.unreadCount 同口径）/ buildItem（source · sourceText · type · typeText · level · taskName · message · notifyAt · roundNo · channel · deliveryStatus · read——质量告警 type 取 qualityType 优先）/ sourceText / typeText（三源类型中文：新增告警/持续告警/告警恢复 · 重大变更/变化消退 · 通过率低/连续失败/条件失败/条件恢复）；
+    - 流操作——collect 单源收集 / mergeFeed 合并倒序（稳定排序）/ filterFeed（来源 + 级别 + 仅未读）/ limitFeed；
+    - 统计与播报——summarizeSource（total / unread / latestAt）/ summarize（三源 total / unread / latestAt / sources / byLevel——CRITICAL · WARN · INFO · OTHER）/ formatCenterLine（「通知中心 合计 20 条（未读 11） · 入仓告警 11（未读 11） · 表数据追踪 3（未读 0） · 质量告警 6（未读 0） · 最近 01-02 09:13」；空 →「通知中心 尚无通知」）/ formatMarkAllLine（「通知中心已全部标记已读 · 入仓告警 0/11 · 表数据追踪 0/3 · 质量告警 0/6」）；
+  - **NotifyCenterService**：overview（只读——source / level / onlyUnread / limit 过滤 + 统一 feed + summary + summaryLine；读三源落盘 JSON 单源失败回退空）/ markAllRead（写——复用 IngestOpsService.markRead · TrackerService.notifyMarkRead · QualityReportService.notifyMarkRead 三源各自原子写与锁，一次落盘三源 lastReadAt + 播报行）；
+  - **NotifyCenterController + RbacPolicy**：`POST /warehouse/notify-center/overview`（只读白名单——READ_ONLY_POST_ENDPOINTS 加 1 端点）+ `POST /warehouse/notify-center/mark-all-read`（写 1 端点）；
+  - **前端**：通知中心区块筛选行（来源 / 级别 / 仅未读下拉 + 筛选刷新 / 全部标记已读 + 共用通知流区域）+ warehouse.js 2 函数（whNotifyCenterLoad / whNotifyCenterMarkAllRead）+ DOMContentLoaded 加载；**过程修复**——并发会话的 whNotifyHub / hubSourceName 原嵌在 whTrackerAdd 成功回调内（页面加载不定义——「聚合刷新」按钮点击报错）→ 移出顶层 + 恢复 whTrackerAdd 回调 whTrackerLoad + DOMContentLoaded 调用 whNotifyHub；
+  - **巡检对接**：tools/all_check.sh 0.65 段追加「通知中心」摘要行（读三源通知文件输出 total / unread / ingest / tracker / quality / last——仅记录不计失败）；
+  - **手册**：26.13 通知中心一体化小节 + 变更记录 Wave228 行 + 文档基线 Wave228；README 摘要章 244 节；PLAN 本节。
+
+- **Oracle 171 真机闭环（连接器 1570390719229726720 · SYSTEM.ODS_USER 常驻 20 行）**：
+  - **基线三源**：入仓告警 11 条（lastReadAt 无——未读 11）· 表数据追踪 3 条（未读 0）· 质量告警 6 条（未读 0）→ overview 默认 total=20（未读 11）· summaryLine「通知中心 合计 20 条（未读 11） · 入仓告警 11（未读 11） · 表数据追踪 3（未读 0） · 质量告警 6（未读 0） · 最近 01-02 09:13」· byLevel CRITICAL 12 · WARN 4 · INFO 4 · OTHER 0；
+  - **过滤**：source=TRACKER → 3 条全 TRACKER；onlyUnread=true → total 11（返回 5 · 全部 read=false）；source=QUALITY&level=CRITICAL → 4 条（PASS_RATE_LOW 2 · CONDITION_FAILED 2）；level=info → 4 条全 INFO；limit=999 → 夹取 200（returned 20）；
+  - **负例 6 项**：source=weird →「不支持的来源过滤: weird（可选 ALL / INGEST / TRACKER / QUALITY）」；level=DEBUG →「不支持的级别过滤: DEBUG（可选 ALL / CRITICAL / WARN / INFO）」；limit=abc / 0 / -2 →「limit 必须为正整数: ...」；onlyUnread=maybe →「onlyUnread 仅支持 true / false: maybe」；
+  - **并发端点**：notify-hub/summary limit=5 → total 20 · returned 5 · unread 11 · bySource {TRACKER 3/0 · QUALITY 6/0 · INGEST 11/11} · 「通知中心 3 源 20 条（追踪 3 · 质量 6 · 运维 11）· 未读 11」；
+  - **全部标记已读**：mark-all-read → 「通知中心已全部标记已读 · 入仓告警 0/11 · 表数据追踪 0/3 · 质量告警 0/6」· 三源 lastReadAt 落盘（入仓 notifications 11 条 / 追踪 3 条 / 质量 6 条——三文件 lastReadAt 均为当前时间）→ overview 未读 0 · onlyUnread=true total 0；
+  - **页面与脚本**：/warehouse/index 锚点 7 新增全命中（whNotifyHubLine / whNotifyHubBox / whNotifyCenterSource / whNotifyCenterLevel / whNotifyCenterOnlyUnread / whNotifyCenterLoad / whNotifyCenterMarkAllRead）+ JS 3 函数全命中（whNotifyHub / whNotifyCenterLoad / whNotifyCenterMarkAllRead · 111008 字节）；JDBC 直连 ODS_USER=20 行未改动 · SCD2 临时表不存在 · warehouse-quality-rules.json 绑定 2 条未改动。
+
+- **测试**：**Wave228NotifyCenterTest 17 例**（来源/级别/limit/仅未读归一 4 例 / 来源与类型中文 1 例 / 未读判定 1 例 / 统一条目字段 1 例 / 空与 ALL 拒绝 1 例 / 三源收集 1 例 / 合并倒序稳定 1 例 / 过滤组合 1 例 / 截断 1 例 / 单源统计 1 例 / 三源统计 1 例 / 播报行 1 例 / 全部已读播报行 1 例 / 端到端链路 1 例）+ **Wave228NotifyHubTest 6 例**（并发会话交付——聚合归并 / 分源未读 / limit 夹取 / 空源容错 / 播报行 / 不改存量）——biz 全量回归 **1327 例全绿**（1304 + 6 + 17 · surefire 实跑口径）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；服务健康 200；磁盘 94%（<97%）；0.65 段 质量报告 rounds=52 last=01-02 09:42 models=1 fail=0 / 质量报告告警 alerts=13 unread=7 threshold=95.0 consecutiveFail=3 window=10 last=01-02 09:13 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 / 表数据追踪 enabled interval=30m targets=all rounds=20 last=01-02 09:14 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 enabled cooldown=3 notices=3 dataChange=2 settled=1 unread=0 last=01-02 04:39 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=18 last=01-02 09:07 success=3 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / **通知中心 total=20 unread=0 ingest=11 tracker=3 quality=6 last=01-02 09:13** / 数仓全景 22 项；0.7 段 错误日志新增 351 行 WARN（top3 PSQLException 68 · ORA-01033 62 · KSQLException 62——170 Kingbase 拒绝连接 / 170 Mongo 拒绝连接 / Oracle 170 初始化中 / 达梦通信错误 / PostgreSQL 密码认证失败——外部依赖故障如实记录不计失败）；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 09:42 · 历史 52 轮）；站点巡检 67/0 含「手册基线：文档基线：Wave228」；五环 7/0；文档门禁 PASS；双索引 7/0（README 摘要章 194 · PLAN 交付节 194 · Wave 覆盖差 0 · PLAN 单调性到 Wave228）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave228）。
+
+- 下一步（Wave229）：通知渠道收敛后续（统一通知的 webhook 投递配置合并评估 / 邮件渠道 SMTP 凭据就绪后）；或真机窗口补齐（170 Kingbase 恢复后全链路 / Oracle 171 定时调度观察）；或浏览器端补验（通知中心交互）。

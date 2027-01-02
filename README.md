@@ -2507,3 +2507,14 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **SCD2 调度桥接**（并发会话）：Scd2ScheduleBridgeRegistry + 建模调度统一编排 + 巡检 SCD2 计数。
 - 真机：四端点 200 + 负例拒绝；路径三处对齐（/reports/ 前缀）。
 - 测试 28 例（9+19）——biz **1303 例**全绿（1275+28）。
+
+
+## 244. Wave228：通知中心一体化（2027-01-02）
+
+- **NotifyHubRegistry/Service/Controller**（并发会话交付——只读聚合视图）：三源通知箱（入仓告警 / 表数据追踪 / 质量告警）合并新→旧 + 分源计数与未读 + limit 截断；`POST /warehouse/notify-hub/summary`（只读白名单）；页面「聚合刷新」（whNotifyHub）。
+- **NotifyCenterRegistry 纯函数**：归一（来源/级别/limit 上限 200 夹取/仅未读）；统一条目（source/sourceText/type/typeText/level/taskName/message/notifyAt/read——质量告警 type 取 qualityType 优先）；合并倒序稳定 / 过滤（来源+级别+仅未读）/ 截断；三源统计（total/unread/latestAt/sources/byLevel）；播报行。
+- **NotifyCenterService/Controller**：`POST /warehouse/notify-center/overview`（只读白名单——过滤视图 + 三源统计 + 播报行）+ `POST /warehouse/notify-center/mark-all-read`（写——三源各自 markRead 一次落盘 lastReadAt）；RbacPolicy 加 1 端点。
+- **前端**：通知中心区块筛选行（来源/级别/仅未读 + 筛选刷新/全部标记已读）+ warehouse.js 2 函数（whNotifyCenterLoad/whNotifyCenterMarkAllRead）；过程修复 whNotifyHub 插入位置（移出回调 + 初始化调用）。
+- **真机（Oracle 171 · ODS_USER 20 行未改动）**：overview 20 条（未读 11——入仓 11/11 · 追踪 3/0 · 质量 6/0 · CRITICAL 12/WARN 4/INFO 4）；过滤 TRACKER 3 · onlyUnread 11（返回 5）· QUALITY+CRITICAL 4 · INFO 4 · limit=999→200；负例 6 项；notify-hub/summary 20 条（返回 5）；mark-all-read 三源未读 0 且三文件 lastReadAt 落盘 → onlyUnread 0 条；页面锚点 7 + JS 3 全命中。
+- **巡检**：all_check.sh 0.65 段追加「通知中心」摘要行（仅记录不计失败）；手册 26.13 小节 + 变更记录 Wave228 行 + 基线 Wave228。
+- 测试 23 例（17 + 并发 6）——biz **1327 例**全绿（1304+23）。

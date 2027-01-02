@@ -261,6 +261,33 @@ else
   echo "  列级血缘快照: 尚无血缘快照"
 fi
 
+# Wave228：通知中心三源聚合摘要（入仓告警 + 表数据追踪 + 质量告警——total / unread / 分源 + 最近时间）
+NTC_SUM=$(python3 -c "
+import json, io, datetime
+def load(fn):
+    try:
+        d = json.load(io.open('$WH_DATA/' + fn, encoding='utf-8'))
+        ns = d.get('notifications') or []
+        read_at = d.get('lastReadAt') or 0
+        unread = sum(1 for n in ns if (n.get('notifyAt') or n.get('occurredAt') or 0) > read_at)
+        last = max([(n.get('notifyAt') or n.get('occurredAt') or 0) for n in ns] or [0])
+        return len(ns), unread, last
+    except Exception:
+        return 0, 0, 0
+try:
+    a = load('warehouse-ingest-ops-notifications.json')
+    b = load('warehouse-tracker-notify.json')
+    c = load('warehouse-quality-notify.json')
+    total = a[0] + b[0] + c[0]
+    unread = a[1] + b[1] + c[1]
+    last = max(a[2], b[2], c[2])
+    ts = datetime.datetime.fromtimestamp(last / 1000).strftime('%m-%d %H:%M') if last else '-'
+    print('total={} unread={} ingest={} tracker={} quality={} last={}'.format(total, unread, a[0], b[0], c[0], ts))
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+echo "  通知中心: $NTC_SUM"
+
 # Wave217：数仓能力全景（六域聚合播报——调用 /warehouse/landscape/summary）
 LS_COOKIE=/tmp/.whls.$$
 curl -s -c "$LS_COOKIE" -o /dev/null -d "username=admin&password=admin" http://127.0.0.1:18686/login 2>/dev/null

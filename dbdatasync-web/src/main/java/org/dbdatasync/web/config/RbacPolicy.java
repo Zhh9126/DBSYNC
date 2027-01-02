@@ -123,6 +123,8 @@ public class RbacPolicy {
             "/warehouse/ingest-ops/notifications",
             "/warehouse/ingest-ops/webhook/list",
             "/warehouse/landscape/summary",
+            "/warehouse/notify-hub/summary",
+            "/warehouse/notify-center/overview",
             "/warehouse/tracker/list",
             "/warehouse/tracker/history",
             "/warehouse/tracker/schedule",

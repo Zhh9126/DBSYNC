@@ -1872,6 +1872,101 @@
         });
     };
 
+    /** Wave228：通知中心一体化聚合（三源统一视图——新到旧 + 分源未读） */
+    window.whNotifyHub = function () {
+        doPoster('/warehouse/notify-hub/summary', { limit: 30 }, function (response) {
+            var line = document.getElementById('whNotifyHubLine');
+            var box = document.getElementById('whNotifyHubBox');
+            if (!response || !response.success) {
+                if (line) {
+                    line.textContent = '通知中心加载失败：' + ((response && response.message) || '未知错误');
+                }
+                return;
+            }
+            var d = response.data || {};
+            if (line) {
+                line.textContent = d.summaryLine || '';
+            }
+            if (box) {
+                var html = '';
+                (d.notifications || []).forEach(function (n) {
+                    html += '<div style="padding:2px 0; border-bottom:1px dashed #eee;">'
+                        + '<span class="badge badge-outline">' + esc(hubSourceName(n.source)) + '</span> '
+                        + esc(n.type || '') + ' · ' + esc(n.level || '') + ' · ' + esc(n.message || '')
+                        + '</div>';
+                });
+                box.innerHTML = html || '<div class="text-tertiary">三源均无通知</div>';
+            }
+        });
+    };
+
+    /** Wave228：源中文名 */
+    function hubSourceName(source) {
+        if (source === 'TRACKER') { return '追踪'; }
+        if (source === 'QUALITY') { return '质量'; }
+        if (source === 'INGEST') { return '运维'; }
+        return source || '';
+    }
+
+    /** Wave228：通知中心筛选聚合（来源/级别/仅未读——统一条目 + 三源统计 + 播报行） */
+    window.whNotifyCenterLoad = function () {
+        var line = document.getElementById('whNotifyHubLine');
+        var box = document.getElementById('whNotifyHubBox');
+        if (!line && !box) {
+            return;
+        }
+        doPoster('/warehouse/notify-center/overview', {
+            source: val('whNotifyCenterSource') || 'ALL',
+            level: val('whNotifyCenterLevel') || 'ALL',
+            onlyUnread: val('whNotifyCenterOnlyUnread') || 'false',
+            limit: '30'
+        }, function (response) {
+            if (!response || !response.success) {
+                var msg = '通知中心加载失败：' + ((response && response.message) || '未知错误');
+                if (line) {
+                    line.textContent = msg;
+                }
+                if (box) {
+                    box.innerHTML = '<div class="text-tertiary">' + esc(msg) + '</div>';
+                }
+                return;
+            }
+            var d = response.data || {};
+            if (line) {
+                line.textContent = (d.summaryLine || '')
+                    + (d.returned < d.total ? ' · 过滤命中 ' + d.total + ' 条 · 显示前 ' + d.returned + ' 条' : '');
+            }
+            if (box) {
+                var html = '';
+                (d.feed || []).forEach(function (n) {
+                    html += '<div style="padding:2px 0; border-bottom:1px dashed #eee;">'
+                        + '<span class="badge badge-outline">' + esc(n.sourceText || hubSourceName(n.source)) + '</span> '
+                        + '<span style="font-size:11px;" class="text-tertiary">' + esc(fmtTime(n.notifyAt)) + '</span> '
+                        + (n.read ? '' : '<b>[未读]</b> ')
+                        + esc(n.typeText || n.type || '') + ' · ' + esc(n.level || '') + ' · ' + esc(n.message || '')
+                        + '</div>';
+                });
+                box.innerHTML = html || '<div class="text-tertiary">暂无匹配通知（可放宽过滤条件）</div>';
+            }
+        });
+    };
+
+    /** Wave228：通知中心全部标记已读（三源 lastReadAt 一次落盘） */
+    window.whNotifyCenterMarkAllRead = function () {
+        doPoster('/warehouse/notify-center/mark-all-read', {}, function (response) {
+            var line = document.getElementById('whNotifyHubLine');
+            if (response && response.success) {
+                var d = response.data || {};
+                if (line) {
+                    line.textContent = d.summaryLine || '通知中心已全部标记已读';
+                }
+                window.whNotifyCenterLoad();
+            } else if (line) {
+                line.textContent = '通知中心标记已读失败：' + ((response && response.message) || '未知错误');
+            }
+        });
+    };
+
     /** Wave218：采集快照（差异对比） */
     window.whTrackerSnapshot = function () {
         doPoster('/warehouse/tracker/snapshot', {}, function (response) {
@@ -2234,6 +2329,8 @@
     // 页面初始化
     document.addEventListener('DOMContentLoaded', function () {
         window.whLoadLandscape();
+        window.whNotifyHub();
+        window.whNotifyCenterLoad();
         window.whTrackerLoad();
         window.whTrackerScheduleLoad();
         window.whTrackerNotifyLoad();

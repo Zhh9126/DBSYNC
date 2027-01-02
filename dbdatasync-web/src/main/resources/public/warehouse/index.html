@@ -662,6 +662,33 @@
             </div>
         
 <section>
+    <h2><i class="fa fa-bell-o" aria-hidden="true"></i> 通知中心</h2>
+    <p class="text-tertiary" style="font-size:13px;">一体化聚合（追踪变更 · 质量告警 · 入仓运维三源——统一新到旧视图与未读统计；各源独立通知箱保持不动）。</p>
+    <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+        <button type="button" class="btn btn-primary" onclick="window.whNotifyHub()">聚合刷新</button>
+        <span id="whNotifyHubLine" class="text-tertiary" style="font-size:12px; margin-top:4px;">通知中心未加载</span>
+    </div>
+    <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+        <select id="whNotifyCenterSource" class="form-control" style="width:130px;">
+            <option value="ALL">全部来源</option>
+            <option value="INGEST">入仓告警</option>
+            <option value="TRACKER">表数据追踪</option>
+            <option value="QUALITY">质量告警</option>
+        </select>
+        <select id="whNotifyCenterLevel" class="form-control" style="width:120px;">
+            <option value="ALL">全部级别</option>
+            <option value="CRITICAL">CRITICAL</option>
+            <option value="WARN">WARN</option>
+            <option value="INFO">INFO</option>
+        </select>
+        <select id="whNotifyCenterOnlyUnread" class="form-control" style="width:110px;">
+            <option value="false">全部通知</option>
+            <option value="true">仅未读</option>
+        </select>
+        <button type="button" class="btn btn-default" onclick="window.whNotifyCenterLoad()">筛选刷新</button>
+        <button type="button" class="btn btn-default" onclick="window.whNotifyCenterMarkAllRead()">全部标记已读</button>
+    </div>
+    <div id="whNotifyHubBox" style="font-size:12px; max-height:220px; overflow:auto; border:1px solid #d0d7de; border-radius:4px; padding:6px;"></div>
     <h2><i class="fa fa-crosshairs" aria-hidden="true"></i> 表数据追踪</h2>
     <p class="text-tertiary" style="font-size:13px;">表级行数与结构变化审计（对标「数据追踪」）——快照采集 + 差异对比（行数变化率 / 列增删 / 类型变化）+ NONE/MINOR/MAJOR 变更定级。</p>
     <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
