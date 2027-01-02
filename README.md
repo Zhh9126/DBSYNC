@@ -2544,3 +2544,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **最终架构**：三源独立通知箱 + 聚合视图 + 统一配置/投递（UNIFIED 优先）。
 - **剩余差距**：邮件/短信渠道（凭据缺失）/ 分级路由。
 - 文档轮——测试基线 1356 例全绿确认。
+
+
+## 248. Wave232：质量规则模板扩展（REGEX_MATCH 正则匹配 + VALUE_RANGE 数值范围）（2027-01-02）
+
+- **QualityRuleRegistry 纯函数**：新增规则码 `REGEX_MATCH`（不匹配正则的非空值占比 ≤ 阈值）与 `VALUE_RANGE`（越界 [minValue, maxValue] 占比 ≤ 阈值）——TEMPLATES 4 → 6、ruleCodes 6；`evaluateRegexMatch` / `evaluateValueRange`（空表占比 0 通过）；`validateRegexPattern`（非空可编译）/ `validateRange`（至少一边 · 数字字面量 · min ≤ max）/ `validateRuleInputs`；`buildProfileStatSql` 七参重载（旧四参委派兼容）——`regex_invalid`（Oracle REGEXP_LIKE / MySQL REGEXP / PG ~ · 单引号转义）+ `range_invalid`（col < min OR col > max · 字面量非法抛异常防注入）。
+- **执行与绑定**：QualityCheckService.check 新增 regexPattern / regexThreshold / minValue / maxValue / rangeThreshold（非法拒绝不生成 SQL）＋ 评估分支；QualityRuleBindingService.bind 保存 regexPattern / minValue / maxValue（validateRuleInputs 校验）；buildRuleParams 映射 regexThreshold / rangeThreshold。
+- **前端**：数据质量区块绑定表单新增「正则表达式 / 最小值 / 最大值 / 扩展规则说明」行 + 绑定列表「正则 X · 范围 [a, b]」展示。
+- **真机（Oracle 171 · ODS_USER 20 行未动 · 既有绑定 2 条恢复）**：REGEX_MATCH NAME `^U[0-9]+$` 0.0% 通过 / `^U1$` 85.0% fail 检出（17/20）/ ID `^[0-9]+$` 通过；VALUE_RANGE BAL [100,2000] 0.0% 通过 / [500,1500] 45.0% fail 检出（9/20）/ 仅 min=1500 70.0% / 仅 max=500 75.0% / 组合 4 规则 allPass；负例 6 项（正则 `[` · 非数字 min/max · min>max · 注入拒绝 · 单引号转义正常）；临时绑定 REGEX_MATCH + VALUE_RANGE → bindings/run checks=4 pass=4 allPass=true → 清理恢复 2 条。
+- **测试**：Wave232QualityRuleExtTest 22 例 + Wave206 模板断言 4→6 —— biz **1378 例**全绿（1356+22）。
+- **手册**：26.15 质量规则模板扩展小节 + 变更记录 Wave232 行 + 文档基线 Wave232。

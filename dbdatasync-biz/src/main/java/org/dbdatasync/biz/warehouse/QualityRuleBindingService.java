@@ -59,6 +59,15 @@ public class QualityRuleBindingService {
         if (ruleCode == null || QualityRuleRegistry.ruleCodes().indexOf(ruleCode) < 0) {
             throw new IllegalArgumentException("规则类型无效（合法值 " + QualityRuleRegistry.ruleCodes() + "）");
         }
+        // Wave232：正则匹配 / 数值范围专属入参校验（非法拒绝，不落盘）
+        String regexPattern = trimOrEmpty(params.get("regexPattern"));
+        String minValue = trimOrEmpty(params.get("minValue"));
+        String maxValue = trimOrEmpty(params.get("maxValue"));
+        String ruleInputErr = QualityRuleRegistry.validateRuleInputs(ruleCode,
+                trimToNull(regexPattern), trimToNull(minValue), trimToNull(maxValue));
+        if (ruleInputErr != null) {
+            throw new IllegalArgumentException(ruleInputErr);
+        }
         // 模型存在性校验（目录联动——绑定必须指向已登记模型）
         JSONObject model = findModel(modelId);
         List<JSONObject> bindings = load();
@@ -86,6 +95,9 @@ public class QualityRuleBindingService {
         entry.put("threshold", trimOrEmpty(params.get("threshold")));
         entry.put("enumValues", trimOrEmpty(params.get("enumValues")));
         entry.put("baseline", trimOrEmpty(params.get("baseline")));
+        entry.put("regexPattern", regexPattern);
+        entry.put("minValue", minValue);
+        entry.put("maxValue", maxValue);
         entry.put("connectorId", trimOrEmpty(params.get("connectorId")));
         entry.put("database", trimOrEmpty(params.get("database")));
         entry.put("schema", trimOrEmpty(params.get("schema")));
@@ -208,6 +220,9 @@ public class QualityRuleBindingService {
         putIfNotBlank(p, "column", binding.getString("column"));
         putIfNotBlank(p, "enumValues", binding.getString("enumValues"));
         putIfNotBlank(p, "baseline", binding.getString("baseline"));
+        putIfNotBlank(p, "regexPattern", binding.getString("regexPattern"));
+        putIfNotBlank(p, "minValue", binding.getString("minValue"));
+        putIfNotBlank(p, "maxValue", binding.getString("maxValue"));
         String ruleCode = binding.getString("ruleCode");
         String threshold = binding.getString("threshold");
         if (threshold != null && !threshold.trim().isEmpty()) {
@@ -217,6 +232,10 @@ public class QualityRuleBindingService {
                 p.put("invalidThreshold", threshold);
             } else if (QualityRuleRegistry.RULE_ROW_BASELINE.equals(ruleCode)) {
                 p.put("driftPct", threshold);
+            } else if (QualityRuleRegistry.RULE_REGEX_MATCH.equals(ruleCode)) {
+                p.put("regexThreshold", threshold);
+            } else if (QualityRuleRegistry.RULE_VALUE_RANGE.equals(ruleCode)) {
+                p.put("rangeThreshold", threshold);
             }
         }
         return p;

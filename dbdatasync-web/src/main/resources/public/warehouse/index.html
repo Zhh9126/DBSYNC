@@ -194,11 +194,11 @@
                         </select>
                     </div>
                     <div>
-                        <label class="form-label" for="whQColumn">目标列（NULL_RATE/UNIQUE_PK/ENUM_VALID 用）</label>
+                        <label class="form-label" for="whQColumn">目标列（NULL_RATE/UNIQUE_PK/ENUM_VALID/REGEX_MATCH/VALUE_RANGE 用）</label>
                         <input id="whQColumn" class="form-input" type="text" placeholder="如 NAME"/>
                     </div>
                     <div>
-                        <label class="form-label" for="whQThreshold">阈值（空值率/非法占比/波动 %）</label>
+                        <label class="form-label" for="whQThreshold">阈值（空值率/非法或越界占比/波动 %）</label>
                         <input id="whQThreshold" class="form-input" type="text" placeholder="如 5.0"/>
                     </div>
                 </div>
@@ -214,6 +214,24 @@
                     <div>
                         <label class="form-label" for="whQConnectorId">连接器 ID（定时执行连接信息）</label>
                         <input id="whQConnectorId" class="form-input" type="text" placeholder="如 oracle171"/>
+                    </div>
+                </div>
+                <div class="grid grid-cols-4 gap-4 mb-3">
+                    <div>
+                        <label class="form-label" for="whQRegexPattern">正则表达式（REGEX_MATCH 用）</label>
+                        <input id="whQRegexPattern" class="form-input" type="text" placeholder="如 ^[A-Z]+$"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whQMinValue">最小值（VALUE_RANGE 用）</label>
+                        <input id="whQMinValue" class="form-input" type="text" placeholder="如 0"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whQMaxValue">最大值（VALUE_RANGE 用）</label>
+                        <input id="whQMaxValue" class="form-input" type="text" placeholder="如 100"/>
+                    </div>
+                    <div>
+                        <label class="form-label" for="whQRuleExtHint">扩展规则说明</label>
+                        <input id="whQRuleExtHint" class="form-input" type="text" value="REGEX_MATCH 不匹配占比 % / VALUE_RANGE 越界占比 %" readonly/>
                     </div>
                 </div>
                 <div class="grid grid-cols-2 gap-4 mb-3">

@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Wave206：数仓数据质量规则引擎（方向 D——纯函数评估层）。
@@ -19,6 +20,8 @@ import java.util.Map;
  *   <li>UNIQUE_PK——主键唯一性（distinct == count）</li>
  *   <li>ENUM_VALID——枚举合法值比例（非法值占比 ≤ invalidThreshold）</li>
  *   <li>ROW_BASELINE——行数基线波动（|current-baseline|/baseline ≤ driftPct）</li>
+ *   <li>REGEX_MATCH——Wave232：列值正则匹配（不匹配占比 ≤ 阈值）</li>
+ *   <li>VALUE_RANGE——Wave232：数值范围（越界占比 ≤ 阈值）</li>
  * </ul>
  *
  * <p>评估为静态纯函数（可单测）；统计 SQL 由执行层生成（执行服务薄封装后续交付）。</p>
@@ -37,6 +40,10 @@ public final class QualityRuleRegistry {
     public static final String RULE_UNIQUE_PK = "UNIQUE_PK";
     public static final String RULE_ENUM_VALID = "ENUM_VALID";
     public static final String RULE_ROW_BASELINE = "ROW_BASELINE";
+    /** Wave232：正则匹配（列值须匹配正则表达式——不匹配占比 ≤ 阈值） */
+    public static final String RULE_REGEX_MATCH = "REGEX_MATCH";
+    /** Wave232：数值范围（列值须落在 [minValue, maxValue]——越界占比 ≤ 阈值） */
+    public static final String RULE_VALUE_RANGE = "VALUE_RANGE";
 
     /** 规则模板清单（码/名/默认阈值/说明） */
     public static final List<Map<String, Object>> TEMPLATES = buildTemplates();
@@ -47,6 +54,8 @@ public final class QualityRuleRegistry {
         list.add(template(RULE_UNIQUE_PK, "主键唯一", 0, "主键 distinct=count（重复即失败）——数据一致性"));
         list.add(template(RULE_ENUM_VALID, "枚举合法", 1.0, "非法枚举值占比 % ≤ 阈值——域约束校验"));
         list.add(template(RULE_ROW_BASELINE, "行数波动", 20.0, "行数相对基线偏移 % ≤ 阈值——数据量异常检测"));
+        list.add(template(RULE_REGEX_MATCH, "正则匹配", 1.0, "列值不匹配正则表达式占比 % ≤ 阈值——格式约束校验（需配 regexPattern）"));
+        list.add(template(RULE_VALUE_RANGE, "数值范围", 1.0, "列值超出 [minValue, maxValue] 区间占比 % ≤ 阈值——值域约束校验（需配 minValue / maxValue）"));
         return list;
     }
 
@@ -128,6 +137,108 @@ public final class QualityRuleRegistry {
     }
 
     /**
+     * Wave232：正则匹配评估（静态纯函数）：不匹配正则的非空值占比 % ≤ invalidThreshold。
+     *
+     * @param invalidCount 不匹配正则的非空值数量
+     * @param total        总行数
+     * @param invalidThreshold 不匹配占比阈值（%）
+     * @return 结果 {pass, invalidRatePct, total, invalidCount, threshold}
+     */
+    public static Map<String, Object> evaluateRegexMatch(long invalidCount, long total, double invalidThreshold) {
+        return evaluateRateRule(invalidCount, total, invalidThreshold);
+    }
+
+    /**
+     * Wave232：数值范围评估（静态纯函数）：越界（< min 或 > max）非空值占比 % ≤ invalidThreshold。
+     *
+     * @param invalidCount 越界非空值数量
+     * @param total        总行数
+     * @param invalidThreshold 越界占比阈值（%）
+     * @return 结果 {pass, invalidRatePct, total, invalidCount, threshold}
+     */
+    public static Map<String, Object> evaluateValueRange(long invalidCount, long total, double invalidThreshold) {
+        return evaluateRateRule(invalidCount, total, invalidThreshold);
+    }
+
+    /** Wave232：占比阈值规则统一评估（非法/越界值占比 ≤ 阈值即通过；空表占比 0 通过） */
+    private static Map<String, Object> evaluateRateRule(long invalidCount, long total, double threshold) {
+        double rate = total > 0 ? 100.0 * invalidCount / total : 0.0;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("pass", rate <= threshold);
+        out.put("invalidRatePct", round2(rate));
+        out.put("total", total);
+        out.put("invalidCount", invalidCount);
+        out.put("threshold", threshold);
+        return out;
+    }
+
+    /** Wave232：数值字面量合法性（允许负号与小数——防 SQL 注入） */
+    static boolean isValidNumberLiteral(String raw) {
+        if (raw == null) {
+            return false;
+        }
+        String t = raw.trim();
+        return !t.isEmpty() && t.matches("-?\\d+(\\.\\d+)?");
+    }
+
+    /**
+     * Wave232：正则表达式校验（静态纯函数）：非空且可编译。
+     *
+     * @return 错误消息；null = 合法
+     */
+    public static String validateRegexPattern(String regexPattern) {
+        if (regexPattern == null || regexPattern.trim().isEmpty()) {
+            return "正则匹配规则须配置正则表达式（regexPattern）";
+        }
+        try {
+            Pattern.compile(regexPattern.trim());
+        } catch (Exception e) {
+            return "正则表达式无效: " + regexPattern.trim();
+        }
+        return null;
+    }
+
+    /**
+     * Wave232：数值范围参数校验（静态纯函数）：至少配 minValue / maxValue 之一，
+     * 均为合法数字字面量，且 min ≤ max。
+     *
+     * @return 错误消息；null = 合法
+     */
+    public static String validateRange(String minValue, String maxValue) {
+        String min = minValue == null ? "" : minValue.trim();
+        String max = maxValue == null ? "" : maxValue.trim();
+        if (min.isEmpty() && max.isEmpty()) {
+            return "数值范围规则须配置最小值或最大值（minValue / maxValue）";
+        }
+        if (!min.isEmpty() && !isValidNumberLiteral(min)) {
+            return "最小值必须为数字: " + min;
+        }
+        if (!max.isEmpty() && !isValidNumberLiteral(max)) {
+            return "最大值必须为数字: " + max;
+        }
+        if (!min.isEmpty() && !max.isEmpty() && Double.parseDouble(min) > Double.parseDouble(max)) {
+            return "最小值不能大于最大值: min=" + min + ", max=" + max;
+        }
+        return null;
+    }
+
+    /**
+     * Wave232：规则入参校验分派（静态纯函数，可单测）——按规则类型校验专属参数；
+     * 非新规则返回 null（沿用既有参数语义）。
+     *
+     * @return 错误消息；null = 合法
+     */
+    public static String validateRuleInputs(String ruleCode, String regexPattern, String minValue, String maxValue) {
+        if (RULE_REGEX_MATCH.equals(ruleCode)) {
+            return validateRegexPattern(regexPattern);
+        }
+        if (RULE_VALUE_RANGE.equals(ruleCode)) {
+            return validateRange(minValue, maxValue);
+        }
+        return null;
+    }
+
+    /**
      * 统计 SQL 构建（静态纯函数，可单测）：一次查询取 count/distinct/某列 null 计数/枚举非法数。
      * MySQL 族反引号、Oracle/PG 双引号（与既有标识符语义一致）。
      *
@@ -136,6 +247,22 @@ public final class QualityRuleRegistry {
      * @return 聚合统计 SQL
      */
     public static String buildProfileStatSql(String connectorType, String table, String column, List<String> enumValues) {
+        return buildProfileStatSql(connectorType, table, column, enumValues, null, null, null);
+    }
+
+    /**
+     * Wave232：统计 SQL 构建扩展（正则匹配 + 数值范围统计列）。
+     * 正则方言：Oracle REGEXP_LIKE(col, 'pat') / MySQL col REGEXP 'pat' / 其它（PG 族）col ~ 'pat'；
+     * 数值范围：col &lt; min OR col &gt; max（数字字面量先校验，非法拒绝）。
+     *
+     * @param regexPattern 正则表达式（REGEX_MATCH 用——空则不出 regex_invalid 列）
+     * @param minValue     最小值（VALUE_RANGE 用）
+     * @param maxValue     最大值（VALUE_RANGE 用）
+     * @return 聚合统计 SQL
+     * @throws IllegalArgumentException 数值范围参数非法（非数字）
+     */
+    public static String buildProfileStatSql(String connectorType, String table, String column, List<String> enumValues,
+                                             String regexPattern, String minValue, String maxValue) {
         String type = connectorType == null ? "" : connectorType.toUpperCase(Locale.ROOT);
         boolean mysql = type.contains("MYSQL");
         // Wave207 修复：Oracle 标识符不带引号（Oracle 默认大写折叠——带引号小写表名 ORA-00942）
@@ -157,6 +284,41 @@ public final class QualityRuleRegistry {
                         .append(quotedColumn).append(" NOT IN (").append(String.join(", ", quoted))
                         .append(") THEN 1 ELSE 0 END) AS enum_invalid");
             }
+            // Wave232：正则匹配统计列（非空且不匹配正则计数）
+            if (regexPattern != null && !regexPattern.trim().isEmpty()) {
+                List<String> lit = new ArrayList<>();
+                quotedImpl(lit, regexPattern.trim());
+                String matchExpr;
+                if (oracle) {
+                    matchExpr = "REGEXP_LIKE(" + quotedColumn + ", " + lit.get(0) + ")";
+                } else if (mysql) {
+                    matchExpr = "(" + quotedColumn + " REGEXP " + lit.get(0) + ")";
+                } else {
+                    matchExpr = "(" + quotedColumn + " ~ " + lit.get(0) + ")";
+                }
+                sb.append(", SUM(CASE WHEN ").append(quotedColumn).append(" IS NOT NULL AND NOT ")
+                        .append(matchExpr).append(" THEN 1 ELSE 0 END) AS regex_invalid");
+            }
+            // Wave232：数值范围统计列（非空且越界计数——数字字面量非法拒绝）
+            String rmin = minValue == null ? "" : minValue.trim();
+            String rmax = maxValue == null ? "" : maxValue.trim();
+            if (!rmin.isEmpty() || !rmax.isEmpty()) {
+                if (!rmin.isEmpty() && !isValidNumberLiteral(rmin)) {
+                    throw new IllegalArgumentException("最小值必须为数字: " + rmin);
+                }
+                if (!rmax.isEmpty() && !isValidNumberLiteral(rmax)) {
+                    throw new IllegalArgumentException("最大值必须为数字: " + rmax);
+                }
+                List<String> conds = new ArrayList<>();
+                if (!rmin.isEmpty()) {
+                    conds.add(quotedColumn + " < " + rmin);
+                }
+                if (!rmax.isEmpty()) {
+                    conds.add(quotedColumn + " > " + rmax);
+                }
+                sb.append(", SUM(CASE WHEN ").append(quotedColumn).append(" IS NOT NULL AND (")
+                        .append(String.join(" OR ", conds)).append(") THEN 1 ELSE 0 END) AS range_invalid");
+            }
         }
         sb.append(" FROM ").append(quotedTable);
         return sb.toString();
@@ -175,6 +337,7 @@ public final class QualityRuleRegistry {
 
     /** 规则类型清单（执行层分发用） */
     public static List<String> ruleCodes() {
-        return Arrays.asList(RULE_NULL_RATE, RULE_UNIQUE_PK, RULE_ENUM_VALID, RULE_ROW_BASELINE);
+        return Arrays.asList(RULE_NULL_RATE, RULE_UNIQUE_PK, RULE_ENUM_VALID, RULE_ROW_BASELINE,
+                RULE_REGEX_MATCH, RULE_VALUE_RANGE);
     }
 }

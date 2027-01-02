@@ -612,6 +612,9 @@
             threshold: val('whQThreshold'),
             enumValues: val('whQEnumValues'),
             baseline: val('whQBaseline'),
+            regexPattern: val('whQRegexPattern'),
+            minValue: val('whQMinValue'),
+            maxValue: val('whQMaxValue'),
             connectorId: val('whQConnectorId'),
             database: val('whQDatabase'),
             schema: val('whQSchema')
@@ -652,6 +655,12 @@
                 }
                 if (b.baseline) {
                     detail += (detail ? ' · ' : '') + '基线 ' + b.baseline;
+                }
+                if (b.regexPattern) {
+                    detail += (detail ? ' · ' : '') + '正则 ' + b.regexPattern;
+                }
+                if (b.minValue || b.maxValue) {
+                    detail += (detail ? ' · ' : '') + '范围 [' + (b.minValue || '') + ', ' + (b.maxValue || '') + ']';
                 }
                 html += '<tr>'
                     + '<td>' + esc(b.modelName) + '</td>'

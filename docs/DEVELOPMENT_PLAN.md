@@ -2643,3 +2643,31 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **剩余差距**：邮件/短信渠道（SMTP 凭据缺失——就绪后按渠道抽象扩展）；通知分级路由（按级别路由不同渠道）。
 - **测试基线**：通知域测试累计约 90 例——biz 全量回归 **1356 例全绿**（基线确认）。
 - 下一步（Wave232）：新方向评估——真机窗口补齐（170 Kingbase 恢复后全链路）/ 浏览器端补验（MCP 恢复后）/ 数据对比抽样深化（对标差距清单）/ 数仓方向 F2（入仓后数据资产管理深化）。
+
+
+## 211. Wave232 交付（2027-01-02 11:40）：质量规则模板扩展（REGEX_MATCH 正则匹配 + VALUE_RANGE 数值范围——数据质量规则体系深化）
+
+- **选型说明**（承接 Wave231「下一步」）：真机窗口补齐不可行（170 Kingbase 仍故障——54321 端口 Connection refused）、浏览器端补验不可行（MCP 不可用）；本轮选数据质量规则体系深化（无外部依赖、纯函数可单测、Oracle 171 可真机闭环）——承接 Wave206-208 四类规则模板，新增格式约束 / 值域约束两类。
+- **交付**（数仓方向 D 深化——规则模板 4 → 6 类）：
+  - **QualityRuleRegistry 扩展**（biz/warehouse 纯函数，可单测）：
+    - 新增规则码 **REGEX_MATCH（正则匹配）** / **VALUE_RANGE（数值范围）**；TEMPLATES 4 → 6 项（默认阈值 1.0 + 说明）；ruleCodes 6 项；
+    - `evaluateRegexMatch(invalidCount, total, invalidThreshold)` / `evaluateValueRange(invalidCount, total, invalidThreshold)`：不匹配正则 / 越界的**非空值**占比 % ≤ 阈值即通过（空表占比 0 通过）——共用内部 `evaluateRateRule`；
+    - `validateRegexPattern`（非空且可编译——「正则匹配规则须配置正则表达式（regexPattern）」「正则表达式无效: X」）/ `validateRange`（至少 minValue / maxValue 之一 · 合法数字字面量 · min ≤ max——「数值范围规则须配置最小值或最大值（minValue / maxValue）」「最小值必须为数字: X」「最大值必须为数字: X」「最小值不能大于最大值: min=X, max=Y」）/ `validateRuleInputs`（按规则码分派校验——非新规则返回 null）；
+    - `buildProfileStatSql` 七参重载（原四参委派——向后兼容）：`regex_invalid` 统计列（Oracle `REGEXP_LIKE(col, 'pat')` · MySQL `col REGEXP 'pat'` · 其它 PG 族 `col ~ 'pat'` · 正则字面量单引号转义）/ `range_invalid` 统计列（`col < min OR col > max` · 数字字面量校验非法抛异常——防 SQL 注入）；
+  - **QualityCheckService**：check 新增 regexPattern / regexThreshold（默认 1.0）/ minValue / maxValue / rangeThreshold（默认 1.0）参数——非法入参中文拒绝（不生成 SQL）；stats 取 regex_invalid / range_invalid 后追加 REGEX_MATCH / VALUE_RANGE 规则评估；
+  - **QualityRuleBindingService**：bind 保存 regexPattern / minValue / maxValue（validateRuleInputs 校验拒绝非法配置，不落盘）；buildRuleParams 透传三字段，threshold 按规则类型映射 regexThreshold / rangeThreshold；
+  - **前端**：数据质量区块绑定表单新增「正则表达式（REGEX_MATCH 用）/ 最小值（VALUE_RANGE 用）/ 最大值（VALUE_RANGE 用）/ 扩展规则说明」行 + 目标列/阈值标签扩展；绑定列表详情列展示「正则 X · 范围 [a, b]」；js whSaveQualityBinding 增加三字段、whLoadQualityBindings 详情列扩展；
+  - **测试**：**Wave232QualityRuleExtTest 22 例**（评估通过/失败/空表 · 正则校验 · 范围校验 · 规则分派校验 · Oracle/MySQL/PG 方言 SQL · 正则转义 · 范围单边/双边 · 非法数字拒绝 · 兼容旧签名 · 绑定参数映射 ×2 · 模板清单 6）+ Wave206QualityRuleTest 模板断言 4 → 6 更新。
+
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · SYSTEM.ODS_USER 20 行：ID 1-20 / NAME U1-U20 含 2 空 / BAL 100-2000）：
+  - **基线**：templates 6 项（REGEX_MATCH / VALUE_RANGE 带默认阈值 1.0 与说明）；既有绑定 2 条（NULL_RATE NAME 12 · UNIQUE_PK ID）不动；
+  - **正则场景**：NAME `^U[0-9]+$` → regex_invalid=0 · REGEX_MATCH pass 0.0%（2 空 NAME 不计入）；ID `^[0-9]+$` → pass（Oracle NUMBER 列隐式转字符）allPass=true；NAME `^U1$` → regex_invalid=17 · 85.0% fail 检出（U1 匹配 · U10 不匹配）；
+  - **范围场景**：BAL [100,2000] → range_invalid=0 · pass 0.0%（含边界）；BAL [500,1500] → range_invalid=9 · 45.0% fail 检出；仅 min=1500 → 14/20 = 70.0% fail；仅 max=500 → 15/20 = 75.0% fail；ID 正则 + 范围组合 → 4 规则全通过 allPass=true；
+  - **负例 6 项**：regexPattern=`[` →「正则表达式无效: [」；minValue=abc →「最小值必须为数字: abc」；maxValue=xx →「最大值必须为数字: xx」；min=10 max=1 →「最小值不能大于最大值: min=10, max=1」；minValue=`0; DROP TABLE SYSTEM.ODS_USER` → 数字校验拒绝（注入防护生效 · ODS_USER 20 行未动）；regexPattern 含单引号 `^U'.*` → 转义后正常执行 OK；
+  - **绑定闭环**：绑定 REGEX_MATCH（ID · ^[0-9]+$ · 阈值 1）+ VALUE_RANGE（BAL · [100,2000] · 阈值 2）→ bindings/run → **checks=4 pass=4 fail=0 allPass=true**（NULL_RATE / UNIQUE_PK / REGEX_MATCH / VALUE_RANGE 全通过）；负例 5 项绑定拒绝（无 regexPattern / 无范围 / min=abc / min>max / regex `(`）；临时绑定 2 条删除 → 恢复既有 2 条绑定（warehouse-quality-rules.json 2 条）；
+  - **页面与脚本**：/warehouse/index 锚点 whQRegexPattern / whQMinValue / whQMaxValue / whQRuleExtHint 全命中（58777 字节）；/js/warehouse/warehouse.js 116226 字节含 whQRegexPattern / whQMinValue / whQMaxValue / 「正则 」详情展示。
+
+- **测试**：**Wave232QualityRuleExtTest 22 例** + Wave206QualityRuleTest 断言更新——biz 全量回归 **1378 例全绿**（1356 + 22 · surefire 实跑口径）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；服务健康 200；磁盘 94%（<97%）；0.65 段 SCD2 物化 runs=2 / 质量报告 rounds=57 last=01-02 11:09 models=1 fail=0 / 质量报告告警 alerts=13 unread=7 / 指标执行 runs=6 / 表数据追踪 rounds=20 last=01-02 10:47 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 rounds=20 last=01-02 11:09 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项；0.7 段 错误日志 8722 行（新增 103 行，top3 PSQLException 73 · ORA-01033 70 · KSQLException 70——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段 数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 11:09 · 历史 57 轮）；0.85 段 入仓链路 监控 4 项（严重 4——外部依赖如实记录）；站点巡检 67/0 含「手册基线：文档基线：Wave232」；五环 7/0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 摘要章 198 · PLAN 交付节 198 · Wave 覆盖差 0 · PLAN 单调性到 Wave232）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（手册内部基线与变更记录自洽 Wave232）。
+- 下一步（Wave233）：质量规则体系继续深化（如 DISTINCT_COUNT 去重计数 / FRESHNESS 时效性规则——需方言时间函数评估）；或数据对比抽样深化；或真机窗口补齐（170 Kingbase 恢复后全链路）。

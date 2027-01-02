@@ -132,8 +132,9 @@ public class Wave206QualityRuleTest {
 
     @Test
     public void testTemplates() {
-        assertEquals(4, QualityRuleRegistry.TEMPLATES.size());
+        // Wave232 扩展至六类（新增 REGEX_MATCH / VALUE_RANGE）
+        assertEquals(6, QualityRuleRegistry.TEMPLATES.size());
         assertEquals(QualityRuleRegistry.RULE_NULL_RATE, QualityRuleRegistry.TEMPLATES.get(0).get("code"));
-        assertEquals(4, QualityRuleRegistry.ruleCodes().size());
+        assertEquals(6, QualityRuleRegistry.ruleCodes().size());
     }
 }

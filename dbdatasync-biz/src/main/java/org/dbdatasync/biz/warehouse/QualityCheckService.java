@@ -47,9 +47,10 @@ public class QualityCheckService {
     /**
      * 质量检查（只读）：表级四类规则一次执行。
      *
-     * @param params connectorId/database/schema/table（必填）；column（目标列——NULL_RATE/UNIQUE_PK/ENUM_VALID 用）；
+     * @param params connectorId/database/schema/table（必填）；column（目标列——NULL_RATE/UNIQUE_PK/ENUM_VALID/REGEX_MATCH/VALUE_RANGE 用）；
      *               enumValues（逗号分隔合法枚举）；nullThreshold（默认 5.0）；
-     *               invalidThreshold（默认 1.0）；driftPct（默认 20.0）；baseline（行数基线——空则跳过 ROW_BASELINE）
+     *               invalidThreshold（默认 1.0）；driftPct（默认 20.0）；baseline（行数基线——空则跳过 ROW_BASELINE）；
+     *               regexPattern/regexThreshold（Wave232 正则匹配——缺省 1.0）；minValue/maxValue/rangeThreshold（Wave232 数值范围——缺省 1.0）
      * @return {stats, rules:[{code, pass, ...detail}], passCount, failCount, allPass, templates}
      */
     public JSONObject check(Map<String, String> params) {
@@ -72,16 +73,37 @@ public class QualityCheckService {
         double invalidThreshold = parseDouble(params.get("invalidThreshold"), 1.0);
         double driftPct = parseDouble(params.get("driftPct"), 20.0);
         Long baseline = parseLong(params.get("baseline"));
+        // Wave232：正则匹配 / 数值范围参数（非法直接拒绝，不生成 SQL）
+        String regexPattern = trimToNull(params.get("regexPattern"));
+        String minValue = trimToNull(params.get("minValue"));
+        String maxValue = trimToNull(params.get("maxValue"));
+        double regexThreshold = parseDouble(params.get("regexThreshold"), 1.0);
+        double rangeThreshold = parseDouble(params.get("rangeThreshold"), 1.0);
+        if (regexPattern != null) {
+            String err = QualityRuleRegistry.validateRegexPattern(regexPattern);
+            if (err != null) {
+                throw new IllegalArgumentException(err);
+            }
+        }
+        if (minValue != null || maxValue != null) {
+            String err = QualityRuleRegistry.validateRange(minValue, maxValue);
+            if (err != null) {
+                throw new IllegalArgumentException(err);
+            }
+        }
 
         // 1) 统计查询（临时连接）
         ConnectorConfig config = profileComponent.getConnector(connectorId).getConfig();
-        String sql = QualityRuleRegistry.buildProfileStatSql(config.getConnectorType(), table, column, enumValues);
+        String sql = QualityRuleRegistry.buildProfileStatSql(config.getConnectorType(), table, column,
+                enumValues, regexPattern, minValue, maxValue);
         Map<String, Object> stats = executeStat(connectorId, params, sql);
         long cnt = asLong(stats.get("cnt"));
         Long nn = stats.containsKey("nn") ? asLong(stats.get("nn")) : null;
         Long dis = stats.containsKey("dis") ? asLong(stats.get("dis")) : null;
         Long nullCnt = stats.containsKey("null_cnt") ? asLong(stats.get("null_cnt")) : null;
         Long enumInvalid = stats.containsKey("enum_invalid") ? asLong(stats.get("enum_invalid")) : null;
+        Long regexInvalid = stats.containsKey("regex_invalid") ? asLong(stats.get("regex_invalid")) : null;
+        Long rangeInvalid = stats.containsKey("range_invalid") ? asLong(stats.get("range_invalid")) : null;
 
         // 2) 规则评估（纯函数）
         List<JSONObject> rules = new ArrayList<>();
@@ -95,6 +117,14 @@ public class QualityCheckService {
             if (enumInvalid != null) {
                 rules.add(wrap(QualityRuleRegistry.RULE_ENUM_VALID,
                         QualityRuleRegistry.evaluateEnumValid(enumInvalid, cnt, invalidThreshold)));
+            }
+            if (regexInvalid != null) {
+                rules.add(wrap(QualityRuleRegistry.RULE_REGEX_MATCH,
+                        QualityRuleRegistry.evaluateRegexMatch(regexInvalid, cnt, regexThreshold)));
+            }
+            if (rangeInvalid != null) {
+                rules.add(wrap(QualityRuleRegistry.RULE_VALUE_RANGE,
+                        QualityRuleRegistry.evaluateValueRange(rangeInvalid, cnt, rangeThreshold)));
             }
         }
         if (baseline != null) {
