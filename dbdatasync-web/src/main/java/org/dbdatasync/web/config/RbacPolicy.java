@@ -111,6 +111,8 @@ public class RbacPolicy {
             "/warehouse/quality/reports/export",
             "/warehouse/quality/reports/rule-trend",
             "/warehouse/quality/reports/rule-export",
+            "/warehouse/quality/reports/rule-trend-svg",
+            "/warehouse/quality/reports/trend-svg",
             "/warehouse/metrics/list",
             "/warehouse/metrics/preview",
             "/warehouse/metrics/lineage",

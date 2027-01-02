@@ -2604,3 +2604,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：SQL 建模调度行「计划预览」按钮 + 计划预览播报行 + 结果区（摘要 / DAG 拓扑行 / 逐模型物化语句 / 策略提示）；js whSqlPlanPreview。
 - Oracle 171 真机：常驻 2 模型 FULL 预览（dwd_ods_user_copy L1 → dws_ods_user_cnt L2 · 语句与历史轮次 executedSql 逐字一致）→ 目标模型过滤闭包 → 临时登记 SCD2 模型 auto→fresh（目标不存在）→ 建同名表 → auto→sync → probe=false 未定 → 负例（probe=abc / targetModels=nope 中文拒绝）→ 清理临时模型与临时表（ODS_USER 20 行未动）。
 - biz **1473 例**全绿（1455+18：Wave238SqlModelPlanPreviewTest 18 例）。
+
+
+## 255. Wave239：质量趋势 SVG 图表（规则维度折线图 + 通过率趋势图）（2027-01-02）
+
+- **纯函数**：QualityTrendChartRegistry（xmlEscape XML 转义 / plotX·plotY 坐标映射 / buildRuleTrendSvg 规则维度多折线图——时间轴 = 各规则 points.runAt 并集升序，每规则一条折线 + PASS/FAIL 数据点着色 + 阈值虚线 + 图例 + 空数据占位 / buildPassRateTrendSvg 整体通过率趋势折线 / f1 数值格式化防 NaN）。
+- **Service/Controller**：QualityReportService.ruleTrendSvg（ruleCode / window 语义同 ruleTrend，阈值取落盘告警配置缺省 95.0）+ trendSvg（window 语义同 trend）+ POST /warehouse/quality/reports/rule-trend-svg|trend-svg（只读白名单 +2）。
+- **前端**：数据质量区块「规则趋势图」「通过率趋势图」两按钮 + SVG 容器（innerHTML 内嵌 + 播报行）；js whQualityRuleTrendChart / whQualityTrendChart。
+- Oracle 171 真机：真实报告历史生成规则趋势图（2 规则 · 20 数据点 · 时间轴 10 轮 · 2 折线 20 圆点 · 阈值 95.0% 虚线 · 图例）与通过率趋势图（10 轮 · 平均 96.7% · 最近 100.0% · 方向 IMPROVING）→ 规则码过滤 + window=5 → 负例 window=abc / window=0 中文拒绝 → 页面锚点 + 服务端 js 探活通过。
+- biz **1490 例**全绿（1473+17：Wave239QualityTrendChartTest 17 例）。

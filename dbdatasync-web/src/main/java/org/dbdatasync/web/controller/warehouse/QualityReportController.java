@@ -143,6 +143,30 @@ public class QualityReportController {
         }
     }
 
+    /** Wave239：规则维度趋势 SVG 图表（只读白名单——ruleCode / window 语义同 rule-trend，阈值虚线取落盘告警配置） */
+    @PostMapping("/reports/rule-trend-svg")
+    public RestResult ruleTrendSvg(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(qualityReportService.ruleTrendSvg(params.get("ruleCode"), params.get("window")));
+        } catch (Exception e) {
+            logger.warn("质量报告规则趋势图表生成失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave239：整体通过率趋势 SVG 图表（只读白名单——window 语义同 trend） */
+    @PostMapping("/reports/trend-svg")
+    public RestResult trendSvg(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(qualityReportService.trendSvg(params.get("window")));
+        } catch (Exception e) {
+            logger.warn("质量报告通过率趋势图表生成失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** Wave222：保存阈值告警配置（写——passRateThreshold / consecutiveFailThreshold / window） */
     @PostMapping("/reports/alert-save")
     public RestResult alertSave(HttpServletRequest request) {

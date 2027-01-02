@@ -278,6 +278,53 @@ public class QualityReportService {
     }
 
     /**
+     * Wave239：规则维度趋势 SVG 图表（只读——可视化增强）：ruleCode / window 参数语义同 ruleTrend；
+     * 阈值取落盘告警配置 passRateThreshold（缺省 95.0）画阈值虚线；返回 svg + 元信息 + 播报行。
+     */
+    public JSONObject ruleTrendSvg(String ruleCode, String windowRaw) {
+        JSONObject root = loadAlertRoot();
+        JSONObject config = root.getJSONObject("config");
+        int window;
+        if (windowRaw == null || windowRaw.trim().isEmpty()) {
+            window = config.getIntValue("window");
+            if (window <= 0) {
+                window = QualityTrendRegistry.DEFAULT_TREND_WINDOW;
+            }
+        } else {
+            window = QualityTrendRegistry.normalizeTrendWindow(windowRaw);
+        }
+        JSONObject ruleTrend = QualityTrendRegistry.buildRuleTrend(load(), ruleCode, window);
+        return QualityTrendChartRegistry.buildRuleTrendSvg(ruleTrend, thresholdOf(config));
+    }
+
+    /**
+     * Wave239：整体通过率趋势 SVG 图表（只读——可视化增强）：window 参数语义同 trend；阈值取落盘告警配置。
+     */
+    public JSONObject trendSvg(String windowRaw) {
+        JSONObject root = loadAlertRoot();
+        JSONObject config = root.getJSONObject("config");
+        int window;
+        if (windowRaw == null || windowRaw.trim().isEmpty()) {
+            window = config.getIntValue("window");
+            if (window <= 0) {
+                window = QualityTrendRegistry.DEFAULT_TREND_WINDOW;
+            }
+        } else {
+            window = QualityTrendRegistry.normalizeTrendWindow(windowRaw);
+        }
+        JSONObject analysis = QualityTrendRegistry.buildTrendSeries(load(), window);
+        return QualityTrendChartRegistry.buildPassRateTrendSvg(analysis, thresholdOf(config));
+    }
+
+    /** 告警配置通过率阈值（null 配置 → 缺省 95.0） */
+    private static Double thresholdOf(JSONObject config) {
+        if (config == null || config.get("passRateThreshold") == null) {
+            return Double.valueOf(QualityTrendRegistry.DEFAULT_PASS_RATE_THRESHOLD);
+        }
+        return Double.valueOf(config.getDoubleValue("passRateThreshold"));
+    }
+
+    /**
      * 一轮汇总（Wave208 静态纯函数，可单测）：models 数组 → 汇总四字段
      * （modelCount/checkCount/passCount/failCount/allPass——error 条目计 failCount0 不放大失败）。
      */

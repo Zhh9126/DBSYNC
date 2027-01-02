@@ -1080,6 +1080,59 @@
         });
     };
 
+    /** Wave239：规则维度趋势 SVG 折线图（服务端纯函数生成——离线可用，直接内嵌容器） */
+    window.whQualityRuleTrendChart = function () {
+        var box = document.getElementById('whQualityRuleChartBox');
+        if (box) {
+            box.textContent = '规则趋势图生成中…';
+        }
+        doPoster('/warehouse/quality/reports/rule-trend-svg', {
+            ruleCode: val('whQRuleTrendCode'),
+            window: val('whQTrendWindow')
+        }, function (response) {
+            var box2 = document.getElementById('whQualityRuleChartBox');
+            if (!box2) {
+                return;
+            }
+            if (!response || !response.success) {
+                var msg = '规则趋势图生成失败：' + ((response && response.message) || '未知错误');
+                box2.textContent = msg;
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            box2.innerHTML = (d.svg || '') + '<div class="text-tertiary" style="font-size:12px; padding:4px;">'
+                + esc(d.summaryLine || '') + '</div>';
+            growl(d.summaryLine || '规则趋势图已生成', 'success');
+        });
+    };
+
+    /** Wave239：整体通过率趋势 SVG 折线图（服务端纯函数生成——含阈值虚线） */
+    window.whQualityTrendChart = function () {
+        var box = document.getElementById('whQualityTrendChartBox');
+        if (box) {
+            box.textContent = '通过率趋势图生成中…';
+        }
+        doPoster('/warehouse/quality/reports/trend-svg', {
+            window: val('whQTrendWindow')
+        }, function (response) {
+            var box2 = document.getElementById('whQualityTrendChartBox');
+            if (!box2) {
+                return;
+            }
+            if (!response || !response.success) {
+                var msg = '通过率趋势图生成失败：' + ((response && response.message) || '未知错误');
+                box2.textContent = msg;
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            box2.innerHTML = (d.svg || '') + '<div class="text-tertiary" style="font-size:12px; padding:4px;">'
+                + esc(d.summaryLine || '') + '</div>';
+            growl(d.summaryLine || '通过率趋势图已生成', 'success');
+        });
+    };
+
     function setQualityRunResult(text) {
         var pre = document.getElementById('whQualityRunResult');
         if (pre) {
