@@ -2681,3 +2681,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **/warehouse/metrics/history-drill**（只读白名单）；前端「历史下钻」按钮 + 统计横幅 + 明细表。
 - Oracle 171 真机：用户数 runCount=6 · 均 290ms · 最大 335 · 分档计数。
 - 测试 17 例——biz **1601 例**全绿（1584+17）。
+
+
+## 264. Wave248：指标热点下钻联动（2027-01-02）
+
+- **MetricHotspotDrillRegistry 纯函数**：rank 联动（越界钳制榜尾）/focus 概要（tier 色标/占比）/drill（统计+明细+折线 SVG——复用 Wave247 口径）。
+- **/warehouse/metrics/hotspot-drill**（只读白名单）；前端热点行「下钻」按钮。
+- Oracle 171 真机：rank=1（用户数占比）→ drill 3 条 + svg 2021B + 播报行；负例钳制榜尾。
+- 测试 16 例——biz **1617 例**全绿（1601+16）。

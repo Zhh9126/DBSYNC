@@ -3028,3 +3028,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **接管处置**：并发会话写完 17 例测试后停摆——本会话接管收尾（测试/全量回归/部署/真机/文档/提交·含 main 补推）。
 - **测试**：Wave247HistoryDrillTest 17 例——biz 全量回归 **1601 例全绿**（1584+17）。
 - 下一步（Wave248）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或慢查询热点与下钻联动（热点行点击下钻）；或质量报告导出延伸。
+
+
+## 227. Wave248 交付（2027-01-02 20:35）：指标热点下钻联动（方向 E 深化——热点排行第 rank 名 → 查询明细 + 统计 + 趋势折线）
+
+- **交付**（并发会话实现 + 本会话接管收尾）：
+  - **MetricHotspotDrillRegistry**（纯函数）：rank 解析（1~榜数·越界钳制榜尾）/ 焦点概要（focus：排名/次数/均最大耗时/tier 色标/占比）/ 明细下钻（drill：统计 + items + 耗时折线 SVG——复用 Wave247 口径）/ 热点播报行。
+  - **Service/Controller**：/warehouse/metrics/hotspot-drill（只读白名单）；MetricHotspotRegistry 扩展 tier 色标；前端热点表行「下钻」按钮。
+- **Oracle 171 真机**：rank=1（用户数占比）→ focus（3 次·均 292ms·tier/share）+ drill（items 3 条 + svg 2021 字节 + 播报行）；负例 rank=99 → 钳制榜尾。
+- **接管处置**：并发会话 16 例测试已绿后停摆——本会话接管收尾。
+- **测试**：Wave248HotspotDrillTest 16 例——biz 全量回归 **1617 例全绿**（1601+16）。
+- 下一步（Wave249）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或指标域收口复盘（Wave209-248 演进盘点）；或质量报告导出延伸。

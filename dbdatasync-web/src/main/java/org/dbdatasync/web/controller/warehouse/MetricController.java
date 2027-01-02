@@ -5,6 +5,7 @@ package org.dbdatasync.web.controller.warehouse;
 
 import org.dbdatasync.biz.vo.RestResult;
 import org.dbdatasync.biz.warehouse.MetricHistoryDrillService;
+import org.dbdatasync.biz.warehouse.MetricHotspotDrillService;
 import org.dbdatasync.biz.warehouse.MetricHotspotService;
 import org.dbdatasync.biz.warehouse.MetricLineageViewService;
 import org.dbdatasync.biz.warehouse.MetricQueryService;
@@ -50,6 +51,9 @@ public class MetricController {
 
     @Resource
     private MetricHistoryDrillService metricHistoryDrillService;
+
+    @Resource
+    private MetricHotspotDrillService metricHotspotDrillService;
 
     /** 指标目录（只读——domain/metricType/keyword 可选过滤 + 汇总） */
     @PostMapping("/list")
@@ -157,6 +161,17 @@ public class MetricController {
             return RestResult.restSuccess(metricHistoryDrillService.historyDrill(getParams(request)));
         } catch (Exception e) {
             logger.warn("指标查询明细下钻失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标热点下钻联动（只读——Wave248：热点排行第 rank 名 → 该指标查询明细 + 趋势折线 SVG；rank / drillLimit 可选） */
+    @PostMapping("/hotspot-drill")
+    public RestResult hotspotDrill(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricHotspotDrillService.hotspotDrill(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标热点下钻联动失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

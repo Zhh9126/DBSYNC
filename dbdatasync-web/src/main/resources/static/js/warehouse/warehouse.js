@@ -1566,6 +1566,14 @@
             var d = response.data || {};
             if (box) {
                 box.innerHTML = d.svg || '';
+                var bars = box.querySelectorAll('rect.wh-hotspot-bar');
+                for (var i = 0; i < bars.length; i++) {
+                    (function (el) {
+                        el.addEventListener('click', function () {
+                            window.whLoadMetricHotspotDrill(parseInt(el.getAttribute('data-rank'), 10) || 1);
+                        });
+                    })(bars[i]);
+                }
             }
             growl(d.summaryLine || '指标慢查询热点排行已生成', 'success');
         });
@@ -1589,6 +1597,32 @@
                 box.innerHTML = d.svg || '';
             }
             growl(d.summaryLine || '指标查询历史明细趋势已生成', 'success');
+        });
+    };
+
+    /** Wave248：指标热点下钻联动（热点排行第 rank 名 → 该指标查询明细 + 耗时趋势折线 SVG） */
+    window.whLoadMetricHotspotDrill = function (rank) {
+        var r = (rank === undefined || rank === null || rank === '') ? '1' : String(rank);
+        doPoster('/warehouse/metrics/hotspot-drill', {rank: r}, function (response) {
+            var box = document.getElementById('whMetricHotspotDrillBox');
+            if (!response || !response.success) {
+                var msg = '热点下钻失败：' + ((response && response.message) || '未知错误');
+                if (box) {
+                    box.innerHTML = '';
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            var drill = d.drill || {};
+            if (box) {
+                box.innerHTML = drill.svg || '';
+            }
+            var nameInput = document.getElementById('whMetricName');
+            if (d.focusFound && d.focusMetric && nameInput) {
+                nameInput.value = d.focusMetric;
+            }
+            growl(d.summaryLine || '热点下钻已生成', 'success');
         });
     };
 

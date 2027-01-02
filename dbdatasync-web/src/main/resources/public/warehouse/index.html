@@ -526,12 +526,17 @@
                     <button type="button" class="btn btn-default" onclick="window.whLoadMetricHistoryDrill()">
                         <i class="fa fa-search-plus" aria-hidden="true"></i> 查询明细
                     </button>
+                    <button type="button" class="btn btn-default" onclick="window.whLoadMetricHotspotDrill()">
+                        <i class="fa fa-crosshairs" aria-hidden="true"></i> 热点下钻
+                    </button>
                 </div>
                 <pre id="whMetricPreview" class="text-tertiary" style="font-size:12px; max-height:180px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">编译预览与血缘将在此展示</pre>
                 <div id="whMetricLineageSpeedHint" style="margin-top:6px; font-size:12px; color:var(--text-tertiary,#94a3b8);">执行标注图圆点分档：快 ≤1s（绿）· 中 ≤5s（黄）· 慢 >5s（红）——「执行标注图」按钮生成</div>
                 <div id="whMetricLineageChartBox" style="margin-top:8px; text-align:center; overflow-x:auto;"></div>
-                <div id="whMetricHotspotHint" style="margin-top:6px; font-size:12px; color:var(--text-tertiary,#94a3b8);">慢指标排行：按指标查询历史平均耗时分档着色（快 ≤1s 绿 · 中 ≤5s 黄 · 慢 >5s 红），条形长度 = 平均耗时占首名比例——「慢指标排行」按钮生成</div>
+                <div id="whMetricHotspotHint" style="margin-top:6px; font-size:12px; color:var(--text-tertiary,#94a3b8);">慢指标排行：按指标查询历史平均耗时分档着色（快 ≤1s 绿 · 中 ≤5s 黄 · 慢 >5s 红），条形长度 = 平均耗时占首名比例，点击条形可下钻该指标查询明细——「慢指标排行」按钮生成</div>
                 <div id="whMetricHotspotChartBox" style="margin-top:8px; text-align:center; overflow-x:auto;"></div>
+                <div id="whMetricHotspotDrillHint" style="margin-top:6px; font-size:12px; color:var(--text-tertiary,#94a3b8);">热点下钻联动：按热点排行第 rank 名（默认 1 = 最慢指标）下钻该指标查询明细并绘制耗时趋势折线，自动回填指标名输入框——「热点下钻」按钮或点击排行条形触发生成</div>
+                <div id="whMetricHotspotDrillBox" style="margin-top:8px; text-align:center; overflow-x:auto;"></div>
                 <div id="whMetricDrillHint" style="margin-top:6px; font-size:12px; color:var(--text-tertiary,#94a3b8);">查询明细下钻：按指标（上方指标名输入框 · 空 → 全部指标）筛选查询历史并绘制耗时趋势折线，数据点按耗时分档着色（快 ≤1s 绿 · 中 ≤5s 黄 · 慢 >5s 红），虚线为平均耗时——「查询明细」按钮生成</div>
                 <div id="whMetricDrillChartBox" style="margin-top:8px; text-align:center; overflow-x:auto;"></div>
                 <table class="table" style="margin-top:12px;">

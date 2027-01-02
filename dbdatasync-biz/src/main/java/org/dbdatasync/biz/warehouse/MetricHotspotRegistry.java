@@ -335,6 +335,8 @@ public final class MetricHotspotRegistry {
         String title = "指标慢查询热点排行（指标 " + metricCount + " 个 · 执行 " + runCount + " 次 · 慢 >5s " + slowCount + " 次）";
         sb.append("<text x=\"").append(LEFT).append("\" y=\"26\" font-size=\"14\" font-weight=\"bold\" fill=\"").append(TEXT_COLOR).append("\">")
                 .append(MetricLineageSvgRegistry.xmlEscape(title)).append("</text>");
+        sb.append("<text x=\"").append(WIDTH - LEFT).append("\" y=\"26\" text-anchor=\"end\" font-size=\"11\" fill=\"").append(MUTED_COLOR)
+                .append("\">").append(MetricLineageSvgRegistry.xmlEscape("点击条形下钻")).append("</text>");
         for (int i = 0; i < rows; i++) {
             JSONObject s = items.getJSONObject(i);
             if (s == null) {
@@ -356,11 +358,11 @@ public final class MetricHotspotRegistry {
             String tip = shown + "：平均 " + avg + "ms · " + rc + " 次 · 最大 " + max + "ms · 慢 " + slow + " 次";
             sb.append("<text x=\"").append(LEFT).append("\" y=\"").append(y + 15).append("\" font-size=\"12\" fill=\"").append(TEXT_COLOR).append("\">")
                     .append(MetricLineageSvgRegistry.xmlEscape(shown)).append("</text>");
-            sb.append("<rect x=\"").append(BAR_X).append("\" y=\"").append(y + 3).append("\" width=\"").append(BAR_MAX_W)
-                    .append("\" height=\"").append(BAR_H).append("\" rx=\"3\" fill=\"").append(BAR_BG_COLOR).append("\"/>");
-            sb.append("<rect x=\"").append(BAR_X).append("\" y=\"").append(y + 3).append("\" width=\"")
+            sb.append("<rect class=\"wh-hotspot-bar\" data-rank=\"").append(i + 1).append("\" x=\"").append(BAR_X).append("\" y=\"").append(y + 3).append("\" width=\"").append(BAR_MAX_W)
+                    .append("\" height=\"").append(BAR_H).append("\" rx=\"3\" fill=\"").append(BAR_BG_COLOR).append("\" style=\"cursor:pointer\"/>");
+            sb.append("<rect class=\"wh-hotspot-bar\" data-rank=\"").append(i + 1).append("\" x=\"").append(BAR_X).append("\" y=\"").append(y + 3).append("\" width=\"")
                     .append(MetricLineageSvgRegistry.fmt(barW)).append("\" height=\"").append(BAR_H).append("\" rx=\"3\" fill=\"")
-                    .append(color).append("\"><title>").append(MetricLineageSvgRegistry.xmlEscape(tip)).append("</title></rect>");
+                    .append(color).append("\" style=\"cursor:pointer\"><title>").append(MetricLineageSvgRegistry.xmlEscape(tip)).append("</title></rect>");
             String val = "平均 " + avg + "ms · " + rc + " 次 · 最大 " + max + "ms" + (slow > 0 ? " · 慢 " + slow : "");
             sb.append("<text x=\"").append(VALUE_X).append("\" y=\"").append(y + 15).append("\" font-size=\"11\" fill=\"").append(MUTED_COLOR).append("\">")
                     .append(MetricLineageSvgRegistry.xmlEscape(val)).append("</text>");
