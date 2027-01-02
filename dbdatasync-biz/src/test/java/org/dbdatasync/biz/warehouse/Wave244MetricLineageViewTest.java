@@ -293,11 +293,13 @@ public class Wave244MetricLineageViewTest {
         assertEquals(2, out.getIntValue("totalCount"));
         assertEquals("指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 无环 · 已执行 1/2", out.getString("summaryLine"));
         assertNull(out.getString("domain"));
-        // 圆点 1 处 + 图例色块 1 处 = 2 处 EXEC_COLOR 填充
-        assertEquals(2, count(out.getString("svg"), "fill=\"" + MetricLineageSvgRegistry.EXEC_COLOR + "\""));
+        // Wave245：217ms 走 FAST 档——圆点 1 处 FAST 色 + 图例「执行快」色块 1 处 = 2 处 FAST 填充；中/慢仅图例各 1
+        assertEquals(2, count(out.getString("svg"), "fill=\"" + MetricLineageSvgRegistry.EXEC_FAST_COLOR + "\""));
+        assertEquals(1, count(out.getString("svg"), "fill=\"" + MetricLineageSvgRegistry.EXEC_MEDIUM_COLOR + "\""));
+        assertEquals(1, count(out.getString("svg"), "fill=\"" + MetricLineageSvgRegistry.EXEC_SLOW_COLOR + "\""));
         assertTrue(out.getString("svg").contains("<circle"));
         assertTrue(out.getString("svg").contains("最近执行：1 行 · 217ms"));
-        assertTrue(out.getString("svg").contains("已执行"));
+        assertTrue(out.getString("svg").contains("执行快"));
         assertNotNull(out.getJSONObject("marks").getJSONObject("用户数"));
     }
 

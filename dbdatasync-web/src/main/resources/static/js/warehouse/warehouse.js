@@ -1545,7 +1545,9 @@
             if (box) {
                 box.innerHTML = d.svg || '';
             }
-            growl(d.summaryLine || '指标血缘执行标注图已生成', 'success');
+            var sc = d.speedCounts || {};
+            var tier = ' · 耗时 快' + (sc.FAST || 0) + '/中' + (sc.MEDIUM || 0) + '/慢' + (sc.SLOW || 0);
+            growl((d.summaryLine || '指标血缘执行标注图已生成') + tier, 'success');
         });
     };
 

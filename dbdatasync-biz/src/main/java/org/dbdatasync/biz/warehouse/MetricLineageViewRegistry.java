@@ -29,10 +29,11 @@ import java.util.Set;
  *   <li>execMarks——查询历史 → 指标名 → 最近执行摘要（按 executedAt 最大）</li>
  *   <li>annotate——血缘节点叠加执行标记（不改入参）+ executedCount/unexecutedCount</li>
  *   <li>buildView——主题域过滤 + 执行标注 + SVG 生成 + 摘要行</li>
+ *   <li>Wave245：annotate 追加 execSpeed 耗时分档（FAST ≤1s / MEDIUM ≤5s / SLOW >5s）→ SVG 圆点分色 + 三档图例 + 摘要 speedCounts 透传</li>
  * </ul>
  *
  * @author DBDataSync
- * @version 2.4.0
+ * @version 2.5.0
  * @date 2027-01-02
  */
 public final class MetricLineageViewRegistry {
@@ -241,6 +242,18 @@ public final class MetricLineageViewRegistry {
                 n.put("execRowCount", mark.get("rowCount"));
                 n.put("execDurationMs", mark.get("durationMs"));
                 n.put("execTruncated", mark.get("truncated"));
+                // Wave245：耗时分档（FAST ≤1s / MEDIUM ≤5s / SLOW >5s——视图层展示语义）
+                Object dur = mark.get("durationMs");
+                int ms = dur instanceof Number ? ((Number) dur).intValue() : -1;
+                if (ms < 0) {
+                    n.put("execSpeed", "UNKNOWN");
+                } else if (ms <= 1000) {
+                    n.put("execSpeed", "FAST");
+                } else if (ms <= 5000) {
+                    n.put("execSpeed", "MEDIUM");
+                } else {
+                    n.put("execSpeed", "SLOW");
+                }
             }
         }
         out.put("executedCount", executed);

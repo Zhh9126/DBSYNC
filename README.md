@@ -2656,3 +2656,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - Oracle 171 真机：全量 2 节点 1 边 2 层 svg 2446 字节（已执行 2/2 · 执行圆点 2 处）· 主题域 用户域 2 节点 · 主题域 财务域 0 节点占位 296 字节「主题域「财务域」无匹配指标」· 子图 用户数占比 2474 字节（目标 用户数占比）· 单原子 用户数 1872 字节（已执行 1/1）· 负例「指标不存在: 不存在指标」· 未登录 302 · 页面锚点 + 服务端 js 探活通过。
 - biz **1558 例**全绿（1533+19+6：Wave244MetricLineageViewTest 19 例 + Wave244LlmSurrogateFixTest 6 例（会话 B·用户报障修复））。
 - **用户报障修复**（会话B）：LLM 出站孤立代理对清洗（sanitizeSurrogates——源头消除「surrogates not allowed」）·6 例；biz 全量 **1558 例**全绿（1552+6）。
+
+
+## 261. Wave245：指标血缘执行标注耗时分档（2027-01-02）
+
+- **纯函数**：MetricLineageViewRegistry.annotate 追加 execSpeed（≤1000 FAST · ≤5000 MEDIUM · >5000 SLOW · 缺失/非法 UNKNOWN）；MetricLineageSvgRegistry 常量 EXEC_FAST_COLOR(#059669) / EXEC_MEDIUM_COLOR(#ca8a04) / EXEC_SLOW_COLOR(#b91c1c)（UNKNOWN 回退 #0d9488）+ speedOf / execDotColor / execSpeedLabel；执行圆点按档分色 · 悬浮提示追加档位 · 三档图例（执行快 ≤1s / 中 ≤5s / 慢 >5s）· 输出 speedCounts。
+- **前端**：指标管理区块提示行 whMetricLineageSpeedHint；whLoadMetricLineageViewSvg 成功播报追加「耗时 快a/中b/慢c」。
+- Oracle 171 真机：全量 2 节点 svg 2661 字节（speedCounts FAST=2 · 分档色 #059669×4 / #ca8a04×2 / #b91c1c×2）· 子图 用户数占比 2672 字节 · 单原子 用户数 2098 字节 · 主题域 用户域 2 节点 · 财务域占位 270 字节 · 负例/未登录 302 · 页面锚点 70925 字节 + js 138795 字节。
+- biz **1568 例**全绿（1558+10：Wave245ExecSpeedTest 10 例）。

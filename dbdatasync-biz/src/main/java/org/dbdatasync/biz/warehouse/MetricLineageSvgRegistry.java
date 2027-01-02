@@ -31,8 +31,11 @@ import java.util.TreeMap;
  *   <li>buildLineageSvg——血缘图 SVG（分层布局 + 节点 + 边 + 标题 + 环徽标 + 图例）</li>
  * </ul>
  *
+ * <p>Wave245：执行圆点耗时分档——FAST（≤1s 绿 #059669）/ MEDIUM（≤5s 黄 #ca8a04）/ SLOW（>5s 红 #b91c1c）/ 未知回退 EXEC_COLOR；
+ * 悬浮提示追加档位；图例三档（有已执行节点才显示）；输出追加 speedCounts（FAST/MEDIUM/SLOW/UNKNOWN 计数）。</p>
+ *
  * @author DBDataSync
- * @version 2.3.0
+ * @version 2.5.0
  * @date 2027-01-02
  */
 public final class MetricLineageSvgRegistry {
@@ -73,6 +76,12 @@ public final class MetricLineageSvgRegistry {
     public static final String EDGE_COLOR = "#6b7280";
     /** Wave244：已执行标注色（节点右上角圆点 + 图例「已执行」） */
     public static final String EXEC_COLOR = "#0d9488";
+    /** Wave245：执行耗时分档色（FAST 快绿 / MEDIUM 中黄 / SLOW 慢红——圆点与图例三档；FAST 取 #059669 与派生指标色 #16a34a 区分） */
+    public static final String EXEC_FAST_COLOR = "#059669";
+    /** Wave245：中档耗时色（1s < 耗时 ≤ 5s；取 #ca8a04 与目标指标描边色 #d97706 区分） */
+    public static final String EXEC_MEDIUM_COLOR = "#ca8a04";
+    /** Wave245：慢档耗时色（> 5s） */
+    public static final String EXEC_SLOW_COLOR = "#b91c1c";
     /** 画布底色 */
     public static final String BG_COLOR = "#ffffff";
     /** 主要文本色 */
@@ -343,10 +352,25 @@ public final class MetricLineageSvgRegistry {
         }
 
         // Wave244：已执行标注统计（节点含 execRowCount 数字 → 已执行）
+        // Wave245：按 execSpeed 分档计数（FAST / MEDIUM / SLOW / UNKNOWN）
         int executedCount = 0;
+        int fastCount = 0;
+        int mediumCount = 0;
+        int slowCount = 0;
+        int unknownCount = 0;
         for (JSONObject n : nodes) {
             if (n != null && n.get("execRowCount") instanceof Number) {
                 executedCount++;
+                String speed = speedOf(n);
+                if ("FAST".equals(speed)) {
+                    fastCount++;
+                } else if ("MEDIUM".equals(speed)) {
+                    mediumCount++;
+                } else if ("SLOW".equals(speed)) {
+                    slowCount++;
+                } else {
+                    unknownCount++;
+                }
             }
         }
 
@@ -386,7 +410,7 @@ public final class MetricLineageSvgRegistry {
                     .append(xmlEscape(sub)).append("</text>");
             if (n.get("execRowCount") instanceof Number) {
                 sb.append("<circle cx=\"").append(fmt(p[0] + NODE_W - 10.0)).append("\" cy=\"").append(fmt(p[1] + 10.0))
-                        .append("\" r=\"4\" fill=\"").append(EXEC_COLOR).append("\"><title>")
+                        .append("\" r=\"4\" fill=\"").append(execDotColor(n)).append("\"><title>")
                         .append(xmlEscape(execTooltip(n))).append("</title></circle>");
             }
             sb.append("</g>");
@@ -399,7 +423,9 @@ public final class MetricLineageSvgRegistry {
         lx = legendItem(sb, lx, legendY, MISSING_COLOR, true, "未登记引用");
         lx = legendItem(sb, lx, legendY, TARGET_COLOR, false, "目标指标");
         if (executedCount > 0) {
-            legendItem(sb, lx, legendY, EXEC_COLOR, false, "已执行");
+            lx = legendItem(sb, lx, legendY, EXEC_FAST_COLOR, false, "执行快 ≤1s");
+            legendItem(sb, lx, legendY, EXEC_MEDIUM_COLOR, false, "中 ≤5s");
+            legendItem(sb, lx, legendY, EXEC_SLOW_COLOR, false, "慢 >5s");
         }
         sb.append("</svg>");
 
@@ -433,17 +459,66 @@ public final class MetricLineageSvgRegistry {
         out.put("metricName", subGraph ? metricName.trim() : null);
         out.put("empty", Boolean.FALSE);
         out.put("executedCount", executedCount);
+        JSONObject speedCounts = new JSONObject();
+        speedCounts.put("FAST", Integer.valueOf(fastCount));
+        speedCounts.put("MEDIUM", Integer.valueOf(mediumCount));
+        speedCounts.put("SLOW", Integer.valueOf(slowCount));
+        speedCounts.put("UNKNOWN", Integer.valueOf(unknownCount));
+        out.put("speedCounts", speedCounts);
         out.put("summaryLine", summary.toString());
         return out;
     }
 
-    /** Wave244：执行标注悬浮提示（「最近执行：N 行 · Xms」） */
+    /** Wave245：执行耗时档位（FAST/MEDIUM/SLOW；缺档或非标准值 → UNKNOWN） */
+    private static String speedOf(JSONObject n) {
+        String speed = n == null ? null : n.getString("execSpeed");
+        if ("FAST".equals(speed) || "MEDIUM".equals(speed) || "SLOW".equals(speed)) {
+            return speed;
+        }
+        return "UNKNOWN";
+    }
+
+    /** Wave245：执行圆点分档色（FAST/MEDIUM/SLOW——缺档回退 EXEC_COLOR） */
+    private static String execDotColor(JSONObject n) {
+        String speed = speedOf(n);
+        if ("FAST".equals(speed)) {
+            return EXEC_FAST_COLOR;
+        }
+        if ("MEDIUM".equals(speed)) {
+            return EXEC_MEDIUM_COLOR;
+        }
+        if ("SLOW".equals(speed)) {
+            return EXEC_SLOW_COLOR;
+        }
+        return EXEC_COLOR;
+    }
+
+    /** Wave245：档位展示标签（快 ≤1s / 中 ≤5s / 慢 >5s；UNKNOWN → 空串） */
+    private static String execSpeedLabel(JSONObject n) {
+        String speed = speedOf(n);
+        if ("FAST".equals(speed)) {
+            return "快 ≤1s";
+        }
+        if ("MEDIUM".equals(speed)) {
+            return "中 ≤5s";
+        }
+        if ("SLOW".equals(speed)) {
+            return "慢 >5s";
+        }
+        return "";
+    }
+
+    /** Wave244：执行标注悬浮提示（「最近执行：N 行 · Xms」；Wave245 追加「 · 档位」） */
     private static String execTooltip(JSONObject n) {
         StringBuilder sb = new StringBuilder("最近执行：");
         sb.append(n.get("execRowCount") instanceof Number ? ((Number) n.get("execRowCount")).intValue() : 0).append(" 行");
         Object dur = n.get("execDurationMs");
         if (dur instanceof Number) {
             sb.append(" · ").append(((Number) dur).intValue()).append("ms");
+        }
+        String label = execSpeedLabel(n);
+        if (!label.isEmpty()) {
+            sb.append(" · ").append(label);
         }
         return sb.toString();
     }
@@ -481,6 +556,12 @@ public final class MetricLineageSvgRegistry {
         out.put("metricName", lineage == null ? null : lineage.getString("metricName"));
         out.put("empty", Boolean.TRUE);
         out.put("executedCount", 0);
+        JSONObject speedCounts = new JSONObject();
+        speedCounts.put("FAST", Integer.valueOf(0));
+        speedCounts.put("MEDIUM", Integer.valueOf(0));
+        speedCounts.put("SLOW", Integer.valueOf(0));
+        speedCounts.put("UNKNOWN", Integer.valueOf(0));
+        out.put("speedCounts", speedCounts);
         out.put("summaryLine", "指标血缘图：暂无数据");
         return out;
     }

@@ -2960,3 +2960,31 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；趋势累计 30 次 / 连续失败 0 / 磁盘 95%（<97%）；服务健康 200；0.65 段数仓链路（SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=78 last=01-02 17:24 models=1 fail=0 / 质量报告告警 alerts=16 unread=10 threshold=95.0 consecutiveFail=3 window=10 last=01-02 12:04 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms / 表数据追踪 rounds=20 last=01-02 17:26 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=20 last=01-02 17:14 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项）；0.7 段错误日志 13194 行（新增 33 行，top3 PSQLException 72 · ORA-01033 70 · KSQLException 70——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 2027-01-02 17:24 · 历史 78 轮）；0.85 段入仓链路 监控 4 项（正常 0 · 延迟 0 · 严重 4 · 未知 0 · 恢复 0——外部依赖如实记录）；站点巡检 PASS=67 FAIL=0 含「手册基线：文档基线：Wave244」；五环 PASS=7 FAIL=0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 摘要章 210 · PLAN 交付节 210 · Wave 覆盖差 0 · PLAN 单调性到 Wave244）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave244）。注：首次巡检因并行会话写入重复 Wave244 文档记录报双索引 FAIL（2）——按防冲突规则 2(a) 合并去重（单一节/单一章/单一变更记录行）后二次巡检 ALL_CHECK_PASS（非代码缺陷）。
 - **接管合并与文档**：工作区存在并行平台会话的同号 Wave244 未提交改动（LlmGatewayService + Wave244LlmSurrogateFixTest + README/PLAN 重复记录）→ 按防冲突规则 2(a) 接管合并为同一 Wave244 统一提交（单一节 / 单一章 / 单一变更记录行）；顺带修正 PLAN Wave243 交付节号重号（## 221 → ## 222，与 Wave242 节重复）；README 第 260 章 + 手册基线 Wave244 + 功能基线表「执行标注图」行 + 24.3 端点表行 + 24.8 节 + 变更记录 Wave244 行。
 - 下一步（Wave245）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或指标血缘视图图延伸（执行标注按耗时分档上色 / 节点下钻查询历史）；或质量报告导出 / 阈值告警延伸；或入仓链路运维对接巡检（方向 F 深化）。
+
+
+## 224. Wave245 交付（2027-01-02 18:15）：指标血缘视图图执行耗时分档（方向 E 深化——执行标注按最近耗时分档上色）
+
+- **选型说明**（承接 Wave244「下一步」第二条「指标血缘视图图延伸（执行标注按耗时分档上色）」）：Wave244 的已执行圆点统一为 #0d9488，无法一眼看出指标取数快慢；本轮在血缘视图图上按指标最近一次查询执行耗时（execDurationMs）分档上色：**快 ≤1s 绿 #059669 · 中 ≤5s 黄 #ca8a04 · 慢 >5s 红 #b91c1c**，悬浮提示与图例追加档位，前端播报追加三档计数。
+- **交付**（数仓方向 E 深化——执行标注耗时分档）：
+  - **MetricLineageViewRegistry**（biz/warehouse 纯函数）增量：`annotate` 命中执行标记的节点写入 `execSpeed`——durationMs ≤1000 → FAST · ≤5000 → MEDIUM · >5000 → SLOW · 缺失 / 非数字（负数）→ UNKNOWN；
+  - **MetricLineageSvgRegistry**（biz/warehouse 纯函数）增量：
+    - 常量 EXEC_FAST_COLOR(#059669 · 与派生指标色 #16a34a 区分) / EXEC_MEDIUM_COLOR(#ca8a04 · 与目标描边色 #d97706 区分) / EXEC_SLOW_COLOR(#b91c1c)；EXEC_COLOR(#0d9488) 保留为 UNKNOWN 回退色；
+    - `speedOf` / `execDotColor` / `execSpeedLabel`——档位归一（非法值 → UNKNOWN）· 圆点分档色（UNKNOWN → EXEC_COLOR）· 档位标签（快 ≤1s / 中 ≤5s / 慢 >5s / UNKNOWN 空串）；
+    - 执行圆点 fill 按 execDotColor（Wave244 固定 #0d9488 → 分档色）；`<title>` 悬浮提示追加档位（「最近执行：N 行 · Xms · 快 ≤1s」）；
+    - 图例由单项「已执行」改为三档「执行快 ≤1s」（#059669）/「中 ≤5s」（#ca8a04）/「慢 >5s」（#b91c1c），有已执行节点才显示；
+    - 输出追加 `speedCounts`（{FAST, MEDIUM, SLOW, UNKNOWN} 计数；占位 SVG 全 0）；版本 2.3.0 → 2.5.0；
+  - **前端**：指标管理区块新增提示行 whMetricLineageSpeedHint（「执行标注图圆点分档：快 ≤1s（绿）· 中 ≤5s（黄）· 慢 >5s（红）——「执行标注图」按钮生成」）；warehouse.js whLoadMetricLineageViewSvg 成功播报追加「 · 耗时 快a/中b/慢c」（speedCounts）；
+  - **无新端点**：沿用 POST `/warehouse/metrics/lineage-view-svg`（只读白名单已含 · RbacPolicy 无需改动；参数经 form / query 读取——沿用 MetricController.getParams 语义，JSON body 不生效）。
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 查询历史最近执行：用户数 1 行 314ms / 用户数占比 1 行 309ms）：
+  - **全量（无参）**：nodeCount=2 · edgeCount=1 · layerCount=2 · executedCount=2 · speedCounts {FAST:2, MEDIUM:0, SLOW:0, UNKNOWN:0} · svg 2661 字节 · 分档色 #059669 4 处（2 执行圆点 + 2 图例色块）· #ca8a04 2 处 · #b91c1c 2 处 · #0d9488 0 处 · 图例「执行快 ≤1s / 中 ≤5s / 慢 &gt;5s」· 悬浮提示「最近执行：1 行 · 314ms · 快 ≤1s」「最近执行：1 行 · 309ms · 快 ≤1s」· summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 无环 · 已执行 2/2」；
+  - **子图 metricName=用户数占比**：nodeCount=2 · edgeCount=1 · layerCount=2 · metricName=用户数占比 · svg 2672 字节 · speedCounts {FAST:2,...} · summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 目标 用户数占比 · 无环 · 已执行 2/2」；
+  - **单原子 metricName=用户数**：nodeCount=1 · edgeCount=0 · layerCount=1 · svg 2098 字节 · speedCounts {FAST:1,...} · summaryLine「指标血缘图：节点 1 个 · 依赖边 0 条 · 层级 1 层 · 目标 用户数 · 无环 · 已执行 1/1」；
+  - **主题域过滤 domain=用户域**：nodeCount=2 · svg 2661 字节 · summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 无环 · 主题域 用户域 · 已执行 2/2」；
+  - **主题域无匹配 domain=财务域**：empty=true · nodeCount=0 · svg 270 字节占位 · speedCounts 全 0 · summaryLine「指标血缘图：主题域「财务域」无匹配指标」；
+  - **负例与权限**：metricName=不存在指标 → success=false「指标不存在: 不存在指标」；未登录 POST → 302 跳 /login.html；
+  - **页面锚点**：/warehouse/index 200（70925 字节）whMetricLineageSpeedHint=1；服务端 js /js/warehouse/warehouse.js 200（138795 字节）speedCounts 命中；/manual 渲染 Wave245 经重启刷新资源后核实；
+  - **常驻数据未动**：指标目录仍为 [用户数, 用户数占比]（ODS_USER 未改动）。
+- **测试**：**Wave245ExecSpeedTest 10 例**（FAST/MEDIUM/SLOW 分档 / 边界 1000·1001·5000·5001 / durationMs 缺失容错 / 未执行节点无 execSpeed / SVG 分档色与三档图例 / 无执行节点不显示图例 / 悬浮提示档位含转义「慢 &gt;5s」/ speedCounts 计数 / durationMs 非数字 UNKNOWN 回退 EXEC_COLOR / FAST·MEDIUM·SLOW 与派生·目标·缺失色互不冲突 + 占位 speedCounts 全 0）——biz 全量回归 **1568 例全绿**（1558+10 · 195 个测试类 0 失败 0 错误 0 跳过 · surefire 实跑口径）。
+<<<INSPECT_LINE>>>
+- **接管说明**：本轮按防冲突规则 1/2 接管上轮中断的半成品 Wave245（工作区已有执行耗时分档的 biz/前端/测试未提交改动，基线为已推送的 Wave244 = 66c4fd7）——核实完整性后补齐真机验证、文档与巡检，统一为同一个 Wave245 提交（单一节 / 单一章 / 单一变更记录行）。
+- 下一步（Wave246）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或指标血缘视图图延伸（节点下钻查询历史 / 热点慢指标清单）；或质量报告导出 / 阈值告警延伸；或入仓链路运维对接巡检（方向 F 深化）。

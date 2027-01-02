@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave244（2027-01-02）。
+    文档基线：Wave245（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave244</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave245</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave244</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave245</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1047,6 +1047,7 @@
                 <tr><td>Wave242</td><td>2027-01-02</td><td><b>指标血缘图 SVG 可视化</b>（方向 E 深化——指标血缘 DAG 分层布局 · 离线可内嵌）: ① <b>MetricLineageSvgRegistry</b>（biz/warehouse 纯函数）: xmlEscape（XML 五字符转义——防注入）; truncate（指标名截断——超出加 …）; fmt（坐标格式化 1 位小数 · NaN/Infinity 归零）; depthFor（血缘深度：自带 depth 字段优先 · 否则按 deps 递归求最深上游 + 1 · 环安全）; buildLineageSvg（按深度分列布局——上游在左 · 下游在右 · 同层纵向排布 · 画布高度自适应 · 节点左侧色条区分原子/派生/未登记引用（红虚线框）· 目标指标加粗橙框「目标」· 依赖边贝塞尔曲线 + 箭头（marker-end）· 标题含节点数/依赖边数/层级数 + 环徽标 · 底部图例 · 无节点占位 SVG「尚无指标血缘数据」; 输出 svg/width/height/nodeCount/edgeCount/layerCount/cycleFree/cycle/metricName/empty/summaryLine）; ② <b>Service/Controller</b>: MetricService.lineageSvg（只读——复用 lineage(metricName) 全量/子图 → SVG）; POST /warehouse/metrics/lineage-svg（只读白名单 +1）; ③ <b>前端</b>: 指标管理区块「血缘图」按钮 + SVG 容器 whMetricLineageChartBox（innerHTML 直嵌 + growl 播报行）· js whLoadMetricLineageSvg（指标名输入框有值 → 单指标子图 · 空 → 全量图）; ④ <b>Oracle 171 真机</b>: 全量 2 节点 1 边 2 层 svg 2067 字节（520×220 · 箭头 path 1 · 节点 2 · 标题「指标血缘图（节点 2 个 · 依赖边 1 条 · 层级 2 层）」）· 子图 用户数占比 2095 字节（目标 用户数占比）· 原子 用户数 1596 字节（1 节点 0 边 1 层）· 负例「指标不存在: 不存在指标」· 未登录 302 跳登录 · 页面锚点 70429 字节 + 服务端 js 137305 字节探活; ⑤ <b>测试</b>: <b>Wave242MetricLineageSvgTest 18 例</b>——biz 全量回归 <b>1529 例全绿</b>（1511+18 · surefire 实跑口径）; 手册基线 Wave242</td></tr>
                 <tr><td>Wave243</td><td>2027-01-02</td><td><b>看板内嵌规则趋势图</b>（Wave241 双图看板收口——整体趋势 + 规则维度一屏双图）: ① <b>dashboard 聚合扩展</b>: QualityReportService.dashboard() 内嵌规则维度趋势 SVG（复用 ruleTrendSvg(null,null) 全规则多折线——输出追加 ruleTrendSvg 字段·生成失败降级不含图·Wave241 trendSvg 保持——看板双图）; ② <b>前端</b>: whQualityDashboard 渲染看板表格后追加两个 SVG 容器（整体趋势 + 规则维度——innerHTML 直嵌）; ③ <b>真机验证</b>: dashboard 端点返回 trendSvg 2933 字节（整体通过率折线）+ <b>ruleTrendSvg 4459 字节（规则维度多折线——含 NULL_RATE/UNIQUE_PK 两规则码图例）</b>一屏双图; ④ <b>测试</b>: <b>Wave243DashboardRuleSvgTest 4 例</b>（多规则/单规则/占位/Registry 字段透明——过程修正测试构造键 series→rules 对齐 buildRuleTrend 输出）——biz 全量回归 <b>1533 例全绿</b>（1529+4·surefire 实跑口径）; 手册基线 Wave243</td></tr>
                 <tr><td>Wave244</td><td>2027-01-02</td><td><b>指标血缘视图图</b>（方向 E 深化——主题域过滤 + 查询执行标注 · 血缘图到数据地图分层浏览）: ① <b>MetricLineageViewRegistry</b>（biz/warehouse 纯函数）: domainIndex（指标目录 → 主题域）· filterByDomain（主题域过滤——忽略大小写/前后空白 · missing 未登记引用跟随保留 · 依赖边两端均保留 · 环清单过滤 · 计数重算）· execMarks（查询历史 → 每指标最近一次执行摘要 · executedAt 最大者胜出）· annotate（节点叠加 execRunId/executedAt/execRowCount/execDurationMs/execTruncated + executedCount/unexecutedCount）· buildView（过滤 + 标注 + SVG + 摘要行）· summaryOf（无匹配「主题域「X」无匹配指标」· 有节点追加「主题域 X」+「已执行 a/b」）; ② <b>MetricLineageSvgRegistry 增量</b>: 已执行节点右上角 #0d9488 圆点 + 悬浮提示「最近执行：N 行 · Xms」· 图例追加「已执行」（有已执行节点才显示）· 输出追加 executedCount; ③ <b>Service/Controller</b>: MetricLineageViewService.lineageViewSvg（只读——MetricService.lineage + 指标目录 + 查询历史）; POST /warehouse/metrics/lineage-view-svg（只读白名单 +1）; ④ <b>前端</b>: 指标管理区块「执行标注图」按钮（whLoadMetricLineageViewSvg）+ 复用 SVG 容器 whMetricLineageChartBox · js whLoadMetricLineageViewSvg（metricName + domain 均可选）; ⑤ <b>Oracle 171 真机</b>: 全量 2 节点 1 边 2 层 svg 2446 字节（已执行 2/2 · 执行圆点 2 处）· 主题域 用户域 2 节点（summary 含「主题域 用户域」）· 主题域 财务域 0 节点占位 296 字节「主题域「财务域」无匹配指标」· 子图 用户数占比 2474 字节（目标 用户数占比）· 单原子 用户数 1872 字节（已执行 1/1）· 负例「指标不存在: 不存在指标」· 未登录 302 跳登录 · 页面锚点 70664 字节 + 服务端 js 138632 字节探活; ⑥ <b>测试</b>: <b>Wave244MetricLineageViewTest 19 例</b>——biz 全量回归 <b>1558 例全绿</b>（1533+19+6：Wave244MetricLineageViewTest 19 例 + Wave244LlmSurrogateFixTest 6 例（会话 B·用户报障修复） · surefire 实跑口径）; 手册基线 Wave244</td></tr>
+<tr><td>Wave245</td><td>2027-01-02</td><td><b>指标血缘视图图执行耗时分档</b>（方向 E 深化——执行标注按最近一次查询耗时三档上色）: ① <b>MetricLineageViewRegistry 增量</b>: annotate 命中执行标记的节点追加 execSpeed（execDurationMs ≤1000 → FAST · ≤5000 → MEDIUM · >5000 → SLOW · 缺失/非法 → UNKNOWN）; ② <b>MetricLineageSvgRegistry 增量</b>: 常量 EXEC_FAST_COLOR(#059669) / EXEC_MEDIUM_COLOR(#ca8a04) / EXEC_SLOW_COLOR(#b91c1c)（UNKNOWN 回退 #0d9488）· speedOf / execDotColor / execSpeedLabel · 执行圆点按档分色 + 悬浮提示追加档位（「最近执行：N 行 · Xms · 快 ≤1s」）· 图例改为三档「执行快 ≤1s / 中 ≤5s / 慢 &gt;5s」（有已执行节点才显示）· 输出追加 speedCounts（FAST / MEDIUM / SLOW / UNKNOWN 计数 · 占位 SVG 全 0）; ③ <b>前端</b>: 指标管理区块提示行 whMetricLineageSpeedHint + 成功播报追加「耗时 快a/中b/慢c」（speedCounts）; ④ <b>Oracle 171 真机</b>: 全量 2 节点 svg 2661 字节（speedCounts FAST=2 · 分档色 #059669×4 / #ca8a04×2 / #b91c1c×2 · 悬浮提示「最近执行：1 行 · 314ms · 快 ≤1s」）· 子图 用户数占比 2672 字节 · 单原子 用户数 2098 字节（FAST=1）· 主题域 用户域 2 节点 · 主题域 财务域占位 270 字节 · 负例「指标不存在: 不存在指标」· 未登录 302 · 页面锚点 70925 字节（whMetricLineageSpeedHint=1）+ 服务端 js 138795 字节; ⑤ <b>测试</b>: <b>Wave245ExecSpeedTest 10 例</b>——biz 全量回归 <b>1568 例全绿</b>（1558+10 · surefire 实跑口径）; 手册基线 Wave245</td></tr>
 
 
 
@@ -1440,7 +1441,7 @@
 <tr><td>血缘视图（只读）</td><td>指标血缘图：<b>节点</b>（指标名/类型/维度/未登记引用标记 missing）+ <b>依赖边</b>（上游 → 下游）+ <b>拓扑序</b>（上游优先）+ 环校验；<b>传 metricName 时查看单指标血缘子图</b>（上游链/深度/相关边——Wave211）</td></tr>
 <tr><td>目录视图（只读）</td><td>Wave211：<b>按主题域分组</b>的指标目录（每域指标数/原子/派生/指标名清单）+ <b>维度索引</b>（维度 → 指标清单）+ 目录汇总</td></tr>
 <tr><td>血缘图（只读）</td><td>Wave242：指标血缘 SVG 图——按血缘深度分列布局（上游在左 · 下游在右），节点色条区分原子/派生/未登记引用，目标指标加粗橙框，依赖边贝塞尔曲线 + 箭头，含标题/环徽标/图例；指标名输入框有值 → 单指标血缘子图，空 → 全量血缘图</td></tr>
-<tr><td>执行标注图（只读）</td><td>Wave244：指标血缘视图图——在血缘图 SVG 上叠加<b>主题域过滤</b>（主题域输入框 whMetricDomain，空不过滤）与<b>查询执行标注</b>（节点右上角绿色圆点 = 该指标最近一次查询执行摘要，悬浮提示「最近执行：N 行 · Xms」；图例「已执行」；摘要行「已执行 a/b」）；指标名输入框有值 → 单指标子图，空 → 全量</td></tr>
+<tr><td>执行标注图（只读）</td><td>Wave244：指标血缘视图图——在血缘图 SVG 上叠加<b>主题域过滤</b>（主题域输入框 whMetricDomain，空不过滤）与<b>查询执行标注</b>（节点右上角绿色圆点 = 该指标最近一次查询执行摘要，悬浮提示「最近执行：N 行 · Xms」；摘要行「已执行 a/b」）；指标名输入框有值 → 单指标子图，空 → 全量；<b>Wave245 执行耗时分档</b>：圆点按最近一次执行耗时分档着色——快 ≤1s 绿 #059669 · 中 ≤5s 黄 #ca8a04 · 慢 &gt;5s 红 #b91c1c，悬浮提示与图例追加档位（执行快 ≤1s / 中 ≤5s / 慢 &gt;5s），播报追加「耗时 快a/中b/慢c」</td></tr>
 <tr><td>指标目录</td><td>指标表（指标名/类型/维度/单位/口径 SQL/删除）+ 汇总（总数 / 原子数 / 派生数 / 维度清单）</td></tr>
 </table>
 
@@ -1461,7 +1462,7 @@
 <tr><td><code>POST /warehouse/metrics/preview</code></td><td>口径编译预览（只读白名单——引用展开 + 环校验 + 维度解析）</td></tr>
 <tr><td><code>POST /warehouse/metrics/lineage</code></td><td>指标血缘（只读白名单——节点 / 依赖边 / 拓扑序 / 环；<b>metricName 可选</b>：空 → 全量血缘图，非空 → 单指标血缘子图 Wave211）</td></tr>
 <tr><td><code>POST /warehouse/metrics/lineage-svg</code></td><td>指标血缘图 SVG 可视化（只读白名单——Wave242：分层布局 SVG；metricName 可选：空 → 全量血缘图，非空 → 单指标血缘子图；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / summaryLine）</td></tr>
-<tr><td><code>POST /warehouse/metrics/lineage-view-svg</code></td><td>指标血缘视图图（只读白名单——Wave244：主题域过滤 + 查询执行标注 SVG；metricName / domain 均可选；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / domain / totalCount / executedCount / unexecutedCount / marks / summaryLine）</td></tr>
+<tr><td><code>POST /warehouse/metrics/lineage-view-svg</code></td><td>指标血缘视图图（只读白名单——Wave244：主题域过滤 + 查询执行标注 SVG；metricName / domain 均可选；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / domain / totalCount / executedCount / unexecutedCount / marks / speedCounts / summaryLine）</td></tr>
 <tr><td><code>POST /warehouse/metrics/save</code></td><td>指标定义（写端点——upsert，同名更新）</td></tr>
 <tr><td><code>POST /warehouse/metrics/remove</code></td><td>指标删除（写端点——by id）</td></tr>
 </table>
@@ -1503,14 +1504,16 @@
 <tr><td>空数据</td><td>无节点时输出占位 SVG「尚无指标血缘数据」（empty=true · summaryLine「指标血缘图：暂无数据」）</td></tr>
 <tr><td>边界</td><td>metricName 不存在 → 拒绝「指标不存在: X」（沿用 /lineage 语义）；指标名 XML 特殊字符统一转义（防 SVG 注入）；超长指标名截断 18 字符加 …</td></tr>
 </table>
-<h3 id="manual-h24-8">24.8 指标血缘视图图（Wave244）</h3>
+<h3 id="manual-h24-8">24.8 指标血缘视图图（Wave244·Wave245）</h3>
 <p>「执行标注图」按钮（只读）在 Wave242 血缘图基础上叠加两层语义：① <b>主题域过滤</b>——按指标目录中的主题域（domain）仅保留匹配节点（忽略大小写与前后空白；未登记引用 missing 跟随保留；依赖边仅保留两端都保留者；环清单过滤到保留节点）；主题域输入框（whMetricDomain）为空时不过滤。② <b>查询执行标注</b>——取指标查询历史（warehouse-metric-queries.json）中每个指标<b>最近一次</b>执行摘要（executedAt 最大者），命中节点在 SVG 右上角显示<b>绿色圆点</b>（#0d9488），悬浮显示「最近执行：N 行 · Xms」；图例追加「已执行」（仅存在已执行节点时显示）；摘要行追加「已执行 a/b」。</p>
+<p><b>Wave245 执行耗时分档</b>：已执行节点右上角圆点按最近一次查询执行耗时（execDurationMs）分档着色——快 ≤1s（#059669 绿）· 中 ≤5s（#ca8a04 黄）· 慢 &gt;5s（#b91c1c 红），耗时缺失 / 非数字 → UNKNOWN 回退 #0d9488；悬浮提示追加档位；图例由「已执行」改为三档（执行快 ≤1s / 中 ≤5s / 慢 &gt;5s）；指标名输入框下方提示行 whMetricLineageSpeedHint 说明分档规则，生成成功播报追加「耗时 快a/中b/慢c」。</p>
 <table>
 <tr><th>项</th><th>说明</th></tr>
-<tr><td>API</td><td><code>POST /warehouse/metrics/lineage-view-svg</code>（只读白名单——metricName / domain 均可选；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / domain / totalCount / executedCount / unexecutedCount / marks / summaryLine）</td></tr>
+<tr><td>API</td><td><code>POST /warehouse/metrics/lineage-view-svg</code>（只读白名单——metricName / domain 均可选；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / domain / totalCount / executedCount / unexecutedCount / marks / speedCounts / summaryLine）</td></tr>
 <tr><td>操作</td><td>指标名输入框（whMetricName）有值 → 单指标血缘子图，空 → 全量；主题域输入框（whMetricDomain）有值 → 主题域过滤，空 → 不过滤；两者可组合</td></tr>
 <tr><td>主题域无匹配</td><td>节点全部被过滤时输出占位 SVG（empty=true · summaryLine「指标血缘图：主题域「X」无匹配指标」）</td></tr>
-<tr><td>边界</td><td>metricName 不存在 → 拒绝「指标不存在: X」；只读——不写任何落盘文件；查询历史为 null / 空 → 不输出执行圆点与「已执行」图例</td></tr>
+<tr><td>执行耗时分档（Wave245）</td><td>已执行节点圆点按最近一次查询执行耗时（execDurationMs）三档着色：快 ≤1s（#059669 绿）· 中 ≤5s（#ca8a04 黄）· 慢 &gt;5s（#b91c1c 红）；耗时缺失 / 非数字 → UNKNOWN 回退 #0d9488；悬浮提示追加档位（「最近执行：N 行 · Xms · 快 ≤1s」）；图例三档（执行快 ≤1s / 中 ≤5s / 慢 &gt;5s，有已执行节点才显示）；返回追加 speedCounts（FAST / MEDIUM / SLOW / UNKNOWN 计数，占位 SVG 全 0）；操作提示行 whMetricLineageSpeedHint；成功播报追加「耗时 快a/中b/慢c」</td></tr>
+<tr><td>边界</td><td>metricName 不存在 → 拒绝「指标不存在: X」；只读——不写任何落盘文件；查询历史为 null / 空 → 不输出执行圆点与三档图例</td></tr>
 </table>
 </section>
 
