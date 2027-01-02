@@ -108,6 +108,8 @@ public class RbacPolicy {
             "/warehouse/quality/reports/notify-config",
             "/warehouse/quality/reports/notify-history",
             "/warehouse/quality/reports/export",
+            "/warehouse/quality/reports/rule-trend",
+            "/warehouse/quality/reports/rule-export",
             "/warehouse/metrics/list",
             "/warehouse/metrics/preview",
             "/warehouse/metrics/lineage",

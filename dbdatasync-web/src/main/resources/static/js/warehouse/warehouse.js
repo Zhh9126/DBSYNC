@@ -973,6 +973,60 @@
         });
     };
 
+
+    /** Wave234：规则维度趋势（按 ruleCode 聚合——表格渲染，问题规则优先） */
+    window.whQualityRuleTrendLoad = function () {
+        var line = document.getElementById('whQualityRuleTrendLine');
+        var body = document.getElementById('whQualityRuleTrendBody');
+        doPoster('/warehouse/quality/reports/rule-trend', {
+            ruleCode: val('whQRuleTrendCode'),
+            window: val('whQTrendWindow')
+        }, function (response) {
+            if (!line || !body) {
+                return;
+            }
+            if (!response || !response.success) {
+                line.textContent = '规则趋势查询失败：' + ((response && response.message) || '未知错误');
+                return;
+            }
+            var d = response.data || {};
+            line.textContent = d.summaryLine || '规则趋势 尚无报告';
+            var rules = d.rules || [];
+            if (!rules.length) {
+                body.innerHTML = '<tr><td colspan="9" class="text-tertiary">窗口内无规则检查数据</td></tr>';
+                return;
+            }
+            var rows = [];
+            rules.forEach(function (r) {
+                rows.push('<tr><td>' + esc(r.ruleCode) + '</td><td>' + (r.roundCount || 0) + '</td><td>'
+                    + (r.checkCount || 0) + '</td><td>' + (r.passCount || 0) + '</td><td>' + (r.failCount || 0)
+                    + '</td><td>' + (r.passRate || 0) + '%</td><td>' + (r.consecutiveFail || 0) + '</td><td>'
+                    + (r.latestConclusion || '-') + '</td><td>' + fmtTime(r.lastAt) + '</td></tr>');
+            });
+            body.innerHTML = rows.join('');
+        });
+    };
+
+    /** Wave234：规则维度趋势 CSV 导出（结果区展示 CSV 文本——每规则一行） */
+    window.whQualityRuleExport = function () {
+        doPoster('/warehouse/quality/reports/rule-export', {}, function (response) {
+            var pre = document.getElementById('whQualityExportResult');
+            if (!response || !response.success) {
+                if (pre) {
+                    pre.textContent = '导出失败：' + ((response && response.message) || '未知错误');
+                }
+                growl('规则趋势导出失败：' + ((response && response.message) || '未知错误'), 'danger');
+                return;
+            }
+            var d = response.data || {};
+            if (pre) {
+                pre.textContent = '文件 ' + (d.fileName || '') + ' · ' + (d.rowCount || 0) + ' 行（窗口 '
+                    + (d.window || 0) + ' 轮）\n' + (d.csv || '');
+            }
+            growl('规则趋势已导出（' + (d.rowCount || 0) + ' 个规则）', 'success');
+        });
+    };
+
     function setQualityRunResult(text) {
         var pre = document.getElementById('whQualityRunResult');
         if (pre) {

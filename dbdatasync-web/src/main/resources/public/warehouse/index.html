@@ -286,6 +286,10 @@
                         <label class="form-label" for="whQTrendWindow">趋势窗口（轮——缺省 10）</label>
                         <input id="whQTrendWindow" class="form-input" type="text" placeholder="如 10"/>
                     </div>
+                    <div>
+                        <label class="form-label" for="whQRuleTrendCode">规则码过滤（规则趋势用——空 → 全部）</label>
+                        <input id="whQRuleTrendCode" class="form-input" type="text" placeholder="如 NULL_RATE"/>
+                    </div>
                     <div class="etl-head-actions">
                         <button type="button" class="btn btn-primary" onclick="window.whQualityAlertSave()">
                             <i class="fa fa-save" aria-hidden="true"></i> 保存阈值
@@ -305,6 +309,12 @@
                     <button type="button" class="btn btn-default" onclick="window.whQualityExport()">
                         <i class="fa fa-download" aria-hidden="true"></i> 导出 CSV
                     </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityRuleTrendLoad()">
+                        <i class="fa fa-table" aria-hidden="true"></i> 规则趋势
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityRuleExport()">
+                        <i class="fa fa-download" aria-hidden="true"></i> 导出规则趋势
+                    </button>
                     <button type="button" class="btn btn-default" onclick="window.whQualityNotifyLoad()">
                         <i class="fa fa-bell-o" aria-hidden="true"></i> 通知配置
                     </button>
@@ -321,6 +331,15 @@
                 <pre id="whQualityTrendLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">趋势分析加载中…</pre>
                 <pre id="whQualityAlertLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">告警摘要加载中…</pre>
                 <pre id="whQualityNotifyLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">质量通知联动加载中…</pre>
+                <pre id="whQualityRuleTrendLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">规则趋势尚未加载（点「规则趋势」查看）</pre>
+                <table class="table" style="margin-top:12px;">
+                    <thead>
+                    <tr><th>规则码</th><th>轮数</th><th>检查</th><th>通过</th><th>失败</th><th>通过率</th><th>连续失败</th><th>最近结论</th><th>最近轮时间</th></tr>
+                    </thead>
+                    <tbody id="whQualityRuleTrendBody">
+                    <tr><td colspan="9" class="text-tertiary">尚未加载规则趋势</td></tr>
+                    </tbody>
+                </table>
                 <table class="table" style="margin-top:12px;">
                     <thead>
                     <tr><th>告警时间</th><th>类型</th><th>级别</th><th>通过率</th><th>连续失败</th><th>说明</th></tr>

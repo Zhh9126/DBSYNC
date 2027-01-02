@@ -118,6 +118,31 @@ public class QualityReportController {
         }
     }
 
+
+    /** Wave234：规则维度趋势（只读白名单——ruleCode 可选过滤 + window 语义同 trend，按规则码聚合趋势） */
+    @PostMapping("/reports/rule-trend")
+    public RestResult ruleTrend(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(qualityReportService.ruleTrend(params.get("ruleCode"), params.get("window")));
+        } catch (Exception e) {
+            logger.warn("质量报告规则趋势查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** Wave234：规则维度趋势 CSV 导出（只读白名单——每规则一行，问题规则优先排序） */
+    @PostMapping("/reports/rule-export")
+    public RestResult ruleExport(HttpServletRequest request) {
+        try {
+            Map<String, String> params = getParams(request);
+            return RestResult.restSuccess(qualityReportService.ruleExport(params.get("limit")));
+        } catch (Exception e) {
+            logger.warn("质量报告规则趋势导出失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** Wave222：保存阈值告警配置（写——passRateThreshold / consecutiveFailThreshold / window） */
     @PostMapping("/reports/alert-save")
     public RestResult alertSave(HttpServletRequest request) {

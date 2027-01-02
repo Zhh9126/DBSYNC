@@ -2563,3 +2563,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **真机（Oracle 171 · ODS_USER 20 行未动 · 既有绑定 2 条恢复）**：templates 8 项；DISTINCT_COUNT ID [15,25] distinctCount=20 通过 / [1,10] fail 检出 / [,15] fail / [10,] 通过 / NAME [15,25] distinct=18 通过；FRESHNESS 临时表 W233_TS_TMP（ODS_USER 无时间列）: SYSDATE 最新 0.0h 通过 / 48h 旧数据 24h 阈值 fail / 72h 阈值通过 / TS 全 NULL 失败（ageHours=null）；负例 8 项；绑定负例 5 项拒绝 + 正式绑定 DISTINCT_COUNT → bindings/run checks=3 pass=3 allPass=true → 清理恢复 2 条；临时表 DROP；页面锚点 4 + JS 4 项全命中。
 - **测试**：Wave233QualityRuleExt2Test 23 例 + Wave232/Wave206 模板断言 6→8 —— biz **1401 例**全绿（1378+23）。
 - **手册**：26.16 质量规则模板再扩展小节 + 变更记录 Wave233 行 + 文档基线 Wave233。
+
+## 250. Wave234：质量报告规则维度趋势与导出（2027-01-02）
+
+- **QualityTrendRegistry 扩展**：`collectRuleChecks` 展平（models[].checks[] → 平面清单）/ `buildRuleTrend` 按 ruleCode 聚合最近窗口轮次（每规则 轮数·检查·通过·失败·通过率·连续失败·最近结论·points 序列；排序 failCount 降序 → passRate 升序 → ruleCode 升序——问题规则优先；ruleCode 过滤忽略大小写）/ `formatRuleTrendLine` 播报行 / `buildRuleTrendExport` 规则维度 CSV（每规则一行 13 列）。
+- **Service/Controller**：ruleTrend + ruleExport——`POST /warehouse/quality/reports/rule-trend|rule-export`（只读白名单 2 端点）；RbacPolicy 白名单加 2。
+- **前端**：数据质量区块「规则码过滤」输入 + 规则趋势 / 导出规则趋势 两按钮 + 规则趋势播报行 + 规则趋势表（9 列）。
+- **真机（Oracle 171 · 58 轮报告历史）**：全量 rule-trend → 近 10 轮 2 规则（NULL_RATE/UNIQUE_PK 全通过 100.0% · 各 10 点）；ruleCode=null_rate 过滤 → 仅 NULL_RATE；rule-export → rowCount=3（历史 ENUM_VALID 问题规则优先排序实证——failCount 3 · 通过率 0.0% · 连续失败 3）；负例 window=abc 拒绝「趋势窗口必须为正整数: abc」；页面锚点 6 处 + js 2 函数全命中。
+- **测试**：Wave234QualityRuleTrendTest 13 例——biz **1414 例**全绿（1401+13）。
+- **手册**：26.17 规则维度趋势与导出小节 + 变更记录 Wave234 行 + 文档基线 Wave234。

@@ -10,9 +10,11 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 质量报告趋势与阈值告警（纯函数——Wave222：报告趋势 / CSV 导出 / 阈值告警）。
@@ -27,7 +29,11 @@ import java.util.Locale;
  *    FAIL → PASS 恢复（CONDITION_RECOVERED INFO）；mergeAlerts 告警箱环形 100 条；
  * ④ 导出与播报——buildExport CSV（runAt/time/modelCount/checkCount/passCount/failCount/passRate/allPass）、
  *    filterAlerts 类型过滤 + limit、countAlertTypes 类型计数、formatTrendLine / formatAlertLine /
- *    formatAlertSummary 播报行。
+ *    formatAlertSummary 播报行；
+ * ⑤ 规则维度趋势（Wave234）——collectRuleChecks 展平（models[].checks[] → 平面清单）、buildRuleTrend
+ *    按 ruleCode 聚合最近窗口轮次（每规则 轮数/检查/通过/失败/通过率/连续失败/最近结论/points 序列——
+ *    排序 failCount 降序 → passRate 升序 → ruleCode 升序，问题规则优先）、formatRuleTrendLine 播报行、
+ *    buildRuleTrendExport 规则维度 CSV（每规则一行）。
  *
  * 落盘由 QualityReportService 承担（warehouse-quality-alerts.json 原子写）。
  */
@@ -490,6 +496,244 @@ public final class QualityTrendRegistry {
                 + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".csv");
         out.put("rowCount", tail.size());
         out.put("total", all.size());
+        out.put("csv", sb.toString());
+        return out;
+    }
+
+
+    // ==================== Wave234：规则维度趋势（按 ruleCode 聚合——对标 Great Expectations Validation Trends） ====================
+
+    /**
+     * 规则检查展平（纯函数，可单测）：round.models[].checks[] → 平面清单
+     * （{modelId, modelName, ruleCode, column, pass}——error 模型跳过 · ruleCode 空跳过 · null 容错）。
+     */
+    public static List<JSONObject> collectRuleChecks(JSONObject round) {
+        List<JSONObject> out = new ArrayList<>();
+        if (round == null) {
+            return out;
+        }
+        JSONArray models = round.getJSONArray("models");
+        if (models == null) {
+            return out;
+        }
+        for (int i = 0; i < models.size(); i++) {
+            JSONObject model = models.getJSONObject(i);
+            if (model == null) {
+                continue;
+            }
+            String modelId = safeText(model.getString("modelId"));
+            String modelName = safeText(model.getString("modelName"));
+            JSONArray checks = model.getJSONArray("checks");
+            if (checks == null) {
+                continue;
+            }
+            for (int j = 0; j < checks.size(); j++) {
+                JSONObject check = checks.getJSONObject(j);
+                if (check == null) {
+                    continue;
+                }
+                String ruleCode = safeText(check.getString("ruleCode"));
+                if (ruleCode.isEmpty()) {
+                    continue;
+                }
+                JSONObject one = new JSONObject();
+                one.put("modelId", modelId);
+                one.put("modelName", modelName);
+                one.put("ruleCode", ruleCode);
+                one.put("column", safeText(check.getString("column")));
+                one.put("pass", check.getBooleanValue("pass"));
+                out.add(one);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * 规则维度趋势（纯函数，可单测）：rounds 旧 → 新；取最近 window 轮（空/<=0 → 缺省 10 · 上限 100）；
+     * ruleCodeFilter 空 → 全部规则；非空 → 忽略大小写精确匹配单规则。
+     * 轮内同规则码多条检查聚合为一个点（checkCount/passCount/failCount/passRate/conclusion）；
+     * 每规则汇总 roundCount/checkCount/passCount/failCount/passRate/failRounds/consecutiveFail
+     * （最近连续存在失败检查的轮数）/latestConclusion（PASS · FAIL）/firstAt/lastAt/points（旧 → 新）。
+     * rules 排序：failCount 降序 → passRate 升序 → ruleCode 升序（问题规则优先展示）。
+     */
+    public static JSONObject buildRuleTrend(List<JSONObject> rounds, String ruleCodeFilter, int window) {
+        int win = window <= 0 ? DEFAULT_TREND_WINDOW : Math.min(window, MAX_TREND_WINDOW);
+        List<JSONObject> all = rounds == null ? new ArrayList<>() : rounds;
+        String filterRaw = ruleCodeFilter == null ? "" : ruleCodeFilter.trim();
+        String filter = filterRaw.toUpperCase(Locale.ROOT);
+        List<JSONObject> tail = new ArrayList<>();
+        for (int i = Math.max(0, all.size() - win); i < all.size(); i++) {
+            if (all.get(i) != null) {
+                tail.add(all.get(i));
+            }
+        }
+        Map<String, List<JSONObject>> series = new LinkedHashMap<>();
+        for (JSONObject round : tail) {
+            long runAt = round.getLongValue("runAt");
+            // 轮内按规则码聚合
+            Map<String, int[]> agg = new LinkedHashMap<>();
+            for (JSONObject c : collectRuleChecks(round)) {
+                String code = c.getString("ruleCode");
+                if (!filter.isEmpty() && !code.toUpperCase(Locale.ROOT).equals(filter)) {
+                    continue;
+                }
+                int[] v = agg.get(code);
+                if (v == null) {
+                    v = new int[3];
+                    agg.put(code, v);
+                }
+                v[0] += 1;
+                if (c.getBooleanValue("pass")) {
+                    v[1] += 1;
+                } else {
+                    v[2] += 1;
+                }
+            }
+            for (Map.Entry<String, int[]> e : agg.entrySet()) {
+                int[] v = e.getValue();
+                JSONObject pt = new JSONObject();
+                pt.put("runAt", runAt);
+                pt.put("checkCount", v[0]);
+                pt.put("passCount", v[1]);
+                pt.put("failCount", v[2]);
+                pt.put("passRate", round1(v[0] == 0 ? 0.0 : 100.0 * v[1] / v[0]));
+                pt.put("conclusion", v[2] == 0 ? "PASS" : "FAIL");
+                List<JSONObject> list = series.get(e.getKey());
+                if (list == null) {
+                    list = new ArrayList<>();
+                    series.put(e.getKey(), list);
+                }
+                list.add(pt);
+            }
+        }
+        List<JSONObject> sorted = new ArrayList<>();
+        for (Map.Entry<String, List<JSONObject>> e : series.entrySet()) {
+            List<JSONObject> points = e.getValue();
+            int checkCount = 0;
+            int passCount = 0;
+            int failCount = 0;
+            int failRounds = 0;
+            for (JSONObject p : points) {
+                checkCount += p.getIntValue("checkCount");
+                passCount += p.getIntValue("passCount");
+                failCount += p.getIntValue("failCount");
+                if (p.getIntValue("failCount") > 0) {
+                    failRounds++;
+                }
+            }
+            int consecutiveFail = 0;
+            for (int i = points.size() - 1; i >= 0; i--) {
+                if (points.get(i).getIntValue("failCount") > 0) {
+                    consecutiveFail++;
+                } else {
+                    break;
+                }
+            }
+            JSONObject rule = new JSONObject();
+            rule.put("ruleCode", e.getKey());
+            rule.put("roundCount", points.size());
+            rule.put("checkCount", checkCount);
+            rule.put("passCount", passCount);
+            rule.put("failCount", failCount);
+            rule.put("passRate", round1(checkCount == 0 ? 0.0 : 100.0 * passCount / checkCount));
+            rule.put("failRounds", failRounds);
+            rule.put("consecutiveFail", consecutiveFail);
+            rule.put("latestConclusion", points.get(points.size() - 1).getString("conclusion"));
+            rule.put("firstAt", points.get(0).getLongValue("runAt"));
+            rule.put("lastAt", points.get(points.size() - 1).getLongValue("runAt"));
+            rule.put("points", points);
+            sorted.add(rule);
+        }
+        sorted.sort((a, b) -> {
+            int byFail = Integer.compare(b.getIntValue("failCount"), a.getIntValue("failCount"));
+            if (byFail != 0) {
+                return byFail;
+            }
+            int byRate = Double.compare(a.getDoubleValue("passRate"), b.getDoubleValue("passRate"));
+            if (byRate != 0) {
+                return byRate;
+            }
+            return a.getString("ruleCode").compareTo(b.getString("ruleCode"));
+        });
+        JSONArray rules = new JSONArray();
+        rules.addAll(sorted);
+        JSONObject out = new JSONObject();
+        out.put("window", win);
+        out.put("ruleCodeFilter", filterRaw);
+        out.put("totalRounds", all.size());
+        out.put("roundsInWindow", tail.size());
+        out.put("ruleCount", rules.size());
+        out.put("rules", rules);
+        out.put("summaryLine", formatRuleTrendLine(out));
+        return out;
+    }
+
+    /**
+     * 规则趋势播报行（纯函数，可单测）：「规则趋势 近 N 轮 · 规则 R 个 · 失败规则 F 个 · 最差 X（通过率 y%）」；
+     * 空 → 「规则趋势 尚无报告」。
+     */
+    public static String formatRuleTrendLine(JSONObject out) {
+        if (out == null) {
+            return "规则趋势 尚无报告";
+        }
+        JSONArray rules = out.getJSONArray("rules");
+        if (rules == null || rules.isEmpty()) {
+            return "规则趋势 尚无报告";
+        }
+        int failRules = 0;
+        JSONObject worst = null;
+        for (int i = 0; i < rules.size(); i++) {
+            JSONObject r = rules.getJSONObject(i);
+            if (r.getIntValue("failCount") > 0) {
+                failRules++;
+            }
+            if (worst == null || r.getDoubleValue("passRate") < worst.getDoubleValue("passRate")) {
+                worst = r;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("规则趋势 近 ").append(out.getIntValue("roundsInWindow")).append(" 轮 · 规则 ")
+                .append(rules.size()).append(" 个 · 失败规则 ").append(failRules).append(" 个");
+        if (worst != null) {
+            sb.append(" · 最差 ").append(worst.getString("ruleCode"))
+                    .append("（通过率 ").append(fmt(worst.getDoubleValue("passRate"))).append("%）");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 规则维度趋势 CSV 导出（纯函数，可单测）：limit 空 → 最近 100 轮（上限 100）；
+     * 每规则一行（ruleCode/roundCount/checkCount/passCount/failCount/passRate/failRounds/
+     * consecutiveFail/latestConclusion/firstAt/firstTime/lastAt/lastTime）。
+     */
+    public static JSONObject buildRuleTrendExport(List<JSONObject> rounds, Integer limit) {
+        int lim = limit == null || limit <= 0 ? MAX_EXPORT_ROUNDS : Math.min(limit, MAX_EXPORT_ROUNDS);
+        JSONObject trend = buildRuleTrend(rounds, null, lim);
+        JSONArray rules = trend.getJSONArray("rules");
+        StringBuilder sb = new StringBuilder();
+        sb.append("ruleCode,roundCount,checkCount,passCount,failCount,passRate,failRounds,consecutiveFail,latestConclusion,firstAt,firstTime,lastAt,lastTime\n");
+        for (int i = 0; i < rules.size(); i++) {
+            JSONObject r = rules.getJSONObject(i);
+            sb.append(csvField(r.getString("ruleCode"))).append(',')
+                    .append(r.getIntValue("roundCount")).append(',')
+                    .append(r.getIntValue("checkCount")).append(',')
+                    .append(r.getIntValue("passCount")).append(',')
+                    .append(r.getIntValue("failCount")).append(',')
+                    .append(fmt(r.getDoubleValue("passRate"))).append(',')
+                    .append(r.getIntValue("failRounds")).append(',')
+                    .append(r.getIntValue("consecutiveFail")).append(',')
+                    .append(csvField(r.getString("latestConclusion"))).append(',')
+                    .append(r.getLongValue("firstAt")).append(',')
+                    .append(csvField(formatCsvTime(r.getLongValue("firstAt")))).append(',')
+                    .append(r.getLongValue("lastAt")).append(',')
+                    .append(csvField(formatCsvTime(r.getLongValue("lastAt")))).append('\n');
+        }
+        JSONObject out = new JSONObject();
+        out.put("fileName", "warehouse-quality-rule-trend-"
+                + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date()) + ".csv");
+        out.put("rowCount", rules.size());
+        out.put("window", trend.getIntValue("window"));
+        out.put("totalRounds", trend.getIntValue("totalRounds"));
         out.put("csv", sb.toString());
         return out;
     }

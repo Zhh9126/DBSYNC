@@ -249,6 +249,34 @@ public class QualityReportService {
         return QualityTrendRegistry.buildExport(load(), limit);
     }
 
+
+    /**
+     * Wave234：规则维度趋势（只读）：ruleCode 可选过滤（空 → 全部规则 · 非空忽略大小写）；
+     * window 空 → 取落盘配置窗口（缺省 10 · 1~100）——语义同 trend。
+     */
+    public JSONObject ruleTrend(String ruleCode, String windowRaw) {
+        JSONObject root = loadAlertRoot();
+        JSONObject config = root.getJSONObject("config");
+        int window;
+        if (windowRaw == null || windowRaw.trim().isEmpty()) {
+            window = config.getIntValue("window");
+            if (window <= 0) {
+                window = QualityTrendRegistry.DEFAULT_TREND_WINDOW;
+            }
+        } else {
+            window = QualityTrendRegistry.normalizeTrendWindow(windowRaw);
+        }
+        return QualityTrendRegistry.buildRuleTrend(load(), ruleCode, window);
+    }
+
+    /**
+     * Wave234：规则维度趋势 CSV 导出（只读）：limit 空 → 最近 100 轮（上限 100）；每规则一行。
+     */
+    public JSONObject ruleExport(String limitRaw) {
+        Integer limit = parseLimitOrNull(limitRaw);
+        return QualityTrendRegistry.buildRuleTrendExport(load(), limit);
+    }
+
     /**
      * 一轮汇总（Wave208 静态纯函数，可单测）：models 数组 → 汇总四字段
      * （modelCount/checkCount/passCount/failCount/allPass——error 条目计 failCount0 不放大失败）。
