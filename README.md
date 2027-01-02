@@ -2595,3 +2595,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：抽样比对区块「比对历史」「导出比对历史」按钮 + 仅差异下拉 + 历史表（9 列：时间/源→目标表/排序列/抽样/对齐/一致/不一致/差异明细/结论）+ 历史导出结果区；js whSampleHistoryLoad / whSampleHistoryExport。
 - Oracle 171 真机：W237_DIFF_TMP 造差（值改 2 列 + 行缺失 2 行）→ 比对检出「对齐 19 · 一致 17 · 不一致 2 · 源缺失 1 · 目标缺失 1 · 差异列 2（BAL/NAME）」→ 历史 total=2（一致 1 / 差异 1）· onlyDiff matched=1 · keyword matched=1 · limit=1 returned=1 · 导出 rowCount=2 → 临时表清理（ODS_USER 20 行未动）。
 - biz **1455 例**全绿（1439+16：Wave237SampleCompareHistoryTest 16 例）。
+
+
+## 254. Wave238：SQL 建模执行计划预览（dry-run）+ SCD2 策略预测（2027-01-02）
+
+- **纯函数**：SqlModelPlanRegistry（normalizeProbe 探查开关归一 / probeKey 探查键 / buildPreview 执行计划预览——复用 buildExecutionPlan 拓扑计划，逐模型编译 + 物化语句预览 FULL·INCREMENTAL·SCD2 + 依赖深度 depth + DAG 文本行 + 单模型编译失败隔离；SCD2 策略预测——显式策略原样 / auto 存在 → sync · 不存在 → fresh / 未探查留空并给策略说明；formatPreviewLine 播报行）。
+- **Service/Controller**：SqlModelScheduleService.planPreview（只读——不执行任何 DDL/DML，probe=true 时对 SCD2 auto 模型只读探查目标拉链表存在性）+ POST /warehouse/sql-model/plan-preview（只读白名单）。
+- **前端**：SQL 建模调度行「计划预览」按钮 + 计划预览播报行 + 结果区（摘要 / DAG 拓扑行 / 逐模型物化语句 / 策略提示）；js whSqlPlanPreview。
+- Oracle 171 真机：常驻 2 模型 FULL 预览（dwd_ods_user_copy L1 → dws_ods_user_cnt L2 · 语句与历史轮次 executedSql 逐字一致）→ 目标模型过滤闭包 → 临时登记 SCD2 模型 auto→fresh（目标不存在）→ 建同名表 → auto→sync → probe=false 未定 → 负例（probe=abc / targetModels=nope 中文拒绝）→ 清理临时模型与临时表（ODS_USER 20 行未动）。
+- biz **1473 例**全绿（1455+18：Wave238SqlModelPlanPreviewTest 18 例）。

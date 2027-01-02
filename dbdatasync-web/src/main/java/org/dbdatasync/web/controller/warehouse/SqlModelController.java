@@ -175,6 +175,17 @@ public class SqlModelController {
         }
     }
 
+    /** Wave238：执行计划预览（只读白名单——dry-run：不执行 DDL/DML · DAG 拓扑/编译/物化语句/SCD2 策略预测） */
+    @PostMapping("/plan-preview")
+    public RestResult planPreview(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sqlModelScheduleService.planPreview(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("SQL 建模执行计划预览失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** Wave223：立即执行一轮调度（写——模型 DAG 拓扑顺序编译 + 物化执行） */
     @PostMapping("/run")
     public RestResult run() {

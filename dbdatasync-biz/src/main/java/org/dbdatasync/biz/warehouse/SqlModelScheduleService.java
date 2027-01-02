@@ -462,6 +462,53 @@ public class SqlModelScheduleService {
     }
 
     /**
+     * 执行计划预览（只读——Wave238，方向 F2 收尾：不执行任何 DDL / DML 的 dry-run 预演）：
+     * 目标模型过滤（参数 targetModels 覆盖 / 空取调度配置）→ 依赖闭包 + 拓扑排序（buildExecutionPlan）→
+     * 逐模型编译预览 + 物化语句预览（FULL = DROP + CTAS · INCREMENTAL = INSERT INTO · SCD2 = 中间表 CTAS +
+     * 拉链引擎入参）+ SCD2 策略预测（probe=true 缺省——对 auto 策略的 SCD2 模型探查目标拉链表存在性：
+     * 存在 → sync · 不存在 → fresh；与 run 的 tableExists 口径一致）→ DAG 文本行 + 播报行。
+     */
+    public JSONObject planPreview(Map<String, String> params) {
+        Map<String, String> p = params == null ? new LinkedHashMap<String, String>() : params;
+        boolean probe = SqlModelPlanRegistry.normalizeProbe(p.get("probe"));
+        JSONObject scheduleRoot = loadScheduleRoot();
+        List<JSONObject> models = loadModels();
+        String rawTargets = trimToNull(p.get("targetModels"));
+        List<String> targets = rawTargets == null
+                ? targetModelsOf(scheduleRoot)
+                : SqlModelScheduleRegistry.parseTargetModels(rawTargets);
+        List<JSONObject> plan = SqlModelScheduleRegistry.buildExecutionPlan(models, targets);
+        Map<String, String> connectorTypes = new LinkedHashMap<>();
+        Map<String, Boolean> targetExistsByKey = new LinkedHashMap<>();
+        List<String> notes = new ArrayList<>();
+        for (JSONObject item : plan) {
+            String cid = trimOrEmpty(item.getString("connectorId"));
+            String type = cid.isEmpty() ? "" : trimOrEmpty(connectorType(cid));
+            connectorTypes.put(cid, type);
+            if (!probe || !Scd2MaterialRegistry.MAT_SCD2.equals(item.getString("materialization"))) {
+                continue;
+            }
+            String declared = item.getString("scd2Strategy");
+            if (declared != null && !declared.trim().isEmpty()
+                    && !Scd2ScheduleBridgeRegistry.STRATEGY_AUTO.equalsIgnoreCase(declared.trim())) {
+                continue;
+            }
+            String table = trimOrEmpty(item.getString("targetTable"));
+            String key = SqlModelPlanRegistry.probeKey(cid, table);
+            if (key.isEmpty() || targetExistsByKey.containsKey(key)) {
+                continue;
+            }
+            if (type.isEmpty()) {
+                notes.add("连接器不可用（未找到或类型为空），跳过目标存在性探查: " + item.getString("modelName")
+                        + "（连接器 " + cid + "）");
+                continue;
+            }
+            targetExistsByKey.put(key, Boolean.valueOf(tableExists(cid, type, table)));
+        }
+        return SqlModelPlanRegistry.buildPreview(plan, models, connectorTypes, targetExistsByKey, probe, notes);
+    }
+
+    /**
      * 执行一轮（写——trigger=manual 手动 / schedule 定时）：目标模型过滤 → 依赖闭包 + 拓扑排序 →
      * 逐模型编译（ref 解析）+ 连接器物化执行（FULL = DROP + CTAS，INCREMENTAL = INSERT INTO）→
      * 上游失败下游跳过 → 轮次落盘（环形 20 轮）+ lastRunAt / roundSeq。

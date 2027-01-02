@@ -568,6 +568,59 @@
         });
     };
 
+    /** Wave238：SQL 建模执行计划预览（dry-run——DAG 拓扑行 + 逐模型编译/物化语句 + SCD2 策略预测） */
+    window.whSqlPlanPreview = function () {
+        var line = document.getElementById('whSqlPlanLine');
+        var pre = document.getElementById('whSqlPlanResult');
+        if (line) {
+            line.textContent = '执行计划预览中…';
+        }
+        if (pre) {
+            pre.textContent = '执行计划预览中…';
+        }
+        doPoster('/warehouse/sql-model/plan-preview', {
+            targetModels: val('whSqlSchTargets'),
+            probe: 'true'
+        }, function (response) {
+            if (response && response.success) {
+                var d = response.data || {};
+                var lines = [d.summaryLine || ''];
+                (d.dagLines || []).forEach(function (l) {
+                    lines.push(l);
+                });
+                lines.push('');
+                (d.models || []).forEach(function (m) {
+                    lines.push(m.line || ('#' + (m.order || '') + ' ' + (m.modelName || '')));
+                    (m.previewStatements || []).forEach(function (s) {
+                        lines.push('    ' + s);
+                    });
+                    if (m.strategyNote) {
+                        lines.push('    提示：' + m.strategyNote);
+                    }
+                });
+                (d.notes || []).forEach(function (n) {
+                    lines.push('提示：' + n);
+                });
+                if (line) {
+                    line.textContent = d.summaryLine || '';
+                }
+                if (pre) {
+                    pre.textContent = lines.join('\n');
+                }
+                growl('执行计划预览完成（' + (d.total || 0) + ' 模型）', 'success');
+            } else {
+                var msg = '执行计划预览失败：' + ((response && response.message) || '未知错误');
+                if (line) {
+                    line.textContent = msg;
+                }
+                if (pre) {
+                    pre.textContent = msg;
+                }
+                growl(msg, 'danger');
+            }
+        });
+    };
+
     /** Wave223：SQL 建模调度状态加载（播报行） */
     window.whSqlScheduleLoad = function () {
         doPoster('/warehouse/sql-model/schedule', {}, function (response) {

@@ -154,9 +154,12 @@
                         <button type="button" class="btn btn-default" onclick="window.whSqlSchSave()">保存调度</button>
                         <button type="button" class="btn btn-primary" onclick="window.whSqlSchRun()">立即执行</button>
                         <button type="button" class="btn btn-default" onclick="window.whSqlSchRuns()">执行历史</button>
+                        <button type="button" class="btn btn-default" onclick="window.whSqlPlanPreview()" title="Wave238：执行计划预览（dry-run——不执行 DDL/DML）">计划预览</button>
                     </div>
                     <div id="whSqlScheduleLine" class="text-tertiary" style="font-size:12px; margin-bottom:6px;">SQL 建模调度状态加载中…</div>
                     <pre id="whSqlRunResult" class="text-tertiary" style="font-size:12px; max-height:260px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">模型登记 / 调度执行结果将在此展示（拓扑顺序 / 物化状态 / 行数）</pre>
+                    <div id="whSqlPlanLine" class="text-tertiary" style="font-size:12px; margin-bottom:6px;">执行计划预览（Wave238——不执行任何 DDL/DML：DAG 拓扑 · 编译 · 物化语句 · SCD2 策略预测）</div>
+                    <pre id="whSqlPlanResult" class="text-tertiary" style="font-size:12px; max-height:260px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px;">点「计划预览」查看执行计划（DAG 拓扑行 · 逐模型编译与物化语句 · SCD2 auto 策略预测）</pre>
                     <div style="border-top:1px dashed #d0d7de; padding-top:10px; margin-top:10px;">
                         <label class="form-label">列级血缘影响分析（Wave225——反查源列影响的下游列 · 传递闭包 · 快照对比 · Wave226 图示）</label>
                         <div class="form-inline" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px;">

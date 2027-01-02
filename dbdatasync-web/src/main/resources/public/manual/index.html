@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave237（2027-01-02）。
+    文档基线：Wave238（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave233</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave238</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave237</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave238</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1040,6 +1040,7 @@
                 <tr><td>Wave235</td><td>2027-01-02</td><td><b>行级抽样比对</b>（对标一致性校验「抽样比对」——两侧同 key 有序前 N 行逐行逐列值比对）: ① <b>SampleCompareRegistry</b>（biz/warehouse 纯函数）: normalizeSampleSize 抽样行数（缺省 100·1~10000）; parseColumns 比对列（逗号分隔·大小写不敏感去重·空=全部列·标识符防注入）; buildSampleSql 抽样 SQL（ORDER BY key 取前 N——Oracle FETCH FIRST/MySQL·PG LIMIT·列清单可选）; diffRows 行级差异（按 keyColumn 对齐·行缺失 missingInSource/missingInTarget·列值不一致 valueMismatch[{key,column,source,target}]·列大小写容错·null==null·汇总统计 matched/mismatch/差异列集合）; formatSummaryLine 播报行; ② <b>SampleCompareService/Controller</b>: 两侧临时连接 JDBC 抽样取行（列名原样+大写双存——键容错·即用即断）→ diffRows; 端点 /warehouse/sample-compare/run（只读白名单）; ③ <b>Oracle 171 真机验证</b>: ODS_USER 自比（对齐 20 行·一致 20·不一致 0——抽样 SQL 方言与取行正确）+ 限定列 ID/NAME/BAL 比对（一致 20）+ 负例（排序列缺失中文拒绝）; ④ <b>测试</b>: <b>Wave235SampleCompareTest 10 例</b>（抽样参数/列解析/SQL 方言/差异四种形态/列子集/null 容错/空源）——biz 全量回归 <b>1424 例全绿</b>（1414+10·surefire 实跑口径）; 手册基线 Wave235</td></tr>
                 <tr><td>Wave236</td><td>2027-01-02</td><td><b>抽样比对前端入口 + 两侧表名</b>（Wave235 抽样比对接入结构对比页）: ① <b>API 扩展</b>: sample-compare 支持 sourceTable/targetTable（源|目标表名可不同——缺省同 table·表对形态 src|tgt 直通）; ② <b>结构对比页（database-sync/detail）挂载</b>: 抽样比对参数区（排序列必填·抽样行数缺省 100）+「抽样比对」按钮（表对取第一行 src|tgt 解析两侧表名·列清单复用特征列输入·columns 透传）; 结果渲染（成功/警告横幅 + 播报行 + 列值差异表[排序列值/列/源值/目标值]·前 50 条 + 行缺失提示）; ③ <b>Oracle 171 真机验证</b>: 跨表比对 ODS_USER vs DWD_ODS_USER_COPY（对齐 20 行·一致 20·不一致 0——两侧不同表名直通）; 服务端 js 107578 字节含新函数（target/src 双确认）; ④ <b>测试</b>: biz 全量回归 <b>1439 例全绿</b>（1424+15·前端轮无新 Java 测试——15 为回归修正口径）; 手册基线 Wave236</td></tr>
                 <tr><td>Wave237</td><td>2027-01-02</td><td><b>抽样比对历史留痕 + 差异场景真机闭环</b>（对标一致性校验「校验报告留档/趋势追溯」）: ① <b>SampleCompareHistoryRegistry</b>（biz/warehouse 纯函数）: buildRecord（比对结果 → 归档记录：两侧连接器/表名/排序列/抽样行数/对齐/一致/不一致/源缺失/目标缺失/值不一致/identical/差异列/按列汇总/播报行——空拒绝 · 缺省容错）; appendRecord（追加 · 窗口上限 100 裁剪最旧 · 旧→新）; query（keyword 表名/连接器/排序列/播报行忽略大小写包含 · onlyDiff 仅留差异 · limit 缺省 20 上限 100 非法「历史条数必须为正整数: X」· 新→旧）; formatHistoryLine（「比对历史：命中 N 条（一致 X · 有差异 Y） · 最近 时间」/「比对历史：尚无记录」）; buildHistoryExport（17 列 CSV · 新→旧 · 复用 csvField 转义 · fileName warehouse-sample-compare-history-时间戳.csv）; ② <b>Service/Controller</b>: compare 完成后自动归档落盘 warehouse-sample-compare-history.json（原子写 · 落盘失败告警不阻断比对）· compareExport 不重复留痕; POST /warehouse/sample-compare/history + /history-export（只读白名单 +2）; ③ <b>前端</b>: 抽样比对区块新增「比对历史」「导出比对历史」按钮 + 仅差异下拉 + 历史播报行 + 历史表（9 列：时间/源→目标表/排序列/抽样/对齐/一致/不一致/差异明细/结论）+ 历史导出结果区; js whSampleHistoryLoad / whSampleHistoryExport（比对成功后自动刷新 · 页面初始化加载）; ④ <b>Oracle 171 真机闭环</b>（ODS_USER 20 行未动）: W237_DIFF_TMP 造差（CTAS 20 行 → ID=1 BAL+1 → ID=2 NAME='W237_MOD' → DELETE ID=20 → INSERT ID=999/20 行）→ 比对 ODS_USER vs W237_DIFF_TMP <b>对齐 19 · 一致 17 · 不一致 2 · 源缺失 1（999）· 目标缺失 1（20）· 差异列 2（BAL/NAME）· identical=false</b>（key=1 BAL 100→101 · key=2 NAME U2→W237_MOD · columnSummary BAL=1/NAME=1）; 自比一致比对 → history total=2 identicalCount=1 diffCount=1 新→旧; onlyDiff=true → matched=1; keyword=W237_DIFF_TMP → matched=1; limit=1 → returned=1; limit=abc → 「历史条数必须为正整数: abc」拒绝; history-export rowCount=2 表头 17 列（一致行在前 · 差异行 mismatchColumns=BAL;NAME）; onlyDiff 导出 rowCount=1; 落盘 records=2 → W237_DIFF_TMP DROP · ODS_USER=20 行未动; 页面锚点 7 处 + 服务端 js 探活通过; ⑤ <b>测试</b>: <b>Wave237SampleCompareHistoryTest 16 例</b>——biz 全量回归 <b>1455 例全绿</b>（1439+16）; 手册基线 Wave237</td></tr>
+                <tr><td>Wave238</td><td>2027-01-02</td><td><b>SQL 建模执行计划预览（dry-run）+ SCD2 策略预测</b>（数仓方向 F2 收尾——对标 dbt 执行计划预演）: ① <b>SqlModelPlanRegistry</b>（biz/warehouse 纯函数）: normalizeProbe 探查开关归一（缺省 true · 非法「probe 仅支持 true / false: X」）; probeKey 探查键（连接器 ID|目标表小写）; buildPreview 执行计划预览（复用 buildExecutionPlan 拓扑计划 → 逐模型编译预览 ref 解析 + 增量展开 / 物化语句预览 FULL = DROP + CTAS · INCREMENTAL = INSERT INTO · SCD2 = 中间表 CTAS + 拉链引擎入参 / 依赖深度 depth 与 DAG 文本行「L 层级 · 模型 ← 源表或上游」/ 单模型编译失败不阻断——编译失败隔离）; SCD2 策略预测（显式策略原样 · auto 探查已知时 存在 → sync · 不存在 → fresh · 未探查留空并给策略说明）; formatPreviewLine 播报行（「执行计划 N 模型 · FULL a · INCREMENTAL b · SCD2 c · 编译 ok/N · 最大层级 D」+ 编译失败数 + SCD2 预测 fresh/sync/rebuild/未定计数）; ② <b>Service/Controller</b>: SqlModelScheduleService.planPreview（只读——targetModels 参数可覆盖调度配置目标 · 依赖闭包补齐上游 · probe=true 时对 SCD2 auto 模型只读探查目标拉链表存在性——连接器不可用跳过并记 notes）; POST /warehouse/sql-model/plan-preview（只读白名单 +1）; ③ <b>前端</b>: SQL 建模调度行新增「计划预览」按钮 + 计划预览播报行 + 结果区（摘要 + DAG 拓扑行 + 逐模型预览行/物化语句/策略提示，js whSqlPlanPreview）; ④ <b>Oracle 171 真机闭环</b>: 常驻 2 模型 FULL（dwd_ods_user_copy L1 → dws_ods_user_cnt L2）预览「执行计划 2 模型 · FULL 2 · INCREMENTAL 0 · SCD2 0 · 编译 2/2 · 最大层级 2」，预览语句与历史轮次实际 executedSql 一致; targetModels=dws_ods_user_cnt 依赖闭包带出上游 2 模型; 临时登记 SCD2 模型 dwd_w238_scd2_tmp（DWD · 主键 ID · auto）→ 目标不存在 auto→fresh（staging dwd_w238_scd2_tmp__stg · engineParams 无 rebuild）→ JDBC 建同名小写引号表 → auto→sync → probe=false 未定 1 + 策略说明; 负例 probe=abc 与 targetModels=nope 中文拒绝; 清理临时模型与临时表 · 模型恢复 2 个 · ODS_USER 20 行未动; 页面锚点 4 处 + 服务端 js 4 处命中; ⑤ <b>测试</b>: <b>Wave238SqlModelPlanPreviewTest 18 例</b>——biz 全量回归 <b>1473 例全绿</b>（1455+18 · surefire 实跑口径）; 手册基线 Wave238</td></tr>
 
 
 
@@ -1565,6 +1566,7 @@
 <tr><td><code>POST /warehouse/sample-compare/run</code></td><td>行级抽样比对（只读白名单——两侧同 key 有序取前 N 行逐行逐列比对：行缺失 + 列值差异 + 汇总统计；自动归档比对历史）</td></tr>
 <tr><td><code>POST /warehouse/sample-compare/history</code></td><td>抽样比对历史查询（Wave237——只读白名单：关键词/仅差异/最近 N 条 新→旧 + 播报行）</td></tr>
 <tr><td><code>POST /warehouse/sample-compare/history-export</code></td><td>抽样比对历史 CSV 导出（Wave237——只读白名单：17 列明细 新→旧）</td></tr>
+<tr><td><code>POST /warehouse/sql-model/plan-preview</code></td><td>SQL 建模执行计划预览（Wave238——只读白名单：dry-run 不执行 DDL/DML · DAG 拓扑行/逐模型编译与物化语句/SCD2 策略预测）</td></tr>
 <tr><td><code>POST /warehouse/tracker/list</code></td><td>追踪目标列表（只读白名单——目标 + 每目标快照数与最近快照）</td></tr>
 <tr><td><code>POST /warehouse/tracker/history</code></td><td>快照历史（只读白名单——快照列表新 → 旧 + 相邻差异链）</td></tr>
 <tr><td><code>POST /warehouse/tracker/add</code></td><td>添加追踪目标（写端点——connectorId/table 必填 + 目标键 upsert）</td></tr>
@@ -1611,6 +1613,7 @@
 <div class="info"><b>入口与 API：</b>数仓分层页「SQL 建模（dbt 风格）」区块——模型登记行（模型名 / 层码 / 目标表 / 连接器 + 登记模型 / 模型列表）+ 调度配置行（启用停用 / 周期 / 目标模型 + 保存调度 / 立即执行 / 执行历史）+ 调度状态播报行 + 结果区；<code>POST /warehouse/sql-model/models</code>（只读白名单——keyword 过滤）、<code>POST /warehouse/sql-model/schedule</code>（只读白名单——配置 + 到期判定 + 轮次摘要 + 播报行）、<code>POST /warehouse/sql-model/schedule-runs</code>（只读白名单——onlyFailed + limit 缺省 10 上限 50）、<code>POST /warehouse/sql-model/model-save|model-remove|schedule-save|run</code>（写）。</div>
 <div class="info"><b>落盘与巡检：</b>模型登记落盘 <code>warehouse-sql-models.json</code>（models 数组——原子写）；调度配置与历史落盘 <code>warehouse-sql-schedule.json</code>（enabled / intervalMinutes / targetModels / lastRunAt / roundSeq / rounds 环形 20 轮——原子写）；播报行「SQL 建模调度 启用 · 周期 60 分钟 · 目标 全部 · 最近 MM-dd HH:mm 执行 N 模型（成功 a · 失败 b · 跳过 c） · 历史 N 轮」；巡检 0.65 段「SQL 建模调度」行读取两文件输出 enabled/interval/models/targets/rounds/last/success/failed/skipped 摘要（仅记录不计失败）。</div>
 <div class="warn"><b>边界：</b>模型登记校验连接器存在性（未知连接器拒绝）；模型 SQL 仅允许 SELECT / WITH 查询（编译后复检）；FULL 物化会先 DROP 目标表再重建（目标表数据以模型 SQL 为准——请勿指向业务表）；INCREMENTAL 要求目标表已存在（不存在时该模型 FAILED 并跳过下游）；执行使用临时连接（用后即关），单模型失败不中断其余模型，上游失败仅跳过其传递下游；停用 / 未到期 / 无模型时调度器静默跳过（DISABLED / NOT_DUE / NO_MODEL）；纯函数 19 例测试覆盖（配置归一 / 调度时序 / 登记校验 / 只读判定 / 依赖解析 / 未登记上游 / 拓扑稳定 / 环拒绝 / 目标过滤 / 执行计划闭包 / 上游失败阻塞 / 物化语句 / 轮次构造 / 播报行 / 环形合并与筛选 / 调度播报行 / 端到端链路）。<div class="info"><b>列级血缘（Wave224）：</b>「列级血缘」按钮调 <code>/warehouse/sql-model/column-lineage</code>——对登记模型 SQL 做启发式列级解析（目标列 → 源列集合：ref 占位上游 / 表别名归并 / SELECT * 星号传递 / COUNT(*) 聚合全列 / 表达式内裸列）；嵌套子查询与多表 SELECT * 记未解析项（启发式边界）。</div>
+<div class="info"><b>执行计划预览（Wave238）：</b>调度配置行点<b>计划预览</b>——<b>只读 dry-run，不执行任何 DDL/DML</b>：按调度目标（或临时在目标模型输入框覆盖——同样支持依赖闭包补齐上游）生成 DAG 执行计划并逐模型预演：DAG 拓扑行（<code>L 层级 · 模型 ← 源表或上游</code>）、编译结果（ref 解析 + 增量条件展开）与物化语句预览（FULL = DROP + CTAS · INCREMENTAL = INSERT INTO · SCD2 = 中间表 CTAS）、SCD2 策略预测（auto 策略探查目标拉链表存在性：存在 → sync · 不存在 → fresh；不探查（probe=false）时标注未定）；单模型编译失败不影响其余模型预览；播报行「执行计划 N 模型 · FULL a · INCREMENTAL b · SCD2 c · 编译 ok/N · 最大层级 D」。API：<code>POST /warehouse/sql-model/plan-preview</code>（只读白名单——targetModels 可选覆盖调度目标、probe 缺省 true）。</div>
 </div>
 <h3 id="manual-h26-12">26.12 列级血缘影响分析（Wave225——影响面反查 · 传递闭包 · 血缘快照与比对）</h3>
 <div class="info"><b>影响分析：</b>在数仓分层页「SQL 建模（dbt 风格）」区块的列级血缘影响分析行填写<b>源模型/表</b>（模型名或血缘图中的上游表名，如 ODS_USER——忽略大小写）与<b>源列</b>（留空 = * 整表），点<b>影响分析</b>——反查该源列影响的所有下游列：<b>直接</b>（1 跳）/ <b>间接</b>（多跳——显示跳数与路径链，如 ODS_USER.ID → dwd_ods_user_copy.* → dws_ods_user_cnt.CNT）；<b>星号列 * 通配任意列</b>（上游 SELECT * 的星号传递、COUNT(*) 聚合全列、下游引用 * 的整表依赖）；源模型为空或不在血缘图中直接拒绝。</div>

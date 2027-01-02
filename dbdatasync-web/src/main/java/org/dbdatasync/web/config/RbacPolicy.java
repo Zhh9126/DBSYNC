@@ -95,6 +95,7 @@ public class RbacPolicy {
             "/warehouse/sql-model/lineage-snapshot",
             "/warehouse/sql-model/schedule",
             "/warehouse/sql-model/schedule-runs",
+            "/warehouse/sql-model/plan-preview",
             "/warehouse/quality/templates",
             "/warehouse/quality/run",
             "/warehouse/quality/bindings",
