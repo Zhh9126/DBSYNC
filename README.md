@@ -2673,3 +2673,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：指标管理区块「慢指标排行」按钮（whLoadMetricHotspots）+ 提示行 whMetricHotspotHint + SVG 容器 whMetricHotspotChartBox。
 - Oracle 171 真机：默认 2 指标 6 次执行 fast=6 · totalDurationMs=1741 · svg 1368 字节 · 排行 用户数占比 292ms > 用户数 289ms · limit=1 截断（汇总仍全量）· limit=abc→10 · limit=99→50 · 未登录 302 · 页面锚点 71592 字节 + js 139660 字节。
 - biz **1584 例**全绿（1568+16：Wave246HotspotTest 16 例）。
+
+
+## 263. Wave247：指标查询历史明细下钻（2027-01-02）
+
+- **MetricHistoryDrillRegistry 纯函数**：单指标筛选/统计（次数/总均最大最小 + 快中慢分档）/明细/耗时折线 SVG。
+- **/warehouse/metrics/history-drill**（只读白名单）；前端「历史下钻」按钮 + 统计横幅 + 明细表。
+- Oracle 171 真机：用户数 runCount=6 · 均 290ms · 最大 335 · 分档计数。
+- 测试 17 例——biz **1601 例**全绿（1584+17）。

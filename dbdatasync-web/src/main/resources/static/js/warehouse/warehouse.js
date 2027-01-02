@@ -1571,6 +1571,27 @@
         });
     };
 
+    /** Wave247：指标查询历史明细下钻（单指标筛选 → 统计 + 明细 + 耗时趋势折线 SVG） */
+    window.whLoadMetricHistoryDrill = function () {
+        var name = (val('whMetricName') || '').replace(/^\s+|\s+$/g, '');
+        doPoster('/warehouse/metrics/history-drill', {metricName: name}, function (response) {
+            var box = document.getElementById('whMetricDrillChartBox');
+            if (!response || !response.success) {
+                var msg = '查询明细下钻失败：' + ((response && response.message) || '未知错误');
+                if (box) {
+                    box.innerHTML = '';
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            if (box) {
+                box.innerHTML = d.svg || '';
+            }
+            growl(d.summaryLine || '指标查询历史明细趋势已生成', 'success');
+        });
+    };
+
     /** Wave211：指标目录视图（主题域分组 + 维度索引 + 汇总） */
     window.whLoadMetricCatalog = function () {
         setMetricPreview('目录计算中…');

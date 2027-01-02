@@ -3017,3 +3017,14 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **测试**：**Wave246HotspotTest 16 例**（统计聚合 / 分档计数 / 排序（同平均耗时按次数、再按名称）/ 同平均耗时按次数优先 / limit 归一与解析 / TOP N 截取与汇总全量口径 / 三档汇总计数与摘要行精确串 / 空数据占位 SVG / null 入参安全 / 缺失名称与非法耗时容错 / 最近执行按 executedAt 最大 / SVG 结构与三档图例与悬浮提示 / 行数增长高度自适应 / XML 转义与长名截断 / 不改入参 / 分档边界与常量）——biz 全量回归 **1584 例全绿**（1568+16 · surefire 实跑口径 0 失败 0 错误 0 跳过）。
 - **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；趋势累计 32 次 / 连续失败 0 / 磁盘 95%（<97%）；服务健康 200；0.65 段数仓链路（SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=81 last=01-02 18:21 models=1 fail=0 / 质量报告告警 alerts=16 unread=10 threshold=95.0 consecutiveFail=3 window=10 last=01-02 12:04 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms / 表数据追踪 rounds=20 last=01-02 18:27 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=20 last=01-02 18:15 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项）；0.7 段错误日志 14202 行（新增 258 行，top3 PSQLException 73 · KSQLException 70 · Connection to 192.168.220.170:54321 refused 70——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 2027-01-02 18:21 · 历史 81 轮）；0.85 段入仓链路 监控 4 项（正常 0 · 延迟 0 · 严重 4 · 未知 0 · 恢复 0——外部依赖如实记录）；站点巡检 PASS=67 FAIL=0 含「手册基线：文档基线：Wave246」（/manual 渲染 Wave246 7 处 · 24.9 节命中）；五环 PASS=7 FAIL=0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 摘要章 212 · PLAN 交付节 212 · Wave 覆盖差 0 · PLAN 单调性到 Wave246）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave246）。
 - 下一步（Wave247）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或漏指标清单延伸（节点下钻单指标查询历史明细 / 热点指标 TOP N 参数可调入口）；或质量报告导出 / 阈值告警延伸；或入仓链路运维对接巡检（方向 F 深化）。
+
+
+## 226. Wave247 交付（2027-01-02 19:40）：指标查询历史明细下钻（方向 E 深化——单指标筛选 + 统计 + 明细 + 耗时趋势折线）
+
+- **交付**（并发会话实现 + 本会话接管收尾）：
+  - **MetricHistoryDrillRegistry**（纯函数）：历史筛选（metricName 忽略大小写·limit 缺省 20）/ 统计聚合（次数/总均最大最小耗时 + 快中慢分档计数——口径同 Wave245）/ 明细列表（新→旧）/ 耗时趋势折线 SVG。
+  - **Service/Controller**：/warehouse/metrics/history-drill（只读白名单）；前端「历史下钻」按钮 + 统计横幅 + 明细表 + 折线。
+- **Oracle 171 真机**：metricName=用户数 → runCount=6 · 总 1741ms · 均 290 · 最大 335 · 最小 217 · 分档计数；无指标名 → 全部历史。
+- **接管处置**：并发会话写完 17 例测试后停摆——本会话接管收尾（测试/全量回归/部署/真机/文档/提交·含 main 补推）。
+- **测试**：Wave247HistoryDrillTest 17 例——biz 全量回归 **1601 例全绿**（1584+17）。
+- 下一步（Wave248）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或慢查询热点与下钻联动（热点行点击下钻）；或质量报告导出延伸。

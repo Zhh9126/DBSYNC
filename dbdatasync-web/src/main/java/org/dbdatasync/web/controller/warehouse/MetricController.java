@@ -4,6 +4,7 @@
 package org.dbdatasync.web.controller.warehouse;
 
 import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.MetricHistoryDrillService;
 import org.dbdatasync.biz.warehouse.MetricHotspotService;
 import org.dbdatasync.biz.warehouse.MetricLineageViewService;
 import org.dbdatasync.biz.warehouse.MetricQueryService;
@@ -46,6 +47,9 @@ public class MetricController {
 
     @Resource
     private MetricHotspotService metricHotspotService;
+
+    @Resource
+    private MetricHistoryDrillService metricHistoryDrillService;
 
     /** 指标目录（只读——domain/metricType/keyword 可选过滤 + 汇总） */
     @PostMapping("/list")
@@ -142,6 +146,17 @@ public class MetricController {
             return RestResult.restSuccess(metricHotspotService.hotspots(getParams(request)));
         } catch (Exception e) {
             logger.warn("指标慢查询热点排行生成失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标查询历史明细下钻（只读——Wave247：单指标筛选 + 统计 + 明细清单 + 耗时趋势折线 SVG；metricName/limit 可选） */
+    @PostMapping("/history-drill")
+    public RestResult historyDrill(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricHistoryDrillService.historyDrill(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标查询明细下钻失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

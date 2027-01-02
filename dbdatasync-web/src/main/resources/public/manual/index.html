@@ -5,7 +5,7 @@
     DBDataSync 操作手册（系统管理 -> 操作手册）
     纯离线静态页面：无 CDN / 外网字体 / 外链脚本，适合离线部署交付。
 
-    文档基线：Wave246（2027-01-02）。
+    文档基线：Wave247（2027-01-02）。
     维护约定：本手册随功能实时同步。新增/修改系统配置项、菜单、REST 端点或默认行为时，
     必须在同一次变更中更新本手册对应章节、第 13 章配置速查表与第 18 章变更记录，
     并执行 python tools/check_manual_sync.py；CI 的 docs-sync 任务会阻断未同步的变更。
@@ -51,7 +51,7 @@
     <div class="manual-header">
         <h1><i class="fa fa-book"></i> DBDataSync 数据同步工具 · 用户操作手册</h1>
         <p>通用数据同步中间件 · 数据迁移 / 全量同步 / 增量同步 / 整库迁移 / 数据校验订正 / 实时链路可观测 一体化平台</p>
-        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave246</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
+        <div class="meta">适用版本 <b>v2.2.1 及以上</b> ｜ 文档基线 <b>Wave247</b> ｜ 更新日期 <b>2027-01-02</b> ｜ 完整变更明细见第 18 章变更记录表</div>
     </div>
 
     <div class="manual-wrap">
@@ -807,7 +807,7 @@
                 <table>
                     <tr><th>项</th><th>值</th></tr>
                     <tr><td>适用版本</td><td>v2.2.1 及以上</td></tr>
-                    <tr><td>功能基线</td><td><b>Wave246</b>（2027-01-02）</td></tr>
+                    <tr><td>功能基线</td><td><b>Wave247</b>（2027-01-02）</td></tr>
                     <tr><td>手册更新日期</td><td>2027-01-02</td></tr>
                     <tr><td>手册位置</td><td><code>public/manual/index.html</code>，菜单【系统管理 → 操作手册】，路径 <code>/manual</code></td></tr>
                     <tr><td>同步校验</td><td><code>python tools/check_manual_sync.py</code>（CI 的 docs-sync 任务自动执行）</td></tr>
@@ -1049,6 +1049,7 @@
                 <tr><td>Wave244</td><td>2027-01-02</td><td><b>指标血缘视图图</b>（方向 E 深化——主题域过滤 + 查询执行标注 · 血缘图到数据地图分层浏览）: ① <b>MetricLineageViewRegistry</b>（biz/warehouse 纯函数）: domainIndex（指标目录 → 主题域）· filterByDomain（主题域过滤——忽略大小写/前后空白 · missing 未登记引用跟随保留 · 依赖边两端均保留 · 环清单过滤 · 计数重算）· execMarks（查询历史 → 每指标最近一次执行摘要 · executedAt 最大者胜出）· annotate（节点叠加 execRunId/executedAt/execRowCount/execDurationMs/execTruncated + executedCount/unexecutedCount）· buildView（过滤 + 标注 + SVG + 摘要行）· summaryOf（无匹配「主题域「X」无匹配指标」· 有节点追加「主题域 X」+「已执行 a/b」）; ② <b>MetricLineageSvgRegistry 增量</b>: 已执行节点右上角 #0d9488 圆点 + 悬浮提示「最近执行：N 行 · Xms」· 图例追加「已执行」（有已执行节点才显示）· 输出追加 executedCount; ③ <b>Service/Controller</b>: MetricLineageViewService.lineageViewSvg（只读——MetricService.lineage + 指标目录 + 查询历史）; POST /warehouse/metrics/lineage-view-svg（只读白名单 +1）; ④ <b>前端</b>: 指标管理区块「执行标注图」按钮（whLoadMetricLineageViewSvg）+ 复用 SVG 容器 whMetricLineageChartBox · js whLoadMetricLineageViewSvg（metricName + domain 均可选）; ⑤ <b>Oracle 171 真机</b>: 全量 2 节点 1 边 2 层 svg 2446 字节（已执行 2/2 · 执行圆点 2 处）· 主题域 用户域 2 节点（summary 含「主题域 用户域」）· 主题域 财务域 0 节点占位 296 字节「主题域「财务域」无匹配指标」· 子图 用户数占比 2474 字节（目标 用户数占比）· 单原子 用户数 1872 字节（已执行 1/1）· 负例「指标不存在: 不存在指标」· 未登录 302 跳登录 · 页面锚点 70664 字节 + 服务端 js 138632 字节探活; ⑥ <b>测试</b>: <b>Wave244MetricLineageViewTest 19 例</b>——biz 全量回归 <b>1558 例全绿</b>（1533+19+6：Wave244MetricLineageViewTest 19 例 + Wave244LlmSurrogateFixTest 6 例（会话 B·用户报障修复） · surefire 实跑口径）; 手册基线 Wave244</td></tr>
 <tr><td>Wave245</td><td>2027-01-02</td><td><b>指标血缘视图图执行耗时分档</b>（方向 E 深化——执行标注按最近一次查询耗时三档上色）: ① <b>MetricLineageViewRegistry 增量</b>: annotate 命中执行标记的节点追加 execSpeed（execDurationMs ≤1000 → FAST · ≤5000 → MEDIUM · >5000 → SLOW · 缺失/非法 → UNKNOWN）; ② <b>MetricLineageSvgRegistry 增量</b>: 常量 EXEC_FAST_COLOR(#059669) / EXEC_MEDIUM_COLOR(#ca8a04) / EXEC_SLOW_COLOR(#b91c1c)（UNKNOWN 回退 #0d9488）· speedOf / execDotColor / execSpeedLabel · 执行圆点按档分色 + 悬浮提示追加档位（「最近执行：N 行 · Xms · 快 ≤1s」）· 图例改为三档「执行快 ≤1s / 中 ≤5s / 慢 &gt;5s」（有已执行节点才显示）· 输出追加 speedCounts（FAST / MEDIUM / SLOW / UNKNOWN 计数 · 占位 SVG 全 0）; ③ <b>前端</b>: 指标管理区块提示行 whMetricLineageSpeedHint + 成功播报追加「耗时 快a/中b/慢c」（speedCounts）; ④ <b>Oracle 171 真机</b>: 全量 2 节点 svg 2661 字节（speedCounts FAST=2 · 分档色 #059669×4 / #ca8a04×2 / #b91c1c×2 · 悬浮提示「最近执行：1 行 · 314ms · 快 ≤1s」）· 子图 用户数占比 2672 字节 · 单原子 用户数 2098 字节（FAST=1）· 主题域 用户域 2 节点 · 主题域 财务域占位 270 字节 · 负例「指标不存在: 不存在指标」· 未登录 302 · 页面锚点 70925 字节（whMetricLineageSpeedHint=1）+ 服务端 js 138795 字节; ⑤ <b>测试</b>: <b>Wave245ExecSpeedTest 10 例</b>——biz 全量回归 <b>1568 例全绿</b>（1558+10 · surefire 实跑口径）; 手册基线 Wave245</td></tr>
 <tr><td>Wave246</td><td>2027-01-02</td><td><b>指标慢查询热点排行</b>（方向 E 深化——查询历史聚合 + 平均耗时分档排行 SVG）: ① <b>MetricHotspotRegistry</b>（biz/warehouse 纯函数）: statsOf（查询历史 → 每指标统计——执行次数/总耗时/平均/最大/最小/最近耗时与时间/快中慢三档次数/tier）· rank（平均耗时降序 → 执行次数降序 → 指标名升序）· normalizeLimit / parseLimit（默认 10 · 上限 50）· speedOf（≤1000 FAST · ≤5000 MEDIUM · >5000 SLOW）· buildHotspots（聚合 + TOP N + 汇总 + SVG + 摘要行）· buildSvg（横向条形排行图——条形长度 = 平均耗时占首名比例 · 三档色 #059669 / #ca8a04 / #b91c1c · 三档图例 · 悬浮提示「N：平均 Xms · K 次 · 最大 Yms · 慢 S 次」· 无数据占位）· summaryOf; ② <b>Service/Controller</b>: MetricHotspotService.hotspots（只读——查询历史最近 50 条全量聚合）; POST /warehouse/metrics/hotspots（只读白名单 +1 · RbacPolicy 对齐）; ③ <b>前端</b>: 指标管理区块「慢指标排行」按钮（whLoadMetricHotspots）+ 提示行 whMetricHotspotHint + SVG 容器 whMetricHotspotChartBox; ④ <b>Oracle 171 真机</b>: 默认 2 指标 6 次执行 fast=6 · totalDurationMs=1741 · svg 1368 字节（660×200 · 首名条形 width 280.0 · 三档色与三档图例 · 悬浮提示）· 排行 rank1 用户数占比 292ms / rank2 用户数 289ms · limit=1 截断（汇总仍全量）· limit=abc→10 · limit=99→50 · 未登录 302 · 页面锚点 71592 字节 + 服务端 js 139660 字节; ⑤ <b>测试</b>: <b>Wave246HotspotTest 16 例</b>——biz 全量回归 <b>1584 例全绿</b>（1568+16 · surefire 实跑口径）; 手册基线 Wave246</td></tr>
+                <tr><td>Wave247</td><td>2027-01-02</td><td><b>指标查询历史明细下钻</b>（方向 E 深化——单指标筛选+统计+明细+耗时趋势折线）: ① <b>MetricHistoryDrillRegistry</b>（纯函数）: 历史筛选（metricName 忽略大小写 + limit 缺省 20）/ 统计聚合（runCount/总/均/最大/最小耗时 + FAST/MEDIUM/SLOW 分档计数——分档口径同 Wave245）/ 明细列表（新 → 旧·runId/executedAt/rowCount/durationMs/分档/truncated）/ 耗时趋势折线 SVG; ② <b>MetricHistoryDrillService/Controller</b>: /warehouse/metrics/history-drill（只读白名单）; ③ <b>前端</b>: 指标管理区块「历史下钻」按钮 + 统计横幅 + 明细表 + 耗时折线; ④ <b>Oracle 171 真机</b>: metricName=用户数 → runCount=6 · 总 1741ms · 均 290 · 最大 335 · 最小 217 · 分档计数; 无指标名 → 全部历史（缺省全量语义）; ⑤ <b>接管处置</b>: 并发会话 Wave247 半成品（写完 17 例测试后停摆）——本会话接管收尾（测试验证/全量回归/部署/真机/文档/提交）; ⑥ <b>测试</b>: <b>Wave247HistoryDrillTest 17 例</b>——biz 全量回归 <b>1601 例全绿</b>（1584+17·surefire 实跑口径）; 手册基线 Wave247</td></tr>
 
 
 
@@ -1465,6 +1466,7 @@
 <tr><td><code>POST /warehouse/metrics/lineage</code></td><td>指标血缘（只读白名单——节点 / 依赖边 / 拓扑序 / 环；<b>metricName 可选</b>：空 → 全量血缘图，非空 → 单指标血缘子图 Wave211）</td></tr>
 <tr><td><code>POST /warehouse/metrics/lineage-svg</code></td><td>指标血缘图 SVG 可视化（只读白名单——Wave242：分层布局 SVG；metricName 可选：空 → 全量血缘图，非空 → 单指标血缘子图；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / summaryLine）</td></tr>
 <tr><td><code>POST /warehouse/metrics/lineage-view-svg</code></td><td>指标血缘视图图（只读白名单——Wave244：主题域过滤 + 查询执行标注 SVG；metricName / domain 均可选；返回 svg / width / height / nodeCount / edgeCount / layerCount / cycleFree / cycle / metricName / empty / domain / totalCount / executedCount / unexecutedCount / marks / speedCounts / summaryLine）</td></tr>
+<tr><td><code>POST /warehouse/metrics/history-drill</code></td><td>指标查询历史明细下钻（只读白名单——单指标筛选 + 统计（次数/总/均/最大/最小耗时 + 快中慢分档计数）+ 明细列表 + 耗时趋势折线 SVG）</td></tr>
 <tr><td><code>POST /warehouse/metrics/hotspots</code></td><td>指标慢查询热点排行（只读白名单——Wave246：查询历史聚合 + 平均耗时分档排行 SVG；limit 可选：空 / 非数字 / ≤0 → 默认 10，上限 50；返回 items / limit / total / metricCount / runCount / fastCount / mediumCount / slowCount / totalDurationMs / empty / svg / width / height / rows / summaryLine）</td></tr>
 <tr><td><code>POST /warehouse/metrics/save</code></td><td>指标定义（写端点——upsert，同名更新）</td></tr>
 <tr><td><code>POST /warehouse/metrics/remove</code></td><td>指标删除（写端点——by id）</td></tr>
