@@ -2613,3 +2613,12 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：数据质量区块「规则趋势图」「通过率趋势图」两按钮 + SVG 容器（innerHTML 内嵌 + 播报行）；js whQualityRuleTrendChart / whQualityTrendChart。
 - Oracle 171 真机：真实报告历史生成规则趋势图（2 规则 · 20 数据点 · 时间轴 10 轮 · 2 折线 20 圆点 · 阈值 95.0% 虚线 · 图例）与通过率趋势图（10 轮 · 平均 96.7% · 最近 100.0% · 方向 IMPROVING）→ 规则码过滤 + window=5 → 负例 window=abc / window=0 中文拒绝 → 页面锚点 + 服务端 js 探活通过。
 - biz **1490 例**全绿（1473+17：Wave239QualityTrendChartTest 17 例）。
+
+
+## 256. Wave240：质量看板聚合（趋势 + 告警箱 + 通知联动 + 规则绑定一屏总览）（2027-01-02）
+
+- **纯函数**：QualityDashboardRegistry（buildDashboard 四块聚合——趋势块 direction / latestPassRate / averagePassRate / minPassRate / maxPassRate / pointCount / totalRounds / consecutiveFail · 告警块 total / unread / types 五计数 / latestType·latestLevel·latestAt · 通知联动块 enabled / cooldownRounds / notifyCount / unread / webhookConfigured / webhookEnabled · 规则绑定块 total / modelCount / byRuleCode / statusOf 综合状态 UNKNOWN·HEALTHY·ATTENTION / thresholdOf 阈值提取缺省 95.0 / formatLine 播报行）。
+- **Service/Controller**：QualityReportService.dashboard（只读——复用 trend(null) + alertConfig() + notifyConfig() + QualityRuleBindingService.list() 绑定清单聚合，不重复计算）+ POST /warehouse/quality/reports/dashboard（只读白名单 +1）。
+- **前端**：数据质量区块「质量看板」按钮 + 看板播报行（whQualityDashboardLine）+ 四块总览表（whQualityDashboardBox）；js whQualityDashboard。
+- Oracle 171 真机：报告历史 71 轮聚合（趋势 STABLE · 均 100.0% · 最近 100.0% · 点 10 · 总轮数 71 · 连续失败 0）· 告警 16（未读 10 · PASS_RATE_LOW 6 / CONSECUTIVE_FAIL 2 / CONDITION_FAILED 4 / CONDITION_RECOVERED 4 · 最近 CONDITION_RECOVERED [INFO]）· 通知未启用（冷却 3 轮 · 通知 6 条 · webhook 未配置）· 绑定 2 条 1 模型（NULL_RATE 1 / UNIQUE_PK 1）· status HEALTHY · 阈值 95.0 → 与 trend / alert-config 数值一致 → 未登录 302 → 页面锚点 + 服务端 js 探活通过。
+- biz **1507 例**全绿（1490+17：Wave240QualityDashboardTest 17 例）。

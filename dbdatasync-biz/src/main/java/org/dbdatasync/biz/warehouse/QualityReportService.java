@@ -585,6 +585,33 @@ public class QualityReportService {
     }
 
     /**
+     * 质量看板聚合（只读——Wave240）：趋势 + 告警箱 + 通知联动 + 规则绑定四块一屏总览
+     * （复用既有 trend()/alertConfig()/notifyConfig() 与绑定清单——聚合不重复计算）。
+     */
+    public JSONObject dashboard() {
+        JSONObject trend = trend(null);
+        JSONObject alertBox = alertConfig();
+        JSONObject notify = notifyConfig();
+        JSONArray bindings = bindingListForDashboard();
+        return QualityDashboardRegistry.buildDashboard(trend, alertBox, notify, bindings);
+    }
+
+    /** 绑定列表提取（只读——供看板聚合；QualityRuleBindingService.list() 的 bindings 数组，空容错） */
+    private JSONArray bindingListForDashboard() {
+        JSONArray out = new JSONArray();
+        try {
+            JSONObject listed = qualityRuleBindingService.list(new LinkedHashMap<String, String>());
+            Object items = listed == null ? null : listed.get("bindings");
+            if (items instanceof List) {
+                out.addAll((List<?>) items);
+            }
+        } catch (Exception e) {
+            logger.warn("看板绑定列表读取失败（回退空）: {}", e.getMessage());
+        }
+        return out;
+    }
+
+    /**
      * 通知配置查询（只读——Wave227）：开关/冷却/通知数/未读 + webhook 配置（secret 脱敏）。
      */
     public JSONObject notifyConfig() {

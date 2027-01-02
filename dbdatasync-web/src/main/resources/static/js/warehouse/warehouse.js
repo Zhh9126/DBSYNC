@@ -832,6 +832,59 @@
         });
     };
 
+    /** Wave240：质量看板聚合（趋势/告警箱/通知联动/规则绑定四块一屏总览 + 综合状态） */
+    window.whQualityDashboard = function () {
+        var line = document.getElementById('whQualityDashboardLine');
+        if (line) {
+            line.textContent = '质量看板聚合中…';
+        }
+        doPoster('/warehouse/quality/reports/dashboard', {}, function (response) {
+            var line2 = document.getElementById('whQualityDashboardLine');
+            var box = document.getElementById('whQualityDashboardBox');
+            if (!response || !response.success) {
+                var msg = '质量看板加载失败：' + ((response && response.message) || '未知错误');
+                if (line2) {
+                    line2.textContent = msg;
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            var trend = d.trend || {};
+            var alerts = d.alerts || {};
+            var notify = d.notify || {};
+            var bindings = d.bindings || {};
+            var pctText = function (v) {
+                return (v == null || isNaN(Number(v))) ? '—' : Number(v).toFixed(1) + '%';
+            };
+            if (line2) {
+                line2.textContent = (d.summaryLine || '') + ' · 状态 ' + (d.status || 'UNKNOWN');
+            }
+            if (box) {
+                var byRule = bindings.byRuleCode || {};
+                var ruleParts = [];
+                Object.keys(byRule).forEach(function (k) {
+                    ruleParts.push(k + ' ' + byRule[k]);
+                });
+                box.innerHTML = '<table class="table" style="margin:0;">'
+                    + '<thead><tr><th>看板块</th><th>摘要</th></tr></thead><tbody>'
+                    + '<tr><td>趋势</td><td>' + esc((trend.direction || '—') + ' · 均 ' + pctText(trend.averagePassRate)
+                        + ' · 最近 ' + pctText(trend.latestPassRate) + ' · 点 ' + (trend.pointCount || 0)
+                        + ' · 连续失败 ' + (trend.consecutiveFail || 0) + ' 轮 · 阈值 ' + pctText(d.passRateThreshold)) + '</td></tr>'
+                    + '<tr><td>告警箱</td><td>' + esc('共 ' + (alerts.total || 0) + ' 条 · 未读 ' + (alerts.unread || 0)
+                        + (alerts.latestType ? (' · 最近 ' + alerts.latestType + ' [' + (alerts.latestLevel || '—') + ']') : '')) + '</td></tr>'
+                    + '<tr><td>通知联动</td><td>' + esc((notify.enabled ? '已启用' : '未启用')
+                        + ' · 冷却 ' + (notify.cooldownRounds == null ? 0 : notify.cooldownRounds) + ' 轮 · 通知 ' + (notify.notifyCount || 0)
+                        + ' 条 · 未读 ' + (notify.unread || 0) + ' · webhook '
+                        + (notify.webhookConfigured ? (notify.webhookEnabled ? '已配置' : '已配置（停用）') : '未配置')) + '</td></tr>'
+                    + '<tr><td>规则绑定</td><td>' + esc('共 ' + (bindings.total || 0) + ' 条 · 模型 ' + (bindings.modelCount || 0) + ' 个'
+                        + (ruleParts.length ? ' · ' + ruleParts.join(' / ') : '')) + '</td></tr>'
+                    + '</tbody></table>';
+            }
+            growl(d.summaryLine || '质量看板已加载', 'success');
+        });
+    };
+
     /** Wave227：质量通知联动配置（开关/冷却——弹 prompt 简易输入） */
     window.whQualityNotifyConfig = function () {
         var enabled = confirm('启用质量通知联动？（确定=启用 · 取消=停用）');

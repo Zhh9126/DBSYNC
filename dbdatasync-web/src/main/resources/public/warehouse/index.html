@@ -324,6 +324,9 @@
                     <button type="button" class="btn btn-default" onclick="window.whQualityTrendChart()" title="Wave239：整体通过率趋势折线图（SVG——含阈值虚线）">
                         <i class="fa fa-line-chart" aria-hidden="true"></i> 通过率趋势图
                     </button>
+                    <button type="button" class="btn btn-default" onclick="window.whQualityDashboard()" title="Wave240：质量看板聚合（趋势/告警箱/通知联动/规则绑定四块一屏总览）">
+                        <i class="fa fa-dashboard" aria-hidden="true"></i> 质量看板
+                    </button>
                     <button type="button" class="btn btn-default" onclick="window.whQualityNotifyLoad()">
                         <i class="fa fa-bell-o" aria-hidden="true"></i> 通知配置
                     </button>
@@ -337,6 +340,8 @@
                         <i class="fa fa-check-square-o" aria-hidden="true"></i> 标记已读
                     </button>
                 </div>
+                <pre id="whQualityDashboardLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">质量看板尚未加载（点「质量看板」查看四块一屏总览）</pre>
+                <div id="whQualityDashboardBox" style="overflow:auto; margin-bottom:8px; background:var(--bg-color,#f6f8fa); border-radius:4px;"></div>
                 <pre id="whQualityTrendLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">趋势分析加载中…</pre>
                 <pre id="whQualityAlertLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">告警摘要加载中…</pre>
                 <pre id="whQualityNotifyLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">质量通知联动加载中…</pre>

@@ -104,6 +104,7 @@ public class RbacPolicy {
             "/warehouse/quality/reports",
             "/warehouse/quality/reports/run",
             "/warehouse/quality/reports/trend",
+            "/warehouse/quality/reports/dashboard",
             "/warehouse/quality/reports/alerts",
             "/warehouse/quality/reports/alert-config",
             "/warehouse/quality/reports/notify-config",

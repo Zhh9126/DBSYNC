@@ -189,6 +189,17 @@ public class QualityReportController {
         }
     }
 
+    /** 质量看板聚合（只读白名单——Wave240：趋势/告警箱/通知/绑定四块一屏总览 + 综合状态） */
+    @PostMapping("/reports/dashboard")
+    public RestResult dashboard() {
+        try {
+            return RestResult.restSuccess(qualityReportService.dashboard());
+        } catch (Exception e) {
+            logger.warn("质量看板聚合查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
     /** 通知联动配置查询（只读白名单——Wave227：开关/冷却/通知数/未读 + webhook 脱敏） */
     @PostMapping("/reports/notify-config")
     public RestResult notifyConfig() {
