@@ -2918,7 +2918,7 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - 下一步（Wave243）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或看板内嵌规则趋势图（ruleTrendSvg 同嵌）；或指标血缘图应用延伸（血缘图按主题域过滤 / 查询执行结果血缘标注上色）；或质量报告导出 / 阈值告警延伸。
 
 
-## 221. Wave243 交付（2027-01-02 16:50）：看板内嵌规则趋势图（双图看板收口——整体趋势 + 规则维度）
+## 222. Wave243 交付（2027-01-02 16:50）：看板内嵌规则趋势图（双图看板收口——整体趋势 + 规则维度）
 
 - **交付**：
   - **dashboard 聚合扩展**：内嵌规则维度趋势 SVG（ruleTrendSvg 全规则多折线——ruleTrendSvg 字段·失败降级）；Wave241 trendSvg 保持——看板双图。
@@ -2926,3 +2926,37 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **真机验证**：trendSvg 2933 字节（整体折线）+ **ruleTrendSvg 4459 字节（多折线含 NULL_RATE/UNIQUE_PK 图例）**一屏双图。
 - **测试**：Wave243DashboardRuleSvgTest 4 例——biz 全量回归 **1533 例全绿**（1529+4）。
 - 下一步（Wave244）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或指标血缘图延伸（主题域过滤/上色）；或质量报告导出延伸。
+
+
+## 223. Wave244 交付（2027-01-02 17:15）：指标血缘视图图（方向 E 深化——主题域过滤 + 查询执行标注）
+
+- **选型说明**（承接 Wave242「下一步」第三条「指标血缘图应用延伸（血缘图按主题域过滤 / 查询执行结果血缘标注上色）」+ 对标 dbt docs 血缘视图 / 数据地图分层浏览）：170 Kingbase 仍故障（跨库真机窗口不具备）；Wave242 血缘图只有全量或单指标子图，不能按主题域收敛浏览，也不体现指标最近是否被查询执行过。本轮补齐：**指标血缘视图图**——在 Wave242 分层布局 SVG 之上叠加两层语义：① **主题域过滤**（按指标目录 domain 仅保留匹配主题域的节点 · 未登记引用 missing 跟随保留 · 依赖边仅保留两端均保留者 · 环清单过滤到保留节点）；② **查询执行标注**（由指标查询历史 warehouse-metric-queries.json 计算每指标最近一次执行摘要 → 节点写入 execRunId / executedAt / execRowCount / execDurationMs / execTruncated → SVG 节点右上角绿色圆点（EXEC_COLOR #0d9488）+ 悬浮提示「最近执行：N 行 · Xms」+ 底部「已执行」图例（有已执行节点才显示））。
+- **交付**（数仓方向 E 深化——指标血缘视图图）：
+  - **MetricLineageViewRegistry**（biz/warehouse 纯函数，可单测）：
+    - `domainIndex(metrics)`——指标目录 → 指标名（小写去空白）→ 主题域（去空白 · 空 domain 记空串）；
+    - `filterByDomain(lineage, metrics, domain)`——domain 空 → 克隆原血缘；非空 → 仅保留主题域匹配（忽略大小写 / 前后空白）的节点 + missing 节点跟随保留；依赖边仅保留两端均保留者；环清单过滤到保留节点；nodeCount / edgeCount / cycleFree 重算，追加 domain 字段；
+    - `execMarks(runs)`——查询历史 → 指标名 → 最近一次执行摘要（executedAt 最大者胜出：runId / executedAt / rowCount / durationMs / truncated / connectorId；null / 空入参 → 空对象；缺 executedAt 按 0 处理）；
+    - `annotate(lineage, marks)`——执行标记叠加到血缘节点（不改入参）：命中节点写入 execRunId / executedAt / execRowCount / execDurationMs / execTruncated（名称精确优先 · 忽略大小写兜底）；输出追加 executedCount / unexecutedCount；
+    - `buildView(lineage, runs, metrics, domain)`——主题域过滤 → 执行标注 → MetricLineageSvgRegistry.buildLineageSvg 生成 SVG → 输出 {svg, width, height, nodeCount, edgeCount, layerCount, cycleFree, cycle, metricName, empty, domain, totalCount, executedCount, unexecutedCount, marks, summaryLine}；
+    - `summaryOf(base, domain, nodeCount, executedCount)`——无节点且指定主题域 → 「指标血缘图：主题域「X」无匹配指标」；有节点 → 基础摘要 + 「主题域 X」（指定时）+ 「已执行 a/b」；
+    - 私有工具 intOf / longOf / flag / trim（Number / 数字字符串兼容 · null 安全）。
+  - **MetricLineageSvgRegistry**（Wave242 增量）：节点含 execRowCount 数字 → 右上角 EXEC_COLOR(#0d9488) 执行圆点 + `<title>` 悬浮提示（「最近执行：N 行 · Xms」）；executedCount > 0 时图例追加「已执行」；输出追加 executedCount（占位 SVG 输出 executedCount=0）。
+  - **MetricLineageViewService**（@Service，只读——不写任何落盘文件）：`lineageViewSvg(params)` = MetricService.lineage(metricName)（全量 / 子图）→ 指标目录（主题域）→ 指标查询历史（runList 兼容 List · null 安全）→ MetricLineageViewRegistry.buildView。
+  - **MetricController**：POST `/warehouse/metrics/lineage-view-svg`（只读白名单 +1 · RbacPolicy READ_ONLY_POST_ENDPOINTS 加 1 对齐）。
+  - **前端**：指标管理区块「执行标注图」按钮（whLoadMetricLineageViewSvg）+ 复用 SVG 容器 whMetricLineageChartBox（innerHTML 直嵌 + growl 播报行）；warehouse.js 新增 `whLoadMetricLineageViewSvg`（POST metricName（whMetricName）+ domain（whMetricDomain）——均可选；失败中文提示「执行标注图生成失败：…」+ growl）。
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · 常驻两指标 用户数 / 用户数占比 · 均落「用户域」）：
+  - **全量（无参）**：success=true · nodeCount=2 · edgeCount=1 · layerCount=2 · cycleFree=true · empty=false · width=520 · height=220 · totalCount=2 · executedCount=2 · unexecutedCount=0 · svg 2446 字节 · `<title>` 2 处（执行圆点悬浮提示）+ #0d9488 执行色 + 「已执行」图例 · summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 无环 · 已执行 2/2」；
+  - **marks 最近执行摘要**：用户数 runId 2c112b85-6039-4e45-b9c7-978ae40cb44a executedAt 1798815824810 rowCount=1 durationMs=314；用户数占比 runId 09b174d0-0b21-486c-9404-a7f59c317779 executedAt 1798815824479 rowCount=1 durationMs=309；connectorId 1570390719229726720；
+  - **主题域过滤 domain=用户域**：domain=用户域 · 2 节点 1 边 2 层 · executedCount=2 · svg 2446 字节 · summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 无环 · 主题域 用户域 · 已执行 2/2」；domain 前后空格「 用户域 」trim 归一后同结果；
+  - **主题域无匹配 domain=财务域**：empty=true · nodeCount=0 · edgeCount=0 · executedCount=0 · unexecutedCount=0 · svg 296 字节占位 · summaryLine「指标血缘图：主题域「财务域」无匹配指标」（domain=不存在域 同）；
+  - **子图 metricName=用户数占比**：nodeCount=2 · edgeCount=1 · layerCount=2 · metricName=用户数占比 · svg 2474 字节 · summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 目标 用户数占比 · 无环 · 已执行 2/2」；
+  - **单原子 metricName=用户数**：nodeCount=1 · edgeCount=0 · layerCount=1 · executedCount=1 · svg 1872 字节 · `<title>` 1 处 · summaryLine「指标血缘图：节点 1 个 · 依赖边 0 条 · 层级 1 层 · 目标 用户数 · 无环 · 已执行 1/1」；
+  - **子图 + 主题域组合**：metricName=用户数占比 + domain=用户域 → 2 节点 · svg 2474 字节 · summaryLine「指标血缘图：节点 2 个 · 依赖边 1 条 · 层级 2 层 · 目标 用户数占比 · 无环 · 主题域 用户域 · 已执行 2/2」；metricName=用户数占比 + domain=财务域 → 0 节点 · empty · summaryLine「指标血缘图：主题域「财务域」无匹配指标」；
+  - **负例与权限**：metricName=不存在指标 → success=false「指标不存在: 不存在指标」；metricName / domain 空串 → 等价全量；未登录 POST → 302 跳登录；
+  - **页面锚点**：/warehouse/index 200（70664 字节）whLoadMetricLineageViewSvg=1 · 执行标注图=1 · whMetricLineageChartBox=1；服务端 js /js/warehouse/warehouse.js 200（138632 字节）whLoadMetricLineageViewSvg=1 · lineage-view-svg=1；
+  - **常驻数据未动**：指标目录仍为 [用户数, 用户数占比]（ODS_USER 未改动）。
+- **测试**：**Wave244MetricLineageViewTest 19 例**（domain 过滤 null 透传 / 主题域保留匹配节点与边 / 忽略大小写与 trim / 无匹配空图 / missing 节点跟随保留 / execMarks 最近胜出 / execMarks null 与空 / execMarks 缺字段安全 / annotate 标注与计数 / annotate 忽略大小写兜底 / buildView 标注 SVG / buildView 主题域过滤 / buildView 主题域无匹配占位 / 无执行历史不出「已执行」图例 / buildView null 血缘 / summaryOf 规则 / marks 只计匹配节点 / domainIndex 与常量 / 子图 + 主题域）——biz 全量回归 **1558 例全绿**（1533+19+6：Wave244MetricLineageViewTest 19 例 + Wave244LlmSurrogateFixTest 6 例（会话 B·用户报障修复） · surefire 实跑口径）。
+- **同批合并交付（会话 B · 用户报障修复）**：LlmGatewayService.sanitizeSurrogates——出站提示词中未配对的高/低代理项替换为「?」、合法代理对保留（buildBody / buildStreamBody 统一在出站前清洗），源头消除下游 LLM 网关 json 解析「Invalid JSON payload: str is not valid UTF-8: surrogates not allowed」拒绝；Wave244LlmSurrogateFixTest 6 例（孤立高代理 / 孤立低代理 / 合法代理对保留 / 连续孤立 / null 与空 / 仅孤立代理）。
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；趋势累计 30 次 / 连续失败 0 / 磁盘 95%（<97%）；服务健康 200；0.65 段数仓链路（SCD2 物化 runs=2 last=01-02 00:17 model=用户拉链物化 strategy=sync new=0 changed=0 dur=528ms / 质量报告 rounds=78 last=01-02 17:24 models=1 fail=0 / 质量报告告警 alerts=16 unread=10 threshold=95.0 consecutiveFail=3 window=10 last=01-02 12:04 CONDITION_RECOVERED [INFO] / 指标执行 runs=6 last=01-01 23:03 metric=用户数 rows=1 dur=314ms / 表数据追踪 rounds=20 last=01-02 17:26 collected=1 major=0 minor=0 none=1 baseline=0 / 表数据追踪通知 notices=3 unread=0 / SQL 建模调度 enabled interval=60m models=2 scd2=0 targets=all rounds=20 last=01-02 17:14 success=2 failed=0 skipped=0 / 列级血缘快照 saved=01-02 07:07 models=2 columns=2 unresolved=0 / 通知中心 total=24 unread=0 ingest=15 tracker=3 quality=6 last=01-02 10:42 / 通知渠道 unified=none mode=INDEPENDENT own=0/3 / 数仓全景 26 项）；0.7 段错误日志 13194 行（新增 33 行，top3 PSQLException 72 · ORA-01033 70 · KSQLException 70——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 2027-01-02 17:24 · 历史 78 轮）；0.85 段入仓链路 监控 4 项（正常 0 · 延迟 0 · 严重 4 · 未知 0 · 恢复 0——外部依赖如实记录）；站点巡检 PASS=67 FAIL=0 含「手册基线：文档基线：Wave244」；五环 PASS=7 FAIL=0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS；双索引 PASS（README 摘要章 210 · PLAN 交付节 210 · Wave 覆盖差 0 · PLAN 单调性到 Wave244）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录；`python3 tools/check_manual_sync.py` 门禁通过（系统配置字段 48/48 · 侧边栏菜单 42/42 · 手册内部基线与变更记录自洽 Wave244）。注：首次巡检因并行会话写入重复 Wave244 文档记录报双索引 FAIL（2）——按防冲突规则 2(a) 合并去重（单一节/单一章/单一变更记录行）后二次巡检 ALL_CHECK_PASS（非代码缺陷）。
+- **接管合并与文档**：工作区存在并行平台会话的同号 Wave244 未提交改动（LlmGatewayService + Wave244LlmSurrogateFixTest + README/PLAN 重复记录）→ 按防冲突规则 2(a) 接管合并为同一 Wave244 统一提交（单一节 / 单一章 / 单一变更记录行）；顺带修正 PLAN Wave243 交付节号重号（## 221 → ## 222，与 Wave242 节重复）；README 第 260 章 + 手册基线 Wave244 + 功能基线表「执行标注图」行 + 24.3 端点表行 + 24.8 节 + 变更记录 Wave244 行。
+- 下一步（Wave245）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或指标血缘视图图延伸（执行标注按耗时分档上色 / 节点下钻查询历史）；或质量报告导出 / 阈值告警延伸；或入仓链路运维对接巡检（方向 F 深化）。

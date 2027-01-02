@@ -2645,3 +2645,14 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **dashboard 内嵌 ruleTrendSvg**（全规则多折线——失败降级）；前端双图（整体 + 规则维度）。
 - 真机验证：trendSvg 2933B + ruleTrendSvg 4459B（NULL_RATE/UNIQUE_PK 图例）一屏双图。
 - 测试 4 例——biz **1533 例**全绿（1529+4）。
+
+
+## 260. Wave244：指标血缘视图 + 用户报障修复（2027-01-02）
+
+- **纯函数**：MetricLineageViewRegistry（domainIndex 指标目录→主题域 · filterByDomain 主题域过滤（missing 跟随保留 · 依赖边两端保留 · 环过滤 · 计数重算）· execMarks 查询历史→每指标最近执行摘要（executedAt 最大）· annotate 节点叠加执行标记（execRunId/executedAt/execRowCount/execDurationMs/execTruncated）· buildView 过滤+标注+SVG+摘要行 · summaryOf）。
+- **MetricLineageSvgRegistry 增量**：节点含 execRowCount → 右上角 #0d9488 执行圆点 + `<title>` 悬浮提示（最近执行：N 行 · Xms）；executedCount>0 图例追加「已执行」；输出追加 executedCount。
+- **Service/Controller**：MetricLineageViewService.lineageViewSvg（只读——MetricService.lineage + 指标目录 + 查询历史）+ POST /warehouse/metrics/lineage-view-svg（只读白名单 +1）。
+- **前端**：指标管理区块「执行标注图」按钮（whLoadMetricLineageViewSvg）+ 复用 SVG 容器 whMetricLineageChartBox；js whLoadMetricLineageViewSvg（metricName + domain 均可选）。
+- Oracle 171 真机：全量 2 节点 1 边 2 层 svg 2446 字节（已执行 2/2 · 执行圆点 2 处）· 主题域 用户域 2 节点 · 主题域 财务域 0 节点占位 296 字节「主题域「财务域」无匹配指标」· 子图 用户数占比 2474 字节（目标 用户数占比）· 单原子 用户数 1872 字节（已执行 1/1）· 负例「指标不存在: 不存在指标」· 未登录 302 · 页面锚点 + 服务端 js 探活通过。
+- biz **1558 例**全绿（1533+19+6：Wave244MetricLineageViewTest 19 例 + Wave244LlmSurrogateFixTest 6 例（会话 B·用户报障修复））。
+- **用户报障修复**（会话B）：LLM 出站孤立代理对清洗（sanitizeSurrogates——源头消除「surrogates not allowed」）·6 例；biz 全量 **1558 例**全绿（1552+6）。

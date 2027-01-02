@@ -71,6 +71,8 @@ public final class MetricLineageSvgRegistry {
     public static final String TARGET_COLOR = "#d97706";
     /** 依赖边色 */
     public static final String EDGE_COLOR = "#6b7280";
+    /** Wave244：已执行标注色（节点右上角圆点 + 图例「已执行」） */
+    public static final String EXEC_COLOR = "#0d9488";
     /** 画布底色 */
     public static final String BG_COLOR = "#ffffff";
     /** 主要文本色 */
@@ -340,6 +342,14 @@ public final class MetricLineageSvgRegistry {
                     .append("\" stroke-width=\"1.5\" marker-end=\"url(#mlArrow)\"/>");
         }
 
+        // Wave244：已执行标注统计（节点含 execRowCount 数字 → 已执行）
+        int executedCount = 0;
+        for (JSONObject n : nodes) {
+            if (n != null && n.get("execRowCount") instanceof Number) {
+                executedCount++;
+            }
+        }
+
         for (JSONObject n : nodes) {
             String name = n.getString("metricName").trim();
             double[] p = pos.get(name);
@@ -373,7 +383,13 @@ public final class MetricLineageSvgRegistry {
                     .append(xmlEscape(truncate(name, MAX_NAME_LEN))).append("</text>");
             sb.append("<text x=\"").append(fmt(p[0] + 12.0)).append("\" y=\"").append(fmt(p[1] + 36.0))
                     .append("\" font-size=\"10\" fill=\"").append(MUTED_COLOR).append("\">")
-                    .append(xmlEscape(sub)).append("</text></g>");
+                    .append(xmlEscape(sub)).append("</text>");
+            if (n.get("execRowCount") instanceof Number) {
+                sb.append("<circle cx=\"").append(fmt(p[0] + NODE_W - 10.0)).append("\" cy=\"").append(fmt(p[1] + 10.0))
+                        .append("\" r=\"4\" fill=\"").append(EXEC_COLOR).append("\"><title>")
+                        .append(xmlEscape(execTooltip(n))).append("</title></circle>");
+            }
+            sb.append("</g>");
         }
 
         double legendY = height - 14.0;
@@ -381,7 +397,10 @@ public final class MetricLineageSvgRegistry {
         lx = legendItem(sb, lx, legendY, ATOMIC_COLOR, false, "原子指标");
         lx = legendItem(sb, lx, legendY, DERIVED_COLOR, false, "派生指标");
         lx = legendItem(sb, lx, legendY, MISSING_COLOR, true, "未登记引用");
-        legendItem(sb, lx, legendY, TARGET_COLOR, false, "目标指标");
+        lx = legendItem(sb, lx, legendY, TARGET_COLOR, false, "目标指标");
+        if (executedCount > 0) {
+            legendItem(sb, lx, legendY, EXEC_COLOR, false, "已执行");
+        }
         sb.append("</svg>");
 
         StringBuilder summary = new StringBuilder();
@@ -413,8 +432,20 @@ public final class MetricLineageSvgRegistry {
         out.put("cycle", cycleArr);
         out.put("metricName", subGraph ? metricName.trim() : null);
         out.put("empty", Boolean.FALSE);
+        out.put("executedCount", executedCount);
         out.put("summaryLine", summary.toString());
         return out;
+    }
+
+    /** Wave244：执行标注悬浮提示（「最近执行：N 行 · Xms」） */
+    private static String execTooltip(JSONObject n) {
+        StringBuilder sb = new StringBuilder("最近执行：");
+        sb.append(n.get("execRowCount") instanceof Number ? ((Number) n.get("execRowCount")).intValue() : 0).append(" 行");
+        Object dur = n.get("execDurationMs");
+        if (dur instanceof Number) {
+            sb.append(" · ").append(((Number) dur).intValue()).append("ms");
+        }
+        return sb.toString();
     }
 
     /** 图例项（色块 + 标签）→ 返回下一项起始 x */
@@ -449,6 +480,7 @@ public final class MetricLineageSvgRegistry {
         out.put("cycle", new JSONArray());
         out.put("metricName", lineage == null ? null : lineage.getString("metricName"));
         out.put("empty", Boolean.TRUE);
+        out.put("executedCount", 0);
         out.put("summaryLine", "指标血缘图：暂无数据");
         return out;
     }

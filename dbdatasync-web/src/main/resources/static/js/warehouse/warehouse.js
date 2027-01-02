@@ -1527,6 +1527,28 @@
         });
     };
 
+    /** Wave244：指标血缘视图图（主题域过滤 + 查询执行标注 SVG——已执行节点右上角圆点） */
+    window.whLoadMetricLineageViewSvg = function () {
+        var name = (val('whMetricName') || '').replace(/^\s+|\s+$/g, '');
+        var domain = (val('whMetricDomain') || '').replace(/^\s+|\s+$/g, '');
+        doPoster('/warehouse/metrics/lineage-view-svg', {metricName: name, domain: domain}, function (response) {
+            var box = document.getElementById('whMetricLineageChartBox');
+            if (!response || !response.success) {
+                var msg = '执行标注图生成失败：' + ((response && response.message) || '未知错误');
+                if (box) {
+                    box.innerHTML = '';
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            if (box) {
+                box.innerHTML = d.svg || '';
+            }
+            growl(d.summaryLine || '指标血缘执行标注图已生成', 'success');
+        });
+    };
+
     /** Wave211：指标目录视图（主题域分组 + 维度索引 + 汇总） */
     window.whLoadMetricCatalog = function () {
         setMetricPreview('目录计算中…');

@@ -704,15 +704,63 @@ public class LlmGatewayService {
         JSONArray messages = new JSONArray();
         JSONObject system = new JSONObject();
         system.put("role", "system");
-        system.put("content", systemPrompt == null ? "" : systemPrompt);
+        system.put("content", sanitizeSurrogates(systemPrompt));
         messages.add(system);
         JSONObject user = new JSONObject();
         user.put("role", "user");
-        user.put("content", userPrompt == null ? "" : userPrompt);
+        user.put("content", sanitizeSurrogates(userPrompt));
         messages.add(user);
         body.put("messages", messages);
         body.put("temperature", 0.2);
         return JSON.toJSONString(body);
+    }
+
+    /**
+     * 孤立代理对清洗（用户报障修复——「Invalid JSON payload: str is not valid UTF-8: surrogates not allowed」）：
+     * 出站提示词中未配对的高/低代理项（如粘贴文本带入 \uD800 孤立项——下游 Python 网关
+     * json 解析「surrogates not allowed」直接拒绝）替换为「?」；合法代理对（完整增补平面字符）保留；
+     * null → 空串。buildBody / buildStreamBody 统一出站前清洗。
+     */
+    static String sanitizeSurrogates(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        if (raw.isEmpty()) {
+            return raw;
+        }
+        StringBuilder out = null;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (Character.isHighSurrogate(c)) {
+                if (i + 1 < raw.length() && Character.isLowSurrogate(raw.charAt(i + 1))) {
+                    if (out != null) {
+                        out.append(c);
+                        out.append(raw.charAt(i + 1));
+                    }
+                    i++; // 合法代理对——两个字符整体跳过（低代理不再进入孤立判定）
+                    continue;
+                }
+                if (out == null) {
+                    out = new StringBuilder(raw.length());
+                    out.append(raw, 0, i);
+                }
+                out.append('?');
+                continue;
+            }
+            if (Character.isLowSurrogate(c)) {
+                // 孤立低代理（前一个字符不是高代理——上面合法分支已 continue）
+                if (out == null) {
+                    out = new StringBuilder(raw.length());
+                    out.append(raw, 0, i);
+                }
+                out.append('?');
+                continue;
+            }
+            if (out != null) {
+                out.append(c);
+            }
+        }
+        return out == null ? raw : out.toString();
     }
 
     private String extractContent(String body) {

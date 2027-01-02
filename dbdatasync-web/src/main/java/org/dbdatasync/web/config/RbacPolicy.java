@@ -118,6 +118,7 @@ public class RbacPolicy {
             "/warehouse/metrics/preview",
             "/warehouse/metrics/lineage",
             "/warehouse/metrics/lineage-svg",
+            "/warehouse/metrics/lineage-view-svg",
             "/warehouse/metrics/catalog",
             "/warehouse/metrics/execute",
             "/warehouse/metrics/history",

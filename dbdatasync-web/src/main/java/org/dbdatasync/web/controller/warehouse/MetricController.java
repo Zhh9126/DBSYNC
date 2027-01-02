@@ -4,6 +4,7 @@
 package org.dbdatasync.web.controller.warehouse;
 
 import org.dbdatasync.biz.vo.RestResult;
+import org.dbdatasync.biz.warehouse.MetricLineageViewService;
 import org.dbdatasync.biz.warehouse.MetricQueryService;
 import org.dbdatasync.biz.warehouse.MetricService;
 import org.slf4j.Logger;
@@ -38,6 +39,9 @@ public class MetricController {
 
     @Resource
     private MetricQueryService metricQueryService;
+
+    @Resource
+    private MetricLineageViewService metricLineageViewService;
 
     /** 指标目录（只读——domain/metricType/keyword 可选过滤 + 汇总） */
     @PostMapping("/list")
@@ -112,6 +116,17 @@ public class MetricController {
             return RestResult.restSuccess(metricService.lineageSvg(getParams(request).get("metricName")));
         } catch (Exception e) {
             logger.warn("指标血缘图生成失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 指标血缘视图图（只读——Wave244：主题域过滤 + 查询执行标注 SVG；metricName/domain 可选） */
+    @PostMapping("/lineage-view-svg")
+    public RestResult lineageViewSvg(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(metricLineageViewService.lineageViewSvg(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("指标血缘视图图生成失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }
