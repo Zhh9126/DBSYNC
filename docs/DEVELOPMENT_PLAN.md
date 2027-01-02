@@ -2755,3 +2755,29 @@ EasyETLPublic 仓库尚未在本环境拉取核对（本轮聚焦 SQL 工单与�
 - **Oracle 171 真机验证**：跨表比对 ODS_USER vs DWD_ODS_USER_COPY（对齐 20 · 一致 20——两侧表名直通）；服务端 js 双确认。
 - **测试**：biz 全量回归 **1439 例全绿**（1424+15·前端轮无新 Java 测试）。
 - 下一步（Wave237）：抽样比对差异场景真机（造差异数据检出列值/行缺失）/ 跨库真机（170 恢复后 Gauss→MySQL）；或规则趋势可视化增强。
+
+
+## 216. Wave237 交付（2027-01-02 15:00）：抽样比对历史留痕与差异场景真机闭环（方向 D 深化——对标 NineData 一致性校验报告留档）
+
+- **选型说明**（承接 Wave236「下一步」第一条「抽样比对差异场景真机（造差异数据检出列值/行缺失）」+ 对标数据管理平台一致性校验「校验报告留档/趋势追溯」）：170 Kingbase 仍故障（跨库真机窗口不具备）——抽样比对每次执行的结果无留痕，无法回溯历史比对结论；Wave235/236 的差异检出形态（值不一致/行缺失）仅在自比一致场景做过真机，缺造差真机实证。本轮补齐：**历史留痕（纯函数 + 落盘 + 查询 + CSV 导出）+ 差异场景真机闭环**。
+- **交付**（数仓方向 D 深化——抽样比对留痕）：
+  - **SampleCompareHistoryRegistry**（biz/warehouse 纯函数，可单测）：
+    - `buildRecord(diff, at)`——比对结果 → 归档记录（id/at/atText 时间文本 / sourceConnectorId/targetConnectorId / sourceTable/targetTable/table / keyColumn / sampleSize / comparedRows / matchedRows / mismatchRows / missingInSourceCount / missingInTargetCount / valueMismatchCount / identical / mismatchColumns / columnSummary / summaryLine）；diff 空拒绝「比对结果为空，无法生成历史记录」；缺省字段按 0 / false / 空串容错；
+    - `appendRecord(history, record, maxRecords)`——追加归档（空历史/null 容错 · record 空不追加 · maxRecords≤0 → 缺省 MAX_RECORDS=100 · 超上限裁剪最旧保留最新——旧 → 新）；
+    - `query(history, keyword, onlyDiff, limitRaw)`——历史查询（keyword 在 sourceTable/targetTable/table/keyColumn/两侧连接器 ID/summaryLine 忽略大小写包含匹配 · onlyDiff 仅留 identical=false · limit 缺省 20·上限 100·非法「历史条数必须为正整数: X」· 结果 新 → 旧）+ 汇总（total/matched/identicalCount/diffCount/totalIdentical/totalDiff/limit/returned/records/summaryLine）；
+    - `formatHistoryLine(matched, identicalCount, diffCount, latestAtText)`——播报行（「比对历史：命中 N 条（一致 X · 有差异 Y） · 最近 时间」；空 → 「比对历史：尚无记录」）；
+    - `buildHistoryExport(history, keyword, onlyDiff)`——历史 CSV 导出（17 列：at,atText,sourceConnectorId,targetConnectorId,sourceTable,targetTable,keyColumn,sampleSize,comparedRows,matchedRows,mismatchRows,missingInSourceCount,missingInTargetCount,valueMismatchCount,identical,mismatchColumns,summaryLine · 新 → 旧 · 复用 SampleCompareRegistry.csvField 转义 · mismatchColumns 分号连接 · fileName warehouse-sample-compare-history-时间戳.csv）；
+  - **SampleCompareService**：compare 完成后自动归档（落盘失败仅告警不阻断比对返回）；compareExport 走 doCompare（不重复留痕）；新增 history / historyExport（只读）；落盘 `/datasync/run-wave32/data/warehouse-sample-compare-history.json`（原子写——先删目标再 move）；
+  - **SampleCompareController**：POST `/warehouse/sample-compare/history` + `/warehouse/sample-compare/history-export`（只读白名单 2 端点）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 2；
+  - **前端**：抽样比对区块新增「比对历史」「导出比对历史」按钮 + 仅差异下拉（whSampleHistoryOnlyDiff）+ 历史播报行 whSampleHistoryLine + 历史表 whSampleHistoryBody（9 列：时间/源表→目标表/排序列/抽样/对齐/一致/不一致/差异明细[源缺失/目标缺失/值不一致]/结论）+ 历史导出结果区 whSampleHistoryExportResult；warehouse.js 新增 whSampleHistoryParams / whSampleHistoryLoad / whSampleHistoryExport（抽样比对成功后自动刷新历史 · 页面初始化加载）。
+- **Oracle 171 真机闭环**（连接器 1570390719229726720 · ODS_USER 20 行未动）：
+  - **造差表 W237_DIFF_TMP**（CTAS 复制 ODS_USER 20 行 → UPDATE ID=1 BAL+1（101）→ UPDATE ID=2 NAME='W237_MOD' → DELETE ID=20 → INSERT ID=999 NAME='W237_NEW' BAL=9999 → 20 行）；
+  - **差异检出**：sample-compare（table=ODS_USER · targetTable=W237_DIFF_TMP · keyColumn=ID · sampleSize=100）→ **对齐 19 行 · 一致 17 · 不一致 2 · 源缺失 1（key=999）· 目标缺失 1（key=20）· 差异列 2（BAL/NAME）· identical=false**；valueMismatch 明细：key=1 BAL src=100 tgt=101（值改检出）· key=2 NAME src=U2 tgt=W237_MOD（null 非空改值检出）；columnSummary BAL=1 · NAME=1；summaryLine「抽样比对：对齐 19 行 · 一致 17 · 不一致 2 · 源缺失 1 · 目标缺失 1 · 差异列 2（BAL/NAME）」；
+  - **历史留痕闭环**：再跑一致比对（ODS_USER 自比 → 对齐 20 · 一致 20 · identical=true）→ history 全量 total=2 matched=2 identicalCount=1 diffCount=1 returned=2 新→旧（最新为一致记录）· summaryLine「比对历史：命中 2 条（一致 1 · 有差异 1） · 最近 2027-01-02 14:38:15」；onlyDiff=true → matched=1（仅 W237_DIFF_TMP 差异记录）· identicalCount=0 · diffCount=1；keyword=W237_DIFF_TMP → matched=1；limit=1 → returned=1（最新一条）· matched 仍 2；limit=abc → 「历史条数必须为正整数: abc」中文拒绝；history-export → rowCount=2（全量）CSV 表头 17 列 + 行序 新→旧（一致行在前 · 差异行 mismatchColumns=BAL;NAME）· fileName warehouse-sample-compare-history-20270102-143815.csv；history-export?onlyDiff=true → rowCount=1；
+  - **落盘**：warehouse-sample-compare-history.json records=2（原子写）；差异表 DROP（USER_TABLES 0）· ODS_USER=20 行未动；
+  - **页面锚点**：index.html whSampleHistoryLoad=1 / whSampleHistoryExport=2 / whSampleHistoryLine=1 / whSampleHistoryBody=1 / whSampleHistoryOnlyDiff=2 / whSampleHistoryExportResult=1 / 比对历史=5（61523 字符）；服务端 js 含 whSampleHistoryLoad / whSampleHistoryExport / history-export / /warehouse/sample-compare/history（200）。
+- **测试**：**Wave237SampleCompareHistoryTest 16 例**（记录字段完整性/一致记录/缺省容错/空拒绝 · 追加顺序与 null 容错 · 超上限裁剪保留最新 · 查询新→旧与 limit · 关键词匹配表名/连接器/无命中 · onlyDiff 过滤 · 空历史 · limit 非法拒绝/上限 100/缺省 20 · 播报行 4 形 · CSV 表头行序字段值 · 导出过滤与空 · CSV 引号转义与分号连接列 · 常量基线）——biz 全量回归 **1455 例全绿**（1439+16 · surefire 实跑口径）。
+
+- **巡检**：`bash tools/all_check.sh --quick` ALL_CHECK_PASS（累计失败 0；趋势累计 26 次 / 连续失败 0 / 磁盘 94%→95%（<97%）；服务健康 200；0.65 段数仓三链路（数仓全景 26 项——分层建模 2 · 质量规则 2 · 指标管理 2 · 拉链物化 1 · 入仓运维 4 · 告警通知 15；列级血缘快照 saved=01-02 07:07 models=2 columns=2；通知中心 total=24 unread=0；通知渠道 unified=none mode=INDEPENDENT own=0/3）；0.7 段错误日志 11170 行（新增 382 行，top3 PSQLException 72 · ORA-01033 69 · KSQLException 69——170 Kingbase / 170 Mongo 等外部依赖故障如实记录）；0.8 段数仓质量 模型 1 · 检查 2 · 通过 2 · 失败 0 结论 PASS（runAt 2027-01-02 14:39 · 历史 67 轮）；0.85 段入仓链路 监控 4 项（严重 4——外部依赖如实记录）；站点巡检 PASS=67 FAIL=0 含「手册基线：文档基线：Wave237」；五环链路回归 PASS=7 FAIL=0（环 6 Kingbase 不可达 SKIP）；文档门禁 PASS（文档同步校验通过：操作手册与当前功能一致）；双索引 PASS（README 摘要章 203 · PLAN 交付节 203 · Wave 覆盖差 0 · PLAN 单调性到 Wave237）；外部源 170(kb=FAIL my=OK rd=OK ora=OK) 171(ora=OK)——Kingbase 170 故障外部依赖如实记录）；`python3 tools/check_manual_sync.py` 门禁通过（手册内部基线与变更记录自洽 Wave237）。
+
+- 下一步（Wave238）：跨库真机（170 Kingbase 恢复后 Gauss→MySQL 一致性）；或规则趋势可视化增强；或数仓方向 F2 深化（SCD2 物化与 SQL 建模整合收尾）。

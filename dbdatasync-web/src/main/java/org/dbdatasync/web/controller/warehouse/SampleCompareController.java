@@ -18,10 +18,11 @@ import java.util.Map;
 
 /**
  * 行级抽样比对（Wave235——只读：两侧同 key 有序取前 N 行逐行逐列比对）；
- * Wave236 增加 /export 差异明细 CSV 导出（只读白名单）。
+ * Wave236 增加 /export 差异明细 CSV 导出（只读白名单）；
+ * Wave237 增加 /history 比对历史查询 + /history-export 历史 CSV 导出（只读白名单）。
  *
  * @author DBDataSync
- * @version 2.2.1
+ * @version 2.3.0
  * @date 2027-01-02
  */
 @RestController
@@ -51,6 +52,28 @@ public class SampleCompareController {
             return RestResult.restSuccess(sampleCompareService.compareExport(getParams(request)));
         } catch (Exception e) {
             logger.warn("抽样差异导出失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 比对历史查询（Wave237——只读白名单：关键词/仅差异/最近 N 条 新→旧） */
+    @PostMapping("/history")
+    public RestResult history(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sampleCompareService.history(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("抽样比对历史查询失败: {}", e.getMessage());
+            return RestResult.restFail(e.getMessage());
+        }
+    }
+
+    /** 历史 CSV 导出（Wave237——只读白名单：历史全量/过滤后 CSV 文本） */
+    @PostMapping("/history-export")
+    public RestResult historyExport(HttpServletRequest request) {
+        try {
+            return RestResult.restSuccess(sampleCompareService.historyExport(getParams(request)));
+        } catch (Exception e) {
+            logger.warn("抽样比对历史导出失败: {}", e.getMessage());
             return RestResult.restFail(e.getMessage());
         }
     }

@@ -2533,6 +2533,84 @@
                 colBody.innerHTML = colHtml || '<tr><td colspan="2" class="text-tertiary">无值不一致——按列汇总为空</td></tr>';
             }
             growl('抽样比对完成：' + (d.identical ? '一致' : '存在差异'), d.identical ? 'success' : 'warning');
+            window.whSampleHistoryLoad();
+        });
+    };
+
+    /** Wave237：比对历史查询参数（关键词复用表名输入框——空=全部；仅差异；最近 20 条） */
+    function whSampleHistoryParams() {
+        return {
+            keyword: val('whSampleTable'),
+            onlyDiff: val('whSampleHistoryOnlyDiff'),
+            limit: '20'
+        };
+    }
+
+    /** Wave237：抽样比对历史——加载并渲染（播报行 + 历史表：时间/源→目标表/排序列/抽样/对齐/一致/不一致/差异明细/结论） */
+    window.whSampleHistoryLoad = function () {
+        var pre = document.getElementById('whSampleHistoryLine');
+        if (pre) {
+            pre.textContent = '比对历史加载中…';
+        }
+        doPoster('/warehouse/sample-compare/history', whSampleHistoryParams(), function (response) {
+            var line = document.getElementById('whSampleHistoryLine');
+            var body = document.getElementById('whSampleHistoryBody');
+            if (!response || !response.success) {
+                var msg = '比对历史加载失败：' + ((response && response.message) || '未知错误');
+                if (line) {
+                    line.textContent = msg;
+                }
+                if (body) {
+                    body.innerHTML = '<tr><td colspan="9" class="text-tertiary">' + esc(msg) + '</td></tr>';
+                }
+                return;
+            }
+            var d = response.data || {};
+            if (line) {
+                line.textContent = (d.summaryLine || '') + ' · 归档共 ' + (d.total || 0) + ' 条（一致 '
+                    + (d.totalIdentical || 0) + ' · 有差异 ' + (d.totalDiff || 0) + '）';
+            }
+            var html = '';
+            (d.records || []).forEach(function (r) {
+                var identical = !!(r && r.identical);
+                html += '<tr><td>' + esc(r && r.atText) + '</td><td>' + esc(r && r.sourceTable) + ' → '
+                    + esc(r && r.targetTable) + '</td><td>' + esc(r && r.keyColumn) + '</td><td>'
+                    + (r && r.sampleSize || 0) + '</td><td>' + (r && r.comparedRows || 0) + '</td><td>'
+                    + (r && r.matchedRows || 0) + '</td><td>' + (r && r.mismatchRows || 0) + '</td><td>'
+                    + (r && r.missingInSourceCount || 0) + ' / ' + (r && r.missingInTargetCount || 0) + ' / '
+                    + (r && r.valueMismatchCount || 0) + '</td><td>'
+                    + (identical
+                        ? '<span class="badge" style="background:#28a745;">一致</span>'
+                        : '<span class="badge" style="background:#d73a49;">有差异</span>')
+                    + '</td></tr>';
+            });
+            if (body) {
+                body.innerHTML = html || '<tr><td colspan="9" class="text-tertiary">比对历史为空——执行一次抽样比对后自动归档</td></tr>';
+            }
+        });
+    };
+
+    /** Wave237：抽样比对历史——导出 CSV（结果区展示 CSV 文本） */
+    window.whSampleHistoryExport = function () {
+        var pre = document.getElementById('whSampleHistoryExportResult');
+        if (pre) {
+            pre.textContent = '比对历史导出中…';
+        }
+        doPoster('/warehouse/sample-compare/history-export', whSampleHistoryParams(), function (response) {
+            var out = document.getElementById('whSampleHistoryExportResult');
+            if (!response || !response.success) {
+                var msg = '历史导出失败：' + ((response && response.message) || '未知错误');
+                if (out) {
+                    out.textContent = msg;
+                }
+                growl(msg, 'danger');
+                return;
+            }
+            var d = response.data || {};
+            if (out) {
+                out.textContent = (d.summaryLine || '') + '\n' + (d.csv || '');
+            }
+            growl('比对历史已导出（' + (d.rowCount || 0) + ' 条）', 'success');
         });
     };
 
@@ -2599,6 +2677,7 @@
         window.whLoadIngestMonitors();
         window.whLoadIngestHistory();
         window.whLoadIngestNotifications();
+        window.whSampleHistoryLoad();
         var searchInput = document.getElementById('whSearchKey');
         if (searchInput) {
             searchInput.addEventListener('keydown', function (e) {

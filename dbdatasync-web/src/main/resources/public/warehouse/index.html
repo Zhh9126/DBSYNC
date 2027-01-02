@@ -398,6 +398,17 @@
                     <button type="button" class="btn btn-default" onclick="window.whSampleCompareExport()">
                         <i class="fa fa-download" aria-hidden="true"></i> 导出差异明细
                     </button>
+                    <button type="button" class="btn btn-default" onclick="window.whSampleHistoryLoad()">
+                        <i class="fa fa-history" aria-hidden="true"></i> 比对历史
+                    </button>
+                    <button type="button" class="btn btn-default" onclick="window.whSampleHistoryExport()">
+                        <i class="fa fa-download" aria-hidden="true"></i> 导出比对历史
+                    </button>
+                    <label class="form-label" for="whSampleHistoryOnlyDiff" style="margin-left:8px;">仅差异</label>
+                    <select id="whSampleHistoryOnlyDiff" class="form-control" style="width:100px;">
+                        <option value="">全部</option>
+                        <option value="true">仅差异</option>
+                    </select>
                 </div>
                 <pre id="whSampleCompareLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:0 0 6px;">抽样比对尚未执行（填写源/目标连接器、表名、排序列后点「执行抽样比对」）</pre>
                 <table class="table" style="margin-top:12px;">
@@ -417,6 +428,16 @@
                     </tbody>
                 </table>
                 <pre id="whSampleExportResult" class="text-tertiary" style="font-size:12px; max-height:160px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px; margin-top:8px;">导出结果将在此展示（CSV 文本——可复制保存）</pre>
+                <pre id="whSampleHistoryLine" class="text-tertiary" style="font-size:12px; background:var(--bg-color,#f6f8fa); padding:6px; border-radius:4px; margin:12px 0 6px;">比对历史尚未加载（每次抽样比对自动归档——窗口 100 条·点「比对历史」刷新）</pre>
+                <table class="table">
+                    <thead>
+                    <tr><th>时间</th><th>源表 → 目标表</th><th>排序列</th><th>抽样</th><th>对齐</th><th>一致</th><th>不一致</th><th>差异明细（源缺失/目标缺失/值不一致）</th><th>结论</th></tr>
+                    </thead>
+                    <tbody id="whSampleHistoryBody">
+                    <tr><td colspan="9" class="text-tertiary">比对历史尚未加载</td></tr>
+                    </tbody>
+                </table>
+                <pre id="whSampleHistoryExportResult" class="text-tertiary" style="font-size:12px; max-height:160px; overflow:auto; background:var(--bg-color,#f6f8fa); padding:8px; border-radius:4px; margin-top:8px;">历史导出结果将在此展示（CSV 文本——可复制保存）</pre>
             </div>
         </section>
 

@@ -2587,3 +2587,11 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **API 两侧表名**（sourceTable/targetTable 缺省同 table）；结构对比页「抽样比对」按钮 + 差异明细表渲染。
 - Oracle 171 真机：跨表 ODS_USER vs DWD_ODS_USER_COPY（对齐 20 · 一致 20）。
 - biz **1439 例**全绿（前端轮）。
+
+
+## 253. Wave237：抽样比对历史留痕 + 差异场景真机闭环（2027-01-02）
+
+- **历史留痕**：SampleCompareHistoryRegistry 纯函数（buildRecord 归档记录 / appendRecord 窗口 100 裁剪 / query 关键词+仅差异+最近 N 条 / formatHistoryLine 播报行 / buildHistoryExport 17 列 CSV）+ compare 自动落盘 warehouse-sample-compare-history.json（原子写）+ POST /warehouse/sample-compare/history|history-export（只读白名单）。
+- **前端**：抽样比对区块「比对历史」「导出比对历史」按钮 + 仅差异下拉 + 历史表（9 列：时间/源→目标表/排序列/抽样/对齐/一致/不一致/差异明细/结论）+ 历史导出结果区；js whSampleHistoryLoad / whSampleHistoryExport。
+- Oracle 171 真机：W237_DIFF_TMP 造差（值改 2 列 + 行缺失 2 行）→ 比对检出「对齐 19 · 一致 17 · 不一致 2 · 源缺失 1 · 目标缺失 1 · 差异列 2（BAL/NAME）」→ 历史 total=2（一致 1 / 差异 1）· onlyDiff matched=1 · keyword matched=1 · limit=1 returned=1 · 导出 rowCount=2 → 临时表清理（ODS_USER 20 行未动）。
+- biz **1455 例**全绿（1439+16：Wave237SampleCompareHistoryTest 16 例）。
