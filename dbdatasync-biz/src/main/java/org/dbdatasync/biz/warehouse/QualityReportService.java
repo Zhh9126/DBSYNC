@@ -593,7 +593,15 @@ public class QualityReportService {
         JSONObject alertBox = alertConfig();
         JSONObject notify = notifyConfig();
         JSONArray bindings = bindingListForDashboard();
-        return QualityDashboardRegistry.buildDashboard(trend, alertBox, notify, bindings);
+        JSONObject dashboard = QualityDashboardRegistry.buildDashboard(trend, alertBox, notify, bindings);
+        // Wave241：内嵌整体通过率趋势 SVG（一屏图 + 摘要——复用 Wave239 图表生成）
+        try {
+            JSONObject svgOut = trendSvg(null);
+            dashboard.put("trendSvg", svgOut == null ? null : svgOut.get("svg"));
+        } catch (Exception e) {
+            logger.warn("看板趋势 SVG 生成失败（看板降级不含图）: {}", e.getMessage());
+        }
+        return dashboard;
     }
 
     /** 绑定列表提取（只读——供看板聚合；QualityRuleBindingService.list() 的 bindings 数组，空容错） */

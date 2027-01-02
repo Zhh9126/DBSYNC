@@ -2622,3 +2622,10 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **前端**：数据质量区块「质量看板」按钮 + 看板播报行（whQualityDashboardLine）+ 四块总览表（whQualityDashboardBox）；js whQualityDashboard。
 - Oracle 171 真机：报告历史 71 轮聚合（趋势 STABLE · 均 100.0% · 最近 100.0% · 点 10 · 总轮数 71 · 连续失败 0）· 告警 16（未读 10 · PASS_RATE_LOW 6 / CONSECUTIVE_FAIL 2 / CONDITION_FAILED 4 / CONDITION_RECOVERED 4 · 最近 CONDITION_RECOVERED [INFO]）· 通知未启用（冷却 3 轮 · 通知 6 条 · webhook 未配置）· 绑定 2 条 1 模型（NULL_RATE 1 / UNIQUE_PK 1）· status HEALTHY · 阈值 95.0 → 与 trend / alert-config 数值一致 → 未登录 302 → 页面锚点 + 服务端 js 探活通过。
 - biz **1507 例**全绿（1490+17：Wave240QualityDashboardTest 17 例）。
+
+
+## 254. Wave241：看板内嵌趋势 SVG（2027-01-02）
+
+- **dashboard 内嵌 trendSvg**（复用 Wave239 图表生成——生成失败降级）；前端看板表格后直嵌 SVG。
+- 真机验证：trendSvg 2933 字节真实折线图 + 四块摘要一屏。
+- 测试 4 例——biz **1511 例**全绿（1507+4）。

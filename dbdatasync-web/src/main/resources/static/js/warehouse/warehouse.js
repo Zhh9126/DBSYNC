@@ -880,6 +880,10 @@
                     + '<tr><td>规则绑定</td><td>' + esc('共 ' + (bindings.total || 0) + ' 条 · 模型 ' + (bindings.modelCount || 0) + ' 个'
                         + (ruleParts.length ? ' · ' + ruleParts.join(' / ') : '')) + '</td></tr>'
                     + '</tbody></table>';
+                // Wave241：内嵌整体通过率趋势 SVG（一屏图 + 摘要）
+                if (d.trendSvg) {
+                    box.innerHTML += '<div style="margin-top:8px; text-align:center;">' + d.trendSvg + '</div>';
+                }
             }
             growl(d.summaryLine || '质量看板已加载', 'success');
         });
