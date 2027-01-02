@@ -2518,3 +2518,13 @@ JVM 参数 `-Ddbdatasync.logminer.rowdebug=true` 开启行级诊断日志（默�
 - **真机（Oracle 171 · ODS_USER 20 行未改动）**：overview 20 条（未读 11——入仓 11/11 · 追踪 3/0 · 质量 6/0 · CRITICAL 12/WARN 4/INFO 4）；过滤 TRACKER 3 · onlyUnread 11（返回 5）· QUALITY+CRITICAL 4 · INFO 4 · limit=999→200；负例 6 项；notify-hub/summary 20 条（返回 5）；mark-all-read 三源未读 0 且三文件 lastReadAt 落盘 → onlyUnread 0 条；页面锚点 7 + JS 3 全命中。
 - **巡检**：all_check.sh 0.65 段追加「通知中心」摘要行（仅记录不计失败）；手册 26.13 小节 + 变更记录 Wave228 行 + 基线 Wave228。
 - 测试 23 例（17 + 并发 6）——biz **1327 例**全绿（1304+23）。
+
+
+## 245. Wave229：通知渠道统一配置（2027-01-02）
+
+- **NotifyChannelRegistry 纯函数**：模式归一（INDEPENDENT / UNIFIED）· 渠道归一（INGEST / TRACKER / QUALITY 去重保序 · 空回退全选）· 三源独立配置视图（configured / enabled / url / timeoutMs / retry / types / secretSet）· 统一配置构建（URL / 超时 / 重试 / secret 复用 WebhookRegistry.normalizeConfig 校验）· 生效解析（UNIFIED 统一渠道 / CHANNEL 渠道独立 / NONE 未配置 · 统一 secret 空回退渠道自身）· 汇总播报行 · 测试渠道选择 + 连通测试载荷与播报行。
+- **NotifyChannelService/Controller**：`POST /warehouse/notify-channel/overview`（只读白名单——三渠道视图 + 生效配置 + 统一配置脱敏视图 + 播报行）+ `/unified-save` | `/unified-remove` | `/test`（写 3 端点——原子写 `warehouse-notify-channel.json` · 真实 HTTP 投递测试载荷含 X-Webhook-Secret 头与超时重试）；RbacPolicy READ_ONLY_POST_ENDPOINTS 加 1 端点。
+- **前端**：通知中心区块「通知渠道统一配置」子行（渠道总览 / 模式 / 统一 URL / 密钥 / 超时 / 重试 / 渠道清单 / 启停 + 保存统一配置 / 删除统一配置 + 测试渠道下拉 / 连通测试 + 播报行 + 渠道详情区）+ warehouse.js 4 函数（whNotifyChannelOverview / whNotifyChannelSave / whNotifyChannelRemove / whNotifyChannelTest）+ DOMContentLoaded 加载。
+- **真机（Oracle 171 · 本机 echo server · ODS_USER 未触碰 · 质量规则文件未改动）**：基线 0/3 未配置；负例 9 项；UNIFIED channels=INGEST,TRACKER → 生效 UNIFIED（secret 脱敏 secretSet=true）；连通测试 INGEST/TRACKER/QUALITY → SENT HTTP 200（echo 收到 source=DBDataSync-notify-channel JSON + X-Webhook-Secret 头）；停用 → 全 NONE；独立配置回退（独立启用 → CHANNEL · UNIFIED 覆盖 → UNIFIED · mode=INDEPENDENT → 回 CHANNEL）；失败路径 ConnectException 重试 attempts 1/3；收尾清理后恢复 0/3；页面锚点 14 + JS 4 函数全命中。
+- **巡检**：all_check.sh 0.65 段追加「通知渠道」摘要行（仅记录不计失败）；手册 26.14 小节 + 变更记录 Wave229 行 + 基线 Wave229。
+- 测试 16 例——biz **1343 例**全绿（1327+16）。

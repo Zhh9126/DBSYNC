@@ -288,6 +288,33 @@ except Exception:
 " 2>/dev/null)
 echo "  通知中心: $NTC_SUM"
 
+# Wave229：通知渠道统一配置摘要（统一渠道模式 + 三源独立配置计数——仅记录不计失败）
+NCH_SUM=$(python3 -c "
+import json, io
+def ex(fn):
+    try:
+        d = json.load(io.open('$WH_DATA/' + fn, encoding='utf-8'))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+def has_url(c):
+    return bool((c or {}).get('url', '').strip()) if isinstance(c, dict) else False
+try:
+    ing = ex('warehouse-webhook.json')
+    trk = ex('warehouse-tracker-webhook.json')
+    qal = ex('warehouse-quality-notify.json').get('webhook') or {}
+    uni = ex('warehouse-notify-channel.json')
+    own = sum(1 for c in (ing, trk, qal) if has_url(c))
+    if uni:
+        chs = ','.join(uni.get('channels') or [])
+        print('unified={} mode={} channels={} own={}/3'.format('on' if uni.get('enabled', True) else 'off', uni.get('mode', 'INDEPENDENT'), chs or 'all', own))
+    else:
+        print('unified=none mode=INDEPENDENT own={}/3'.format(own))
+except Exception:
+    print('解析失败')
+" 2>/dev/null)
+echo "  通知渠道: $NCH_SUM"
+
 # Wave217：数仓能力全景（六域聚合播报——调用 /warehouse/landscape/summary）
 LS_COOKIE=/tmp/.whls.$$
 curl -s -c "$LS_COOKIE" -o /dev/null -d "username=admin&password=admin" http://127.0.0.1:18686/login 2>/dev/null
